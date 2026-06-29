@@ -1,0 +1,32 @@
+version: '3.8'
+
+services:
+  ollama:
+    image: ollama/ollama:latest
+    container_name: ollama-backend
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    networks:
+      - coding-network
+
+  workspace:
+    image: node:20-slim # Or python:3.11, ubuntu:latest, etc., depending on your language
+    container_name: coding-workspace
+    volumes:
+      - .:/workspace
+    working_dir: /workspace
+    stdin_open: true # Allows you to interact with the terminal
+    tty: true
+    networks:
+      - coding-network
+    depends_on:
+      - ollama
+
+volumes:
+  ollama_data:
+
+networks:
+  coding-network:
+    driver: bridge
