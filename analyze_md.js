@@ -11,7 +11,7 @@ if (!mdFileArg) {
     process.exit(1);
 }
 
-// Resolve path inside the Docker container (/workspace/2-research-writer/...)
+// Resolve path inside the Docker container
 const mdPath = path.resolve(__dirname, mdFileArg);
 if (!fs.existsSync(mdPath)) {
     console.log(`\x1b[31m[!] Markdown file not found at: ${mdPath}\x1b[0m`);
@@ -55,28 +55,39 @@ function promptUser() {
         let executionPayload = [...conversationHistory];
         executionPayload[executionPayload.length - 1] = { role: 'user', content: structuredPayload };
 
-        process.stdout.write("\x1b[33m[*] Synthesizing data inputs and drafting responses...\x1b[0m\r");
+        process.stdout.write("\x1b[33m[*] Synthesizing data inputs and drafting responses (This may take several minutes for large documents)...\x1b[0m\r");
+
+        // Bypass the 5-minute timeout limit with a custom AbortController (30 minutes)
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 1800000);
 
         try {
             const response = await fetch('http://ollama-backend:11434/api/chat', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ model: modelName, messages: executionPayload, stream: false })
+                body: JSON.stringify({ model: modelName, messages: executionPayload, stream: false }),
+                signal: controller.signal
             });
             
+            clearTimeout(timeoutId);
             const data = await response.json();
             
             if (data.error) {
                 console.log(`\n\x1b[31m[!] Backend Error: ${data.error}\x1b[0m\n`);
             } else {
                 const reply = data.message.content;
-                process.stdout.write("                                                            \r");
+                process.stdout.write("                                                                                                    \r");
                 console.log(`\n${reply}\n`);
                 conversationHistory.push({ role: 'assistant', content: reply });
                 fs.writeFileSync(historyFile, JSON.stringify(conversationHistory, null, 2));
             }
         } catch (err) {
-            console.log(`\n\x1b[31m[!] Backend communication failure: ${err.message}\x1b[0m\n`);
+            clearTimeout(timeoutId);
+            if (err.name === 'AbortError') {
+                console.log(`\n\x1b[31m[!] AI timed out after 30 minutes of processing.\x1b[0m\n`);
+            } else {
+                console.log(`\n\x1b[31m[!] Backend communication failure: ${err.message}\x1b[0m\n`);
+            }
         }
 
         promptUser();

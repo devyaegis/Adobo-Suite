@@ -36,8 +36,8 @@ switch ($Mode) {
         Write-Host "`nMake sure your PDF is copied inside your 'PDF' workspace folder first." -ForegroundColor Yellow
         $File = Read-Host "`nEnter the exact filename of the PDF (e.g., paper.pdf)"
         
-        # Execute the layout extraction inside the container node layer
-        docker compose exec -it workspace node convert_pdf.js "$File"
+        # Execute the advanced Python extraction inside the container
+        docker compose exec -it workspace python3 convert_pdf_advanced.py "$File"
         Read-Host "`nPress Enter to exit pipeline"
     }
     "analyze" {
