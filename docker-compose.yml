@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   ollama:
     image: ollama/ollama:latest
@@ -12,12 +10,12 @@ services:
       - coding-network
 
   workspace:
-    image: node:20-slim # Or python:3.11, ubuntu:latest, etc., depending on your language
+    image: node:20-slim
     container_name: coding-workspace
     volumes:
       - .:/workspace
     working_dir: /workspace
-    stdin_open: true # Allows you to interact with the terminal
+    stdin_open: true
     tty: true
     networks:
       - coding-network

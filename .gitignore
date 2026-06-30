@@ -1,0 +1,13 @@
+# Dependency directories
+node_modules/
+package-lock.json
+
+# Local user data and history
+*_memory.json
+
+# Raw binary files (Bloats repositories)
+PDF/
+
+# OS generated files
+.DS_Store
+Thumbs.db
