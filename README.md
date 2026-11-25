@@ -17,6 +17,7 @@ A fast, free PDF reader and editor for Windows and Linux (Arch/CachyOS). It's bu
 - Everything you add stays a live object. **Click** to select it, **drag** to move it, pull the **handles** to resize it (Shift keeps proportions), and use the arrow keys to nudge it (Shift moves 10 pt). **Ctrl+D** duplicates and **Del** deletes.
 - **Style bar**: line colour, fill, line width, text colour and size, highlighter colour, opacity. It changes the selected object, or sets the style for new ones when nothing is selected.
 - **Type straight onto the page**: Add Text, click and type. Double-click a text box to change it.
+- **Fonts**: pick a font, **B**old, *I*talic, size and colour in the style bar, before you type, while you type, or for a selected text box. Text boxes use Helvetica, Times, Courier or Charis. **Edit Text** can use *any* font installed on your computer, and it's embedded in the PDF so the page looks the same everywhere.
 - **Edit the PDF's own text in place**: Edit Text, then click a line. It opens right there in a matching font. Press Enter to apply or Esc to cancel.
 - Sticky notes typed inline, plus highlight, underline and strikethrough
 - Freehand drawing, rectangles, ellipses, lines and arrows (Shift for squares, circles and 45° lines)
@@ -76,7 +77,7 @@ python -m venv .venv
 Help → Keyboard Shortcuts lists them all.
 
 ## Notes & limits
-- **Edit Text** rewrites a line using the closest built-in font (Helvetica, Times or Courier, keeping bold and italic). Most of the time it matches; with unusual fonts it can look slightly different.
+- **Edit Text** keeps the line's look by default, using the closest built-in font (Helvetica, Times or Courier, with bold and italic). Pick any installed font in the style bar to change it.
 - **Redact** really deletes text and images under the box. **Whiteout** only covers them.
 - Digital (certificate) signatures aren't supported yet. Sign places a signature image.
 - No OCR yet. It's planned via Tesseract.

@@ -15,7 +15,7 @@ from PySide6.QtGui import (QColor, QDesktopServices, QFont, QGuiApplication, QIm
 from PySide6.QtWidgets import (QAbstractScrollArea, QFileDialog, QFrame, QMenu, QMessageBox,
                                QPlainTextEdit, QScrollArea, QWidget)
 
-from . import annots, ops
+from . import annots, fonts, ops
 from .dialogs import FormFieldDialog, SignatureDialog, load_signature
 
 GAP = 14
@@ -38,6 +38,20 @@ HANDLE_CURSORS = [Qt.SizeFDiagCursor, Qt.SizeVerCursor, Qt.SizeBDiagCursor, Qt.S
                   Qt.SizeFDiagCursor, Qt.SizeVerCursor, Qt.SizeBDiagCursor, Qt.SizeHorCursor]
 
 
+def qfont_spec(spec: dict, scale: float) -> QFont:
+    """Qt font that looks like a text spec (font, bold, italic, size) at the current zoom."""
+    name = spec.get("font")
+    if name in (None, fonts.ORIGINAL):
+        f = qfont_for(spec.get("base14") or "helv", spec.get("size", 12) * scale)
+    else:
+        f = QFont(fonts.qt_family(name))
+        f.setStyleHint({"Courier": QFont.Monospace, "Times": QFont.Serif, "Charis": QFont.Serif}.get(name, QFont.SansSerif))
+        f.setPixelSize(max(4, round(spec.get("size", 12) * scale)))
+    f.setBold(bool(spec.get("bold")))
+    f.setItalic(bool(spec.get("italic")))
+    return f
+
+
 def qfont_for(base14: str, px: float) -> QFont:
     fam = {"he": "Helvetica", "ti": "Times New Roman", "co": "Courier New"}[base14[:2]]
     f = QFont(fam)
@@ -51,22 +65,25 @@ def qfont_for(base14: str, px: float) -> QFont:
 class InlineEditor(QPlainTextEdit):
     """A borderless text field placed right on the page. Click away or Ctrl+Enter to finish, Esc to cancel."""
 
-    def __init__(self, canvas, rect: QRectF, text, font, color, bg, multiline, on_done, min_w=60):
+    keep_alive = None  # callable(widget) -> True if focus moving there should not close the editor
+
+    def __init__(self, canvas, rect: QRectF, text, font, color, bg, multiline, on_done, min_w=60,
+                 spec=None, scale=1.0):
         super().__init__(canvas)
         self._on_done = on_done
         self._done = False
         self.multiline = multiline
         self.min_w = min_w
+        self.spec = dict(spec) if spec else None
+        self.scale = scale
+        self._bg = bg
         self.setFont(font)
         self.setFrameShape(QFrame.NoFrame)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.setWordWrapMode(QTextOption.NoWrap)
         self.document().setDocumentMargin(1)
-        c = QColor.fromRgbF(*color)
-        bgc = "transparent" if bg is None else QColor.fromRgbF(*bg).name()
-        self.setStyleSheet(f"QPlainTextEdit {{ background:{bgc}; color:{c.name()}; "
-                           f"border:1.5px solid {ACCENT.name()}; border-radius:2px; padding:0; }}")
+        self._colorize(color)
         self.setPlainText(text)
         self.move(int(rect.left()) - 2, int(rect.top()) - 2)
         self._base = rect
@@ -78,6 +95,23 @@ class InlineEditor(QPlainTextEdit):
             self.selectAll()
         else:
             self.moveCursor(QTextCursor.End)
+
+    def _colorize(self, color):
+        c = QColor.fromRgbF(*color)
+        bgc = "transparent" if self._bg is None else QColor.fromRgbF(*self._bg).name()
+        self.setStyleSheet(f"QPlainTextEdit {{ background:{bgc}; color:{c.name()}; "
+                           f"border:1.5px solid {ACCENT.name()}; border-radius:2px; padding:0; }}")
+
+    def set_spec(self, **kw):
+        """Live change of font/bold/italic/size/colour from the style bar."""
+        if self.spec is None:
+            return
+        self.spec.update(kw)
+        if "fill" in kw:
+            self._bg = kw["fill"] or self._bg
+        self.setFont(qfont_spec(self.spec, self.scale))
+        self._colorize(self.spec.get("color") or (0, 0, 0))
+        self._fit()
 
     def _fit(self):
         fm = self.fontMetrics()
@@ -98,8 +132,17 @@ class InlineEditor(QPlainTextEdit):
 
     def focusOutEvent(self, e):
         super().focusOutEvent(e)
-        if e.reason() != Qt.PopupFocusReason:
-            QTimer.singleShot(0, self.finish)
+        if e.reason() not in (Qt.PopupFocusReason, Qt.ActiveWindowFocusReason):
+            QTimer.singleShot(0, self._maybe_finish)
+
+    def _maybe_finish(self):
+        from PySide6.QtWidgets import QApplication
+        fw = QApplication.focusWidget()
+        if fw is self or (fw is not None and InlineEditor.keep_alive and InlineEditor.keep_alive(fw)):
+            return  # e.g. user is picking a font in the style bar
+        if QApplication.activePopupWidget() is not None or QApplication.activeModalWidget() is not None:
+            return
+        self.finish()
 
     def finish(self, cancel=False):
         if self._done:
@@ -108,7 +151,7 @@ class InlineEditor(QPlainTextEdit):
         text = self.toPlainText()
         self.hide()
         self.deleteLater()
-        self._on_done(None if cancel else text)
+        self._on_done(None if cancel else text, self.spec)
 
 
 class PageCanvas(QWidget):
@@ -155,6 +198,7 @@ class DocView(QScrollArea):
     selection_changed = Signal(bool)
     annot_selected = Signal(object)   # info dict or None
     tool_done = Signal()              # a one-shot tool finished -> app switches back to Select
+    editor_opened = Signal(object)    # text spec of the on-page editor (style bar shows its font)
 
     def __init__(self, model, settings):
         super().__init__()
@@ -171,7 +215,8 @@ class DocView(QScrollArea):
         self.night = False
         # default look for new objects (the app's style bar edits these)
         self.style = {"stroke": (0.9, 0.1, 0.1), "fill": None, "width": 2.0, "opacity": 1.0,
-                      "fontsize": 14.0, "text_color": (0, 0, 0), "highlight": (1.0, 0.85, 0.1)}
+                      "fontsize": 14.0, "text_color": (0, 0, 0), "highlight": (1.0, 0.85, 0.1),
+                      "font": "Helvetica", "bold": False, "italic": False}
         self._cache: OrderedDict = OrderedDict()
         self._bg: dict = {}         # page -> pixmap override (page rendered without the object being edited)
         self._words: dict = {}
@@ -646,13 +691,26 @@ class DocView(QScrollArea):
         if not self.sel:
             return
         i, xref = self.sel["page"], self.sel["xref"]
-        refit = bool((self.sel.get("info") or {}).get("is_text")) and "fontsize" in kw
 
         def fn(d):
-            annots.restyle(d[i], xref, **kw)
-            if refit:
-                annots.fit_freetext(d[i], xref)
-        self.model.edit(fn)
+            nx = annots.restyle(d[i], xref, **kw)
+            return nx or xref
+        new = self.model.edit(fn)
+        if new != xref:
+            self.select_annot(i, new)
+
+    def restyle_text_selected(self, **kw):
+        """Font changes for the selected text box: font, bold, italic, size, color."""
+        if not self.sel or not (self.sel.get("info") or {}).get("is_text"):
+            return
+        i, xref = self.sel["page"], self.sel["xref"]
+        new = self.model.edit(lambda d: annots.restyle_text(d[i], xref, **kw))
+        if new != xref:
+            self.select_annot(i, new)
+
+    def editor_set(self, **kw):
+        if self.editor:
+            self.editor.set_spec(**kw)
 
     def nudge(self, dx, dy):
         if not self.sel or not self.sel.get("info", {}).get("movable"):
@@ -979,16 +1037,20 @@ class DocView(QScrollArea):
             self.canvas.update()
 
     # ================= inline text editing =================
-    def _open_editor(self, wrect, text, font, color, bg, multiline, on_done, min_w=80):
+    def _open_editor(self, wrect, text, font, color, bg, multiline, on_done, min_w=80, spec=None):
         if self.editor:
             self.editor.finish()
 
-        def done(result):
+        def done(result, final_spec):
             self.editor = None
             self.canvas.setFocus()
-            on_done(result)
+            on_done(result, final_spec)
             self.canvas.update()
-        self.editor = InlineEditor(self.canvas, wrect, text, font, color, bg, multiline, done, min_w)
+            self.annot_selected.emit(self.sel.get("info") if self.sel else None)
+        self.editor = InlineEditor(self.canvas, wrect, text, font, color, bg, multiline, done, min_w,
+                                   spec=spec, scale=self.scale)
+        if spec is not None:
+            self.editor_opened.emit(dict(spec))
         self.canvas.update()
 
     def edit_selected_text(self):
@@ -1002,28 +1064,32 @@ class DocView(QScrollArea):
         wr = self.to_widget_rect(i, inf["rect"])
         if inf["is_text"]:
             self._bg[i] = self._render_without(i, xref)
-            font = qfont_for("helv", inf["fontsize"] * self.scale)
+            spec = dict(inf["spec"])
+            original = dict(spec)
 
-            def done(text):
+            def done(text, final):
                 self._bg.pop(i, None)
                 if text is None:
+                    self.canvas.update()
                     return
                 if not text.strip():
                     self.delete_selected_annot()
                     return
-
-                def fn(d):
-                    annots.set_text(d[i], xref, text)
-                    annots.fit_freetext(d[i], xref)
-                self.model.edit(fn)
-            self._open_editor(wr, inf["content"], font, inf["text_color"], inf.get("fill"), True, done)
+                changes = {k: final[k] for k in ("font", "bold", "italic", "size", "color")
+                           if final.get(k) != original.get(k)}
+                if text == original["text"] and not changes:
+                    return
+                new = self.model.edit(lambda d: annots.restyle_text(d[i], xref, text=text, **changes))
+                self.select_annot(i, new)
+            self._open_editor(wr, spec["text"], qfont_spec(spec, self.scale), spec["color"], spec.get("fill"),
+                              True, done, spec=spec)
         else:
             # notes and other objects: edit their comment in a little yellow card next to them
             font = QFont()
             font.setPixelSize(13)
             card = QRectF(wr.right() + 6, wr.top(), 220, 60)
 
-            def done(text):
+            def done(text, _spec):
                 if text is not None:
                     self.model.edit(lambda d: annots.set_text(d[i], xref, text))
             self._open_editor(card, inf["content"], font, (0.1, 0.1, 0.1), (1.0, 0.96, 0.7), True, done, 220)
@@ -1032,21 +1098,27 @@ class DocView(QScrollArea):
     def _edit_pdf_line(self, i, line):
         """Edit a line of the PDF's own text right where it is."""
         wr = self.to_widget_rect(i, line["bbox"])
-        fname = ops.base14_for(line["font"], line["flags"])
-        font = qfont_for(fname, line["size"] * self.scale)
+        b14 = ops.base14_for(line["font"], line["flags"])
+        bold, italic = ops.line_style(line)
         color = ops.int_to_rgb(line["color"])
+        spec = {"font": fonts.ORIGINAL, "base14": b14, "bold": bold, "italic": italic,
+                "size": line["size"], "color": color}
+        original = dict(spec, text=line["text"])
         bg = (0.16, 0.16, 0.16) if self.night else (1, 1, 1)
-        if self.night:
-            color = tuple(1 - c for c in color)
-        original = line["text"]
+        shown = tuple(1 - c for c in color) if self.night else color
 
-        def done(text):
-            if text is None or text == original:
+        def done(text, final):
+            if text is None:
                 return
-            self.model.edit(lambda d: ops.replace_line(d[i], line, text.replace("\n", " "),
-                                                       line["size"], ops.int_to_rgb(line["color"])))
+            same_style = all(final.get(k) == original.get(k) for k in ("font", "bold", "italic", "size", "color"))
+            if text == original["text"] and same_style:
+                return
+            self.model.edit(lambda d: ops.replace_line(
+                d[i], line, text.replace("\n", " "), final["size"], final["color"],
+                font=final["font"], bold=final["bold"], italic=final["italic"]))
             self.message.emit("Text updated (Ctrl+Z to undo)")
-        self._open_editor(wr, original, font, color, bg, False, done, min_w=int(wr.width()) + 4)
+        self._open_editor(wr, line["text"], qfont_spec(spec, self.scale), shown, bg, False, done,
+                          min_w=int(wr.width()) + 4, spec=spec)
         self.message.emit("Editing text — Enter to apply, Esc to cancel")
 
     # ================= tool actions =================
@@ -1140,30 +1212,21 @@ class DocView(QScrollArea):
 
     def _new_text_box(self, i, pos):
         st = dict(self.style)
-        size = st["fontsize"]
-        font = qfont_for("helv", size * self.scale)
+        spec = {"font": fonts.nearest_builtin(st["font"]), "bold": st["bold"], "italic": st["italic"],
+                "size": st["fontsize"], "color": st["text_color"], "fill": st["fill"]}
+        size = spec["size"]
         wr = QRectF(pos.x(), pos.y() - size * self.scale * 0.6, 40, size * self.scale * 1.3)
 
-        def done(text):
+        def done(text, final):
             if not text or not text.strip():
                 return
-            tl = self.to_pdf(i, QPointF(wr.left() + 2, wr.top() + 2))
-            rot = self._page(i).rotation
-
-            def fn(doc):
-                r = pymupdf.Rect(tl.x, tl.y, tl.x + 200, tl.y + size * 2)
-                a = doc[i].add_freetext_annot(r, text, fontsize=size, fontname="helv", text_color=st["text_color"],
-                                              fill_color=st["fill"], rotate=rot)
-                if st["opacity"] < 1:
-                    a.set_opacity(st["opacity"])
-                a.update()
-                x = a.xref
-                annots.fit_freetext(doc[i], x)
-                return x
-            new = self.model.edit(fn)
+            tl = self.to_pdf(i, QPointF(wr.left(), wr.top()))
+            final = dict(final, font=fonts.nearest_builtin(final.get("font")))
+            new = self.model.edit(lambda doc: annots.add_text_box(doc[i], tl, text, final, opacity=st["opacity"]))
             self.select_annot(i, new)
         self._finish_tool()
-        self._open_editor(wr, "", font, st["text_color"], st["fill"], True, done, min_w=60)
+        self._open_editor(wr, "", qfont_spec(spec, self.scale), spec["color"], spec["fill"], True, done,
+                          min_w=60, spec=spec)
         self.message.emit("Type your text — click away or Ctrl+Enter to finish")
 
     def _new_note(self, i, pt):
@@ -1173,7 +1236,7 @@ class DocView(QScrollArea):
         font.setPixelSize(13)
         card = QRectF(wr.right() + 6, wr.top(), 220, 60)
 
-        def done(text):
+        def done(text, _spec):
             if not text or not text.strip():
                 return
 
@@ -1234,7 +1297,7 @@ class DocView(QScrollArea):
             font = qfont_for("helv", (size if size > 0 else 11) * self.scale)
             multiline = bool(wdg.field_flags & 4096)
 
-            def done(text):
+            def done(text, _spec):
                 if text is not None and text != (wdg_value or ""):
                     self.model.edit(setter(lambda w: text))
             wdg_value = str(wdg.field_value or "")

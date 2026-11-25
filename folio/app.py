@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QDoubleSpinBox, QFileDia
                                QMainWindow, QMessageBox, QSpinBox, QSplitter, QStyle, QTabWidget,
                                QToolBar, QToolButton, QWidget, QHBoxLayout, QCheckBox, QProgressDialog)
 
-from . import __version__, ops
+from . import __version__, fonts, ops
 from .dialogs import (ColorButton, MergeDialog, MetadataDialog, PageNumbersDialog, SecurityDialog,
                       SignatureDialog)
 from .document import DocModel, OPENABLE
@@ -327,6 +327,34 @@ class MainWindow(QMainWindow):
         self.s_width.setSuffix(" pt")
         self.s_width.setValue(float(self.settings.value("width", 2)))
         self.c_text = ColorButton(self._rgb_setting("textcolor", (0, 0, 0)), tip="Text colour")
+        self.f_font = QComboBox()
+        self.f_font.setEditable(True)
+        self.f_font.setInsertPolicy(QComboBox.NoInsert)
+        self.f_font.setMinimumContentsLength(14)
+        self.f_font.setMaxVisibleItems(24)
+        self.f_font.setToolTip("Font. Text boxes use Helvetica, Times, Courier or Charis.\n"
+                               "Edit Text can use any font installed on this computer.")
+        self.f_font.addItem(fonts.ORIGINAL, fonts.ORIGINAL)
+        for name in fonts.BUILTIN:
+            self.f_font.addItem(name, name)
+        self.f_font.insertSeparator(self.f_font.count())
+        for fam in fonts.families():
+            self.f_font.addItem(fam, fam)
+        self.f_font.lineEdit().setPlaceholderText("Font")
+        start_font = self.settings.value("font", "Helvetica")
+        self._set_font_combo(start_font if self.f_font.findData(start_font) >= 0 else "Helvetica")
+        self.b_bold = QToolButton()
+        self.b_bold.setText("B")
+        self.b_bold.setCheckable(True)
+        self.b_bold.setToolTip("Bold")
+        self.b_bold.setStyleSheet("QToolButton { font-weight: bold; min-width: 22px; }")
+        self.b_bold.setChecked(self.settings.value("bold", "false") in (True, "true"))
+        self.b_italic = QToolButton()
+        self.b_italic.setText("I")
+        self.b_italic.setCheckable(True)
+        self.b_italic.setToolTip("Italic")
+        self.b_italic.setStyleSheet("QToolButton { font-style: italic; min-width: 22px; }")
+        self.b_italic.setChecked(self.settings.value("italic", "false") in (True, "true"))
         self.s_size = QSpinBox()
         self.s_size.setRange(5, 144)
         self.s_size.setSuffix(" pt")
@@ -340,7 +368,8 @@ class MainWindow(QMainWindow):
         self.style_widgets = {}
         layout = ((" Line ", "stroke", self.c_stroke), (" Fill ", "fill", self.c_fill),
                   (" Width ", "width", self.s_width), (None, None, None),
-                  (" Text ", "text", self.c_text), (" Size ", "size", self.s_size), (None, None, None),
+                  (" Font ", "font", self.f_font), ("", "bold", self.b_bold), ("", "italic", self.b_italic),
+                  (" Size ", "size", self.s_size), ("", "text", self.c_text), (None, None, None),
                   (" Marker ", "marker", self.c_marker), (" Opacity ", "opacity", self.s_opacity))
         for label, key, w in layout:
             if w is None:
@@ -352,6 +381,10 @@ class MainWindow(QMainWindow):
             self.style_widgets[key] = (lab, w)
             if isinstance(w, ColorButton):
                 w.changed.connect(lambda k=key: self._style_changed(k))
+            elif isinstance(w, QToolButton):
+                w.toggled.connect(lambda _=False, k=key: self._style_changed(k))
+            elif isinstance(w, QComboBox):
+                w.activated.connect(lambda _=0, k=key: self._style_changed(k))
             else:
                 w.valueChanged.connect(lambda _=None, k=key: self._style_changed(k))
         sb.addSeparator()
@@ -360,10 +393,29 @@ class MainWindow(QMainWindow):
         self.a_del_obj = self.act("Delete", lambda: self.view() and self.view().delete_selected_annot(), None,
                                   "Delete selected object (Del)")
         sb.addActions([self.a_dup, self.a_del_obj])
+        self.style_bar = sb
+        from .view import InlineEditor
+        InlineEditor.keep_alive = lambda w: w is self.style_bar or self.style_bar.isAncestorOf(w)
         self._push_defaults()
         self._show_style(None)
 
+    def _set_font_combo(self, name):
+        idx = self.f_font.findData(name)
+        if idx < 0:
+            idx = self.f_font.findData("Helvetica")
+        self.f_font.setCurrentIndex(idx)
+
+    def _font_value(self):
+        idx = self.f_font.findText(self.f_font.currentText())
+        return self.f_font.itemData(idx) if idx >= 0 else "Helvetica"
+
     def _style_value(self, key):
+        if key == "font":
+            return self._font_value()
+        if key == "bold":
+            return self.b_bold.isChecked()
+        if key == "italic":
+            return self.b_italic.isChecked()
         return {"stroke": self.c_stroke.rgb, "fill": self.c_fill.rgb, "width": self.s_width.value(),
                 "text": self.c_text.rgb, "size": float(self.s_size.value()), "marker": self.c_marker.rgb,
                 "opacity": self.s_opacity.value() / 100}[key]
@@ -371,6 +423,32 @@ class MainWindow(QMainWindow):
     def _style_changed(self, key):
         v = self.view()
         val = self._style_value(key)
+        text_keys = {"font": "font", "bold": "bold", "italic": "italic", "size": "size", "text": "color"}
+        if v and v.editor is not None:
+            if key in text_keys:
+                typing_box = bool(v.editor.spec) and "base14" not in v.editor.spec
+                if key == "font" and typing_box and not fonts.is_builtin(val):
+                    self.statusBar().showMessage(f"Text boxes can't embed {val}; using "
+                                                 f"{fonts.nearest_builtin(val)}. Edit Text can use any font.", 7000)
+                    val = fonts.nearest_builtin(val)
+                    self.f_font.blockSignals(True)
+                    self._set_font_combo(val)
+                    self.f_font.blockSignals(False)
+                v.editor_set(**{text_keys[key]: val})
+                if key in ("font", "bold", "italic", "text"):
+                    QTimer.singleShot(0, lambda: v.editor and v.editor.setFocus())
+            return
+        if v and v.sel and (v.sel.get("info") or {}).get("is_text") and key in ("font", "bold", "italic"):
+            if key == "font" and not fonts.is_builtin(val):
+                self.statusBar().showMessage(f"Text boxes can't embed {val}; using {fonts.nearest_builtin(val)}. "
+                                             "Use Edit Text to write with any installed font.", 7000)
+                val = fonts.nearest_builtin(val)
+            v.restyle_text_selected(**{key: val})
+            return
+        if key in ("font", "bold", "italic") and not (v and v.sel):
+            self.settings.setValue(key, val)
+            self._push_defaults()
+            return
         if v and v.sel:
             inf = v.sel.get("info") or {}
             kw = {"stroke": {"stroke": val}, "fill": {"fill": val}, "width": {"width": val},
@@ -393,7 +471,8 @@ class MainWindow(QMainWindow):
     def _push_defaults(self):
         st = {"stroke": self.c_stroke.rgb or (0, 0, 0), "fill": self.c_fill.rgb, "width": self.s_width.value(),
               "opacity": self.s_opacity.value() / 100, "fontsize": float(self.s_size.value()),
-              "text_color": self.c_text.rgb or (0, 0, 0), "highlight": self.c_marker.rgb or (1, 0.85, 0.1)}
+              "text_color": self.c_text.rgb or (0, 0, 0), "highlight": self.c_marker.rgb or (1, 0.85, 0.1),
+              "font": self._font_value(), "bold": self.b_bold.isChecked(), "italic": self.b_italic.isChecked()}
         self._defaults = st
         for i in range(self.tabs.count()):
             self.tabs.widget(i).view.style.update(st)
@@ -413,6 +492,9 @@ class MainWindow(QMainWindow):
                 self.s_size.setValue(int(d["fontsize"]))
                 self.c_marker.set_rgb(d["highlight"])
                 self.s_opacity.setValue(int(round(d["opacity"] * 100)))
+                self._set_font_combo(d["font"])
+                self.b_bold.setChecked(d["bold"])
+                self.b_italic.setChecked(d["italic"])
                 self.style_label.setText("  Style for new items:")
                 enabled = {k: True for k in self.style_widgets}
                 self.a_dup.setEnabled(False)
@@ -433,14 +515,40 @@ class MainWindow(QMainWindow):
                 if is_text:
                     self.c_text.set_rgb(info.get("text_color"))
                     self.s_size.setValue(int(round(info.get("fontsize") or 12)))
+                    self._set_font_combo(info.get("font", "Helvetica"))
+                    self.b_bold.setChecked(bool(info.get("bold")))
+                    self.b_italic.setChecked(bool(info.get("italic")))
                 enabled = {"stroke": not (markup or stamp or is_text), "fill": info["fillable"],
                            "width": not (markup or stamp or is_text or info["type"] == pymupdf.PDF_ANNOT_TEXT),
-                           "text": is_text, "size": is_text, "marker": markup, "opacity": True}
+                           "text": is_text, "size": is_text, "marker": markup, "opacity": True,
+                           "font": is_text, "bold": is_text, "italic": is_text}
                 self.a_dup.setEnabled(True)
                 self.a_del_obj.setEnabled(True)
             for k, (lab, w) in self.style_widgets.items():
                 lab.setEnabled(enabled[k])
                 w.setEnabled(enabled[k])
+        finally:
+            for w in ctrls:
+                w.blockSignals(False)
+
+    def _show_editor_style(self, spec):
+        """While typing on the page, the style bar edits the text being typed."""
+        ctrls = [w for _, w in self.style_widgets.values()]
+        for w in ctrls:
+            w.blockSignals(True)
+        try:
+            self._set_font_combo(spec.get("font") or fonts.ORIGINAL)
+            self.b_bold.setChecked(bool(spec.get("bold")))
+            self.b_italic.setChecked(bool(spec.get("italic")))
+            self.s_size.setValue(int(round(spec.get("size") or 12)))
+            self.c_text.set_rgb(spec.get("color") or (0, 0, 0))
+            self.style_label.setText("  Editing page text:" if "base14" in spec else "  Typing:")
+            for k, (lab, w) in self.style_widgets.items():
+                on = k in ("font", "bold", "italic", "size", "text")
+                lab.setEnabled(on)
+                w.setEnabled(on)
+            self.a_dup.setEnabled(False)
+            self.a_del_obj.setEnabled(False)
         finally:
             for w in ctrls:
                 w.blockSignals(False)
@@ -497,6 +605,7 @@ class MainWindow(QMainWindow):
         v.style.update(self._defaults)
         v.annot_selected.connect(lambda info, v=v: v is self.view() and self._show_style(info))
         v.tool_done.connect(lambda: self.set_tool("select"))
+        v.editor_opened.connect(lambda spec, v=v: v is self.view() and self._show_editor_style(spec))
         v.set_tool(self._current_tool())
         v.set_night(self.a_night.isChecked())
         QTimer.singleShot(0, v.relayout)

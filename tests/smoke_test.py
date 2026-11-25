@@ -10,7 +10,7 @@ from PySide6.QtCore import QEvent, QPointF, Qt  # noqa: E402
 from PySide6.QtGui import QImage, QKeyEvent, QMouseEvent  # noqa: E402
 from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
 
-from folio import annots as A, app as fapp, dialogs, ops  # noqa: E402
+from folio import annots as A, app as fapp, dialogs, ops, view as fview  # noqa: E402
 from folio.document import DocModel  # noqa: E402
 
 tmp = tempfile.mkdtemp()
@@ -181,6 +181,34 @@ dblclick(ctr(tb_rect))
 type_and_finish("Edited again")
 assert sel_info()["content"] == "Edited again"
 
+
+def pick_font(name):
+    win.f_font.setCurrentIndex(win.f_font.findData(name))
+    win._style_changed("font")
+    qapp.processEvents()
+
+
+# ---- fonts: change the selected text box
+pick_font("Courier")
+assert sel_info()["font"] == "Courier", sel_info()["font"]
+win.b_bold.setChecked(True)
+win.b_italic.setChecked(True)
+assert sel_info()["bold"] and sel_info()["italic"]
+pick_font("Arial")  # installed font -> text boxes fall back to nearest built-in
+assert sel_info()["font"] == "Helvetica" and sel_info()["content"] == "Edited again"
+# style bar keeps the editor open while you use it
+assert fview.InlineEditor.keep_alive(win.f_font) and not fview.InlineEditor.keep_alive(win.search)
+# fonts while typing a new box
+v.select_annot(None)
+tool_drag("textbox", (300, 760))
+pick_font("Times")
+win.b_bold.setChecked(False)
+win.b_italic.setChecked(False)
+win.s_size.setValue(20)
+assert v.editor is not None and v.editor.spec["font"] == "Times" and v.editor.spec["size"] == 20
+type_and_finish("Serif heading")
+assert sel_info()["font"] == "Times" and sel_info()["fontsize"] == 20 and not sel_info()["bold"]
+
 # ---- sticky note typed inline
 tool_drag("note", (520, 720))
 type_and_finish("A sticky note")
@@ -193,6 +221,18 @@ type_and_finish("Goodbye world page 1")
 t = m.doc[0].get_text()
 assert "Goodbye world page 1" in t and "Hello world page 1" not in t, t
 assert "quick brown fox" in t, "neighbouring line damaged"
+# edit page text in an installed font (embedded into the PDF)
+from folio import fonts as F  # noqa: E402
+sysfont = next((f for f in ("Georgia", "DejaVu Serif", "Liberation Serif") if f in F.system_fonts()), None)
+if sysfont:
+    tool_drag("edittext", (80, 95))
+    pick_font(sysfont)
+    win.b_bold.setChecked(True)
+    assert v.editor.spec["font"] == sysfont and v.editor.spec["bold"]
+    type_and_finish("Goodbye world page 1")
+    used = [f[3] for f in m.doc[0].get_fonts()]
+    assert any(sysfont.split()[0] in u for u in used), used
+    assert "Goodbye world page 1" in m.doc[0].get_text()
 # Esc cancels
 tool_drag("edittext", (80, 95))
 v.editor.finish(cancel=True)

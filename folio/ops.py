@@ -83,7 +83,17 @@ def int_to_rgb(c: int):
     return ((c >> 16) & 255) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255
 
 
-def replace_line(page, line: dict, new_text: str, size: float | None = None, color=None):
+def line_style(line):
+    """Bold/italic of a line as found in the PDF."""
+    b14 = base14_for(line["font"], line["flags"])
+    return b14 in ("hebo", "hebi", "tibo", "tibi", "cobo", "cobi"), b14 in ("heit", "hebi", "tiit", "tibi", "coit", "cobi")
+
+
+def replace_line(page, line: dict, new_text: str, size: float | None = None, color=None,
+                 font: str | None = None, bold: bool | None = None, italic: bool | None = None):
+    """Remove an existing text line and write new text in its place (same baseline).
+    font: None/"Original font" keeps a matching built-in font; a built-in or installed family name changes it."""
+    from . import fonts
     """Remove an existing text line and write new text in its place (same baseline)."""
     bbox = pymupdf.Rect(line["bbox"])
     # Shrink vertically a little so neighbouring lines are not touched.
@@ -94,10 +104,32 @@ def replace_line(page, line: dict, new_text: str, size: float | None = None, col
                           graphics=pymupdf.PDF_REDACT_LINE_ART_NONE,
                           text=pymupdf.PDF_REDACT_TEXT_REMOVE)
     if new_text:
+        ob, oi = line_style(line)
+        fontname, fontfile = fonts.page_font(font, ob if bold is None else bold, oi if italic is None else italic,
+                                             base14_for(line["font"], line["flags"]))
         page.insert_text(line["origin"], new_text,
                          fontsize=size or line["size"],
-                         fontname=base14_for(line["font"], line["flags"]),
+                         fontname=fontname, fontfile=fontfile,
                          color=color if color is not None else int_to_rgb(line["color"]))
+        if fontfile:
+            fix_space_mapping(page, fontname)
+
+
+def fix_space_mapping(page, fontname):
+    """Embedded fonts often map the space glyph to U+00A0, which breaks search and copy. Point it at U+0020."""
+    import re
+    doc = page.parent
+    for xref, _ext, _type, _base, name, *_ in page.get_fonts(full=False):
+        if name != fontname:
+            continue
+        kind, val = doc.xref_get_key(xref, "ToUnicode")
+        if kind != "xref":
+            continue
+        tu = int(val.split()[0])
+        cmap = doc.xref_stream(tu).decode("latin-1")
+        fixed = re.sub(r"(<[0-9A-Fa-f]{2,4}>\s*)<00[aA]0>", lambda mm: mm.group(1) + "<0020>", cmap)
+        if fixed != cmap:
+            doc.update_stream(tu, fixed.encode("latin-1"))
 
 
 # ---------------- annotations ----------------
