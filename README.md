@@ -34,28 +34,102 @@ A fast, free PDF reader and editor for Windows and Linux (Arch/CachyOS). It's bu
 - Save a compressed copy, downsample images, export text or page images, print
 - Edit document properties (title, author…)
 
-## Run it
+## Setup
 
-### Windows
-Double-click `run.bat` (it sets itself up the first time). To build a standalone `Folio.exe`:
+### Windows 10 / 11
+
+**1. Install Git and Python** (skip any you already have). Open **PowerShell** and run:
 ```powershell
-.\build-windows.ps1
+winget install Git.Git
+winget install Python.Python.3.12
 ```
-Then set it as the default PDF app: right-click a PDF → Open with → Choose another app → Folio.exe → Always.
+Close PowerShell and open a new one, so it can find the newly installed programs.
 
-### Arch / CachyOS
+**2. Download Folio:**
+```powershell
+cd $HOME
+git clone https://github.com/devyaegis/better-adobe-acrobat.git
+cd better-adobe-acrobat
+```
+
+**3. Install it:**
+```powershell
+powershell -ExecutionPolicy Bypass -File .\install-windows.ps1
+```
+This takes about 3–5 minutes the first time. It:
+- builds `Folio.exe` and installs it to `%LOCALAPPDATA%\Programs\Folio` (no admin rights needed)
+- adds **Folio** to the Start Menu (add `-Desktop` for a desktop shortcut too)
+- adds Folio to **Open with** for PDF, XPS and EPUB files
+
+**4. Make it your default PDF app (optional):** right-click any PDF, choose **Open with**, then **Choose another app**, pick **Folio**, and click **Always**.
+
+**Update to the latest version:**
+```powershell
+cd $HOME\better-adobe-acrobat
+git pull
+powershell -ExecutionPolicy Bypass -File .\install-windows.ps1
+```
+
+**Uninstall:** `powershell -ExecutionPolicy Bypass -File .\install-windows.ps1 -Uninstall`
+
+**Just try it without installing:** double-click `run.bat`. The first run takes a minute while it sets itself up.
+
+---
+
+### Arch Linux / CachyOS (and other Arch-based distros)
+
+**1. Download Folio:**
+```zsh
+sudo pacman -S --needed git
+cd ~
+git clone https://github.com/devyaegis/better-adobe-acrobat.git
+cd better-adobe-acrobat
+```
+
+**2. Install it:**
 ```zsh
 ./install-arch.sh
-folio
-xdg-mime default folio.desktop application/pdf   # optional: make it the default
+```
+It asks for your password once to install `python-pymupdf` and `pyside6` from the official repos. Then it:
+- copies Folio to `~/.local/share/folio`
+- adds the `folio` command (`~/.local/bin/folio`)
+- adds **Folio** to your app menu, with PDF/EPUB/XPS file associations
+
+**3. Make it your default PDF app (optional):**
+```zsh
+./install-arch.sh --default
+# or by hand:  xdg-mime default folio.desktop application/pdf
 ```
 
-### From source (any OS)
+**4. Run it:** open Folio from the app menu, or run `folio file.pdf`.
+If the script says `~/.local/bin` isn't on your PATH, add this to `~/.zshrc`, then open a new terminal:
+```zsh
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+**Update to the latest version:**
+```zsh
+cd ~/better-adobe-acrobat && git pull && ./install-arch.sh
+```
+
+**Uninstall:** `./install-arch.sh --uninstall`
+
+---
+
+### Run from source (any OS, for development)
 ```
 python -m venv .venv
-.venv/bin/pip install -r requirements.txt   # Windows: .venv\Scripts\pip
-.venv/bin/python -m folio file.pdf
+.venv/bin/pip install -r requirements.txt        # Windows: .venv\Scripts\pip
+.venv/bin/python -m folio file.pdf               # Windows: .venv\Scripts\python -m folio file.pdf
+.venv/bin/python tests/smoke_test.py             # headless test of every tool
 ```
+
+### Troubleshooting
+- **Folio won't start or crashes (Linux):** run `folio 2>&1 | tee ~/folio.log` in a terminal and look at `~/folio.log`.
+- **Blank or flickering window on Wayland:** try `QT_QPA_PLATFORM=xcb folio`.
+- **Windows: "running scripts is disabled":** use the `powershell -ExecutionPolicy Bypass -File …` form shown above.
+- **Windows: `py` not found:** install Python with `winget install Python.Python.3.12`, then open a new PowerShell window.
+- **Settings** (theme, recent files, colours) are stored in `~/.config/Folio` on Linux and the registry (`HKCU\Software\Folio`) on Windows. Your saved signature is `signature.png` in the app's config folder.
 
 ## Shortcuts
 | Key | Action |
@@ -81,12 +155,6 @@ Help → Keyboard Shortcuts lists them all.
 - **Redact** really deletes text and images under the box. **Whiteout** only covers them.
 - Digital (certificate) signatures aren't supported yet. Sign places a signature image.
 - No OCR yet. It's planned via Tesseract.
-
-## Tests
-```
-.venv/Scripts/python tests/smoke_test.py
-```
-Builds a sample PDF and drives every tool headlessly (selection, markup, shapes, ink, edit text, notes, text boxes, redaction, signature, forms, links, undo/redo, search, page operations, rotated pages, save, password, merge and split).
 
 ## License
 Folio uses PyMuPDF/MuPDF, which is AGPL-3.0. That's fine for personal use. Folio itself is under the same license.
