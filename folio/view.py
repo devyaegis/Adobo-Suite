@@ -1,32 +1,114 @@
-"""Continuous-scroll page view with selection, search highlights and editing tools."""
+"""Continuous-scroll page view with Preview-style direct editing.
+
+Everything you add (shapes, text, notes, images, signatures, drawings) stays a live object:
+click to select, drag to move, pull the handles to resize, double-click to type, and restyle it
+from the style bar. Text is typed straight onto the page, with no pop-up dialogs.
+"""
 from __future__ import annotations
 
 from collections import OrderedDict
 
 import pymupdf
-from PySide6.QtCore import QPointF, QRectF, Qt, QTimer, Signal, QUrl
-from PySide6.QtGui import (QColor, QCursor, QDesktopServices, QGuiApplication, QImage, QKeySequence,
-                           QPainter, QPainterPath, QPen, QPixmap, QShortcut)
-from PySide6.QtWidgets import (QAbstractScrollArea, QFileDialog, QInputDialog, QMenu, QMessageBox,
-                               QScrollArea, QWidget)
+from PySide6.QtCore import QPointF, QRect, QRectF, QSizeF, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import (QColor, QDesktopServices, QFont, QGuiApplication, QImage, QKeySequence,
+                           QPainter, QPainterPath, QPen, QPixmap, QTextCursor, QTextOption)
+from PySide6.QtWidgets import (QAbstractScrollArea, QFileDialog, QFrame, QMenu, QMessageBox,
+                               QPlainTextEdit, QScrollArea, QWidget)
 
-from . import ops
-from .dialogs import EditTextDialog, FormFieldDialog, SignatureDialog, TextBoxDialog, load_signature
+from . import annots, ops
+from .dialogs import FormFieldDialog, SignatureDialog, load_signature
 
 GAP = 14
 BASE_DPI = 96
 CACHE_PAGES = 40
+HANDLE = 8
+ACCENT = QColor(10, 132, 255)
 
-# Tool ids
 SELECT, HAND = "select", "hand"
 MARKUP = ("highlight", "underline", "strike", "squiggly")
-BAND_TOOLS = ("rect", "ellipse", "line", "arrow", "textbox", "image", "redact", "whiteout")
-CLICK_TOOLS = ("note", "edittext", "signature")
+BAND_TOOLS = ("rect", "ellipse", "line", "arrow", "redact", "whiteout")
+CLICK_TOOLS = ("note", "edittext", "signature", "textbox", "image")
 INK = "ink"
+STICKY = ("ink",) + MARKUP  # tools that stay active after use (everything else returns to Select)
+
+# handle index -> which edges it moves (left, top, right, bottom)
+HANDLE_EDGES = [(1, 1, 0, 0), (0, 1, 0, 0), (0, 1, 1, 0), (0, 0, 1, 0),
+                (0, 0, 1, 1), (0, 0, 0, 1), (1, 0, 0, 1), (1, 0, 0, 0)]
+HANDLE_CURSORS = [Qt.SizeFDiagCursor, Qt.SizeVerCursor, Qt.SizeBDiagCursor, Qt.SizeHorCursor,
+                  Qt.SizeFDiagCursor, Qt.SizeVerCursor, Qt.SizeBDiagCursor, Qt.SizeHorCursor]
 
 
-def qrect(r) -> QRectF:
-    return QRectF(r.x0, r.y0, r.width, r.height)
+def qfont_for(base14: str, px: float) -> QFont:
+    fam = {"he": "Helvetica", "ti": "Times New Roman", "co": "Courier New"}[base14[:2]]
+    f = QFont(fam)
+    f.setStyleHint({"he": QFont.SansSerif, "ti": QFont.Serif, "co": QFont.Monospace}[base14[:2]])
+    f.setBold(base14 in ("hebo", "hebi", "tibo", "tibi", "cobo", "cobi"))
+    f.setItalic(base14 in ("heit", "hebi", "tiit", "tibi", "coit", "cobi"))
+    f.setPixelSize(max(4, round(px)))
+    return f
+
+
+class InlineEditor(QPlainTextEdit):
+    """A borderless text field placed right on the page. Click away or Ctrl+Enter to finish, Esc to cancel."""
+
+    def __init__(self, canvas, rect: QRectF, text, font, color, bg, multiline, on_done, min_w=60):
+        super().__init__(canvas)
+        self._on_done = on_done
+        self._done = False
+        self.multiline = multiline
+        self.min_w = min_w
+        self.setFont(font)
+        self.setFrameShape(QFrame.NoFrame)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.setWordWrapMode(QTextOption.NoWrap)
+        self.document().setDocumentMargin(1)
+        c = QColor.fromRgbF(*color)
+        bgc = "transparent" if bg is None else QColor.fromRgbF(*bg).name()
+        self.setStyleSheet(f"QPlainTextEdit {{ background:{bgc}; color:{c.name()}; "
+                           f"border:1.5px solid {ACCENT.name()}; border-radius:2px; padding:0; }}")
+        self.setPlainText(text)
+        self.move(int(rect.left()) - 2, int(rect.top()) - 2)
+        self._base = rect
+        self.textChanged.connect(self._fit)
+        self._fit()
+        self.show()
+        self.setFocus()
+        if text and not multiline:
+            self.selectAll()
+        else:
+            self.moveCursor(QTextCursor.End)
+
+    def _fit(self):
+        fm = self.fontMetrics()
+        lines = self.toPlainText().split("\n") or [""]
+        w = max(fm.horizontalAdvance(ln) for ln in lines) + fm.averageCharWidth() * 2 + 8
+        h = fm.lineSpacing() * len(lines) + 8
+        self.resize(int(max(w, self.min_w, self._base.width() + 4)), int(max(h, self._base.height() + 4)))
+
+    def keyPressEvent(self, e):
+        if e.key() == Qt.Key_Escape:
+            self.finish(cancel=True)
+            return
+        if e.key() in (Qt.Key_Return, Qt.Key_Enter) and (
+                not self.multiline or e.modifiers() & (Qt.ControlModifier | Qt.MetaModifier)):
+            self.finish()
+            return
+        super().keyPressEvent(e)
+
+    def focusOutEvent(self, e):
+        super().focusOutEvent(e)
+        if e.reason() != Qt.PopupFocusReason:
+            QTimer.singleShot(0, self.finish)
+
+    def finish(self, cancel=False):
+        if self._done:
+            return
+        self._done = True
+        text = self.toPlainText()
+        self.hide()
+        self.deleteLater()
+        self._on_done(None if cancel else text)
 
 
 class PageCanvas(QWidget):
@@ -35,7 +117,6 @@ class PageCanvas(QWidget):
         self.v = view
         self.setMouseTracking(True)
         self.setFocusPolicy(Qt.StrongFocus)
-        self.setAttribute(Qt.WA_OpaquePaintEvent, False)
 
     def paintEvent(self, e):
         self.v.paint(self, e.rect())
@@ -51,6 +132,10 @@ class PageCanvas(QWidget):
 
     def mouseDoubleClickEvent(self, e):
         self.v.on_double_click(e)
+
+    def keyPressEvent(self, e):
+        if not self.v.on_key(e):
+            super().keyPressEvent(e)
 
     def wheelEvent(self, e):
         if e.modifiers() & Qt.ControlModifier:
@@ -68,6 +153,8 @@ class DocView(QScrollArea):
     zoom_changed = Signal(float)
     message = Signal(str)
     selection_changed = Signal(bool)
+    annot_selected = Signal(object)   # info dict or None
+    tool_done = Signal()              # a one-shot tool finished -> app switches back to Select
 
     def __init__(self, model, settings):
         super().__init__()
@@ -79,31 +166,57 @@ class DocView(QScrollArea):
         self.setAlignment(Qt.AlignHCenter)
         self.setSizeAdjustPolicy(QAbstractScrollArea.AdjustIgnored)
         self.zoom = 1.0
-        self.fit = "width"          # "width" | "page" | None
+        self.fit = "width"
         self.tool = SELECT
         self.night = False
-        self.pen_color = (0.9, 0.1, 0.1)
-        self.highlight_color = (1.0, 0.85, 0.1)
-        self.pen_width = 1.5
+        # default look for new objects (the app's style bar edits these)
+        self.style = {"stroke": (0.9, 0.1, 0.1), "fill": None, "width": 2.0, "opacity": 1.0,
+                      "fontsize": 14.0, "text_color": (0, 0, 0), "highlight": (1.0, 0.85, 0.1)}
         self._cache: OrderedDict = OrderedDict()
+        self._bg: dict = {}         # page -> pixmap override (page rendered without the object being edited)
         self._words: dict = {}
         self._links: dict = {}
-        self._pages = []            # list of dicts: rect(QRectF widget), rot, derot, w, h
+        self._pages = []
         self._current = 0
-        # selection & interaction state
         self.sel_page = None
         self.sel_words: list = []
-        self.sel_annot = None       # (pno, xref)
-        self.hits: list = []        # [(pno, Rect)]
+        self.sel = None             # {"page": i, "xref": x}
+        self.hits: list = []
         self.hit_idx = -1
         self._drag = None
+        self.editor: InlineEditor | None = None
         self.verticalScrollBar().valueChanged.connect(self._on_scroll)
         self.model.changed.connect(self._on_model_changed)
-        QShortcut(QKeySequence.Copy, self, self.copy_selection)
-        QShortcut(QKeySequence.SelectAll, self, self.select_all_on_page)
-        QShortcut(QKeySequence.Delete, self, self.delete_selected_annot)
-        QShortcut(QKeySequence(Qt.Key_Escape), self, self.clear_selection)
         self.relayout()
+
+    # backwards-compatible names used by the app/tests
+    @property
+    def pen_color(self):
+        return self.style["stroke"]
+
+    @pen_color.setter
+    def pen_color(self, v):
+        self.style["stroke"] = v
+
+    @property
+    def highlight_color(self):
+        return self.style["highlight"]
+
+    @highlight_color.setter
+    def highlight_color(self, v):
+        self.style["highlight"] = v
+
+    @property
+    def pen_width(self):
+        return self.style["width"]
+
+    @pen_width.setter
+    def pen_width(self, v):
+        self.style["width"] = v
+
+    @property
+    def sel_annot(self):
+        return (self.sel["page"], self.sel["xref"]) if self.sel else None
 
     # ================= layout =================
     @property
@@ -111,6 +224,8 @@ class DocView(QScrollArea):
         return self.zoom * BASE_DPI / 72
 
     def relayout(self, keep_position=True):
+        if self.editor:
+            self.editor.finish()
         anchor = self._position() if keep_position and self._pages else None
         doc = self.model.doc
         sizes = []
@@ -125,11 +240,10 @@ class DocView(QScrollArea):
         self._pages = []
         for w, h, rot, derot in sizes:
             pw, ph = w * s, h * s
-            x = (width - pw) / 2
-            self._pages.append({"rect": QRectF(x, y, pw, ph), "rot": rot, "derot": derot})
+            self._pages.append({"rect": QRectF((width - pw) / 2, y, pw, ph), "rot": rot, "derot": derot})
             y += ph + GAP
         self.canvas.resize(max(width, self.viewport().width()), int(y))
-        if self.canvas.width() > width:  # re-center pages if canvas is wider than content
+        if self.canvas.width() > width:
             dx = (self.canvas.width() - width) / 2
             for p in self._pages:
                 p["rect"].translate(dx, 0)
@@ -142,7 +256,7 @@ class DocView(QScrollArea):
             return
         vw = self.viewport().width() - 2 * GAP - 4
         vh = self.viewport().height() - 2 * GAP
-        w, h = sizes[min(self._current, len(sizes) - 1)][:2]
+        h = sizes[min(self._current, len(sizes) - 1)][1]
         maxw = max(sz[0] for sz in sizes)
         z = vw / (maxw * BASE_DPI / 72)
         if self.fit == "page":
@@ -215,7 +329,7 @@ class DocView(QScrollArea):
     def prev_page(self):
         self.go_to_page(self._current - 1)
 
-    # ================= coordinate transforms =================
+    # ================= coordinates =================
     def page_at(self, pos: QPointF, nearest=False):
         for i, p in enumerate(self._pages):
             r = p["rect"]
@@ -226,15 +340,13 @@ class DocView(QScrollArea):
         return len(self._pages) - 1 if nearest and self._pages else None
 
     def to_pdf(self, i, pos: QPointF):
-        """Widget point -> unrotated PDF point on page i."""
         p = self._pages[i]
         r = p["rect"]
-        pt = pymupdf.Point((pos.x() - r.left()) / self.scale, (pos.y() - r.top()) / self.scale)
-        return pt * p["derot"]
+        return pymupdf.Point((pos.x() - r.left()) / self.scale, (pos.y() - r.top()) / self.scale) * p["derot"]
 
     def to_widget_rect(self, i, rect) -> QRectF:
         p = self._pages[i]
-        r = (pymupdf.Rect(rect) * p["rot"])
+        r = pymupdf.Rect(rect) * p["rot"]
         r.normalize()
         s = self.scale
         return QRectF(p["rect"].left() + r.x0 * s, p["rect"].top() + r.y0 * s, r.width * s, r.height * s)
@@ -249,16 +361,13 @@ class DocView(QScrollArea):
         r.normalize()
         return r
 
+    def _clamp(self, i, pos):
+        r = self._pages[i]["rect"]
+        return QPointF(min(max(pos.x(), r.left()), r.right()), min(max(pos.y(), r.top()), r.bottom()))
+
     # ================= rendering =================
-    def _pixmap(self, i):
-        key = i
+    def _render(self, page):
         dpr = self.devicePixelRatioF()
-        stamp = (self.model.revision, round(self.zoom, 4), self.night, dpr)
-        hit = self._cache.get(key)
-        if hit and hit[0] == stamp:
-            self._cache.move_to_end(key)
-            return hit[1]
-        page = self.model.doc[i]
         s = self.scale * dpr
         pix = page.get_pixmap(matrix=pymupdf.Matrix(s, s), alpha=False, annots=True)
         img = QImage(pix.samples, pix.width, pix.height, pix.stride, QImage.Format_RGB888).copy()
@@ -266,25 +375,61 @@ class DocView(QScrollArea):
             img.invertPixels()
         qp = QPixmap.fromImage(img)
         qp.setDevicePixelRatio(dpr)
-        self._cache[key] = (stamp, qp)
+        return qp
+
+    def _stamp(self):
+        return (self.model.revision, round(self.zoom, 4), self.night, self.devicePixelRatioF())
+
+    def _pixmap(self, i):
+        hit = self._cache.get(i)
+        if hit and hit[0] == self._stamp():
+            self._cache.move_to_end(i)
+            return hit[1]
+        qp = self._render(self.model.doc[i])
+        self._cache[i] = (self._stamp(), qp)
         while len(self._cache) > CACHE_PAGES:
             self._cache.popitem(last=False)
         return qp
 
+    def _render_without(self, i, xref):
+        """Page i rendered with one annotation hidden (used while dragging / editing it)."""
+        page = self.model.doc[i]
+        a = annots.get(page, xref)
+        if a is None:
+            return self._pixmap(i)
+        flags = a.flags
+        a.set_flags(flags | pymupdf.PDF_ANNOT_IS_HIDDEN)
+        try:
+            return self._render(page)
+        finally:
+            a.set_flags(flags)
+
+    def _crop(self, i, wrect: QRectF) -> QPixmap:
+        pm = self._pixmap(i)
+        dpr = pm.devicePixelRatio()
+        pr = self._pages[i]["rect"]
+        r = QRect(int((wrect.left() - pr.left()) * dpr), int((wrect.top() - pr.top()) * dpr),
+                  int(wrect.width() * dpr), int(wrect.height() * dpr))
+        out = pm.copy(r)
+        out.setDevicePixelRatio(dpr)
+        return out
+
     def paint(self, w: QWidget, clip):
         painter = QPainter(w)
-        bg = QColor("#1e1f22") if self.palette().window().color().lightness() < 128 else QColor("#d9dbe0")
-        painter.fillRect(clip, bg)
-        rendered = 0
-        deferred = False
+        painter.setRenderHint(QPainter.SmoothPixmapTransform)
+        dark = self.palette().window().color().lightness() < 128
+        painter.fillRect(clip, QColor("#1e1f22") if dark else QColor("#d9dbe0"))
+        rendered, deferred = 0, False
+        stamp = self._stamp()
         for i, p in enumerate(self._pages):
             r = p["rect"]
             if not r.intersects(QRectF(clip)):
                 continue
             painter.fillRect(r.translated(2, 3), QColor(0, 0, 0, 50))
-            stamp = (self.model.revision, round(self.zoom, 4), self.night, self.devicePixelRatioF())
             cached = self._cache.get(i)
-            if cached and cached[0] == stamp:
+            if i in self._bg:
+                painter.drawPixmap(r.topLeft(), self._bg[i])
+            elif cached and cached[0] == stamp:
                 painter.drawPixmap(r.topLeft(), cached[1])
             elif rendered < 3:
                 painter.drawPixmap(r.topLeft(), self._pixmap(i))
@@ -298,69 +443,97 @@ class DocView(QScrollArea):
         if deferred:
             QTimer.singleShot(0, w.update)
 
+    def _sel_wrect(self):
+        if not self.sel:
+            return None
+        r = self._annot_rect(self.sel["page"], self.sel["xref"])
+        return self.to_widget_rect(self.sel["page"], r) if r else None
+
+    @staticmethod
+    def _handles(wr: QRectF):
+        x0, y0, x1, y1 = wr.left(), wr.top(), wr.right(), wr.bottom()
+        xm, ym = (x0 + x1) / 2, (y0 + y1) / 2
+        pts = [(x0, y0), (xm, y0), (x1, y0), (x1, ym), (x1, y1), (xm, y1), (x0, y1), (x0, ym)]
+        return [QRectF(x - HANDLE / 2, y - HANDLE / 2, HANDLE, HANDLE) for x, y in pts]
+
+    def _draw_selection(self, painter, wr: QRectF, handles=True):
+        painter.setRenderHint(QPainter.Antialiasing)
+        painter.setPen(QPen(ACCENT, 1.2))
+        painter.setBrush(Qt.NoBrush)
+        painter.drawRect(wr)
+        if handles:
+            painter.setBrush(Qt.white)
+            painter.setPen(QPen(ACCENT, 1.4))
+            for h in self._handles(wr):
+                painter.drawEllipse(h)
+
     def _paint_overlays(self, painter, i):
-        # search hits
         for idx, (pno, rect) in enumerate(self.hits):
             if pno == i:
-                cur = idx == self.hit_idx
                 painter.fillRect(self.to_widget_rect(i, rect),
-                                 QColor(255, 120, 0, 130) if cur else QColor(255, 220, 0, 90))
-        # text selection
+                                 QColor(255, 120, 0, 130) if idx == self.hit_idx else QColor(255, 220, 0, 90))
         if self.sel_page == i and self.sel_words:
             for r in ops.merge_line_rects(self.sel_words):
                 painter.fillRect(self.to_widget_rect(i, r), QColor(40, 120, 255, 70))
-        # selected annotation
-        if self.sel_annot and self.sel_annot[0] == i:
-            ar = self._annot_rect(*self.sel_annot)
-            if ar:
-                pen = QPen(QColor(40, 120, 255), 1.5, Qt.DashLine)
-                painter.setPen(pen)
-                painter.setBrush(Qt.NoBrush)
-                painter.drawRect(self.to_widget_rect(i, ar).adjusted(-3, -3, 3, 3))
+        if self.sel and self.sel["page"] == i and not (self._drag and self._drag["kind"] == "xform") \
+                and not self.editor:
+            wr = self._sel_wrect()
+            if wr:
+                info = self.sel.get("info") or {}
+                self._draw_selection(painter, wr, handles=info.get("movable", False))
 
     def _paint_drag(self, painter):
         d = self._drag
         if not d:
             return
         painter.setRenderHint(QPainter.Antialiasing)
-        c = QColor.fromRgbF(*self.pen_color)
-        if d["kind"] == "band":
+        c = QColor.fromRgbF(*self.style["stroke"])
+        k = d["kind"]
+        if k == "band":
             r = QRectF(d["start"], d["pos"]).normalized()
-            if d["tool"] == "redact":
+            t = d["tool"]
+            if t == "redact":
                 painter.fillRect(r, QColor(0, 0, 0, 120))
-            elif d["tool"] == "whiteout":
-                painter.fillRect(r, QColor(255, 255, 255, 200))
-            pen = QPen(c if d["tool"] not in ("textbox", "image", "redact", "whiteout") else QColor(40, 120, 255),
-                       max(1.0, self.pen_width * self.scale), Qt.SolidLine if d["tool"] in ("rect", "ellipse", "line", "arrow") else Qt.DashLine)
-            painter.setPen(pen)
-            painter.setBrush(Qt.NoBrush)
-            if d["tool"] == "ellipse":
+            elif t == "whiteout":
+                painter.fillRect(r, QColor(255, 255, 255, 220))
+            w = max(1.0, self.style["width"] * self.scale)
+            if t in ("rect", "ellipse") and self.style["fill"]:
+                painter.setBrush(QColor.fromRgbF(*self.style["fill"]))
+            else:
+                painter.setBrush(Qt.NoBrush)
+            painter.setPen(QPen(c, w) if t in ("rect", "ellipse", "line", "arrow") else QPen(ACCENT, 1, Qt.DashLine))
+            if t == "ellipse":
                 painter.drawEllipse(r)
-            elif d["tool"] in ("line", "arrow"):
+            elif t in ("line", "arrow"):
                 painter.drawLine(d["start"], d["pos"])
             else:
                 painter.drawRect(r)
-        elif d["kind"] == "ink" and len(d["points"]) > 1:
-            painter.setPen(QPen(c, max(1.0, self.pen_width * self.scale), Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+        elif k == "ink" and len(d["points"]) > 1:
+            painter.setPen(QPen(c, max(1.0, self.style["width"] * self.scale), Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
             path = QPainterPath(d["points"][0])
             for p in d["points"][1:]:
                 path.lineTo(p)
             painter.drawPath(path)
-        elif d["kind"] == "move":
-            off = d["pos"] - d["start"]
-            painter.setPen(QPen(QColor(40, 120, 255), 1.5, Qt.DashLine))
-            painter.drawRect(d["wrect"].translated(off))
+        elif k == "xform":
+            r = d["cur"]
+            if d.get("img") is not None:
+                painter.drawPixmap(r, d["img"], QRectF(d["img"].rect()))
+            self._draw_selection(painter, r, handles=True)
 
     def _on_model_changed(self, structural):
         self._words.clear()
         self._links.clear()
+        self._bg.clear()
         if structural:
             self._cache.clear()
             self.hits = []
-            self.sel_annot = None
+            self.sel = None
+            self.annot_selected.emit(None)
             self.clear_selection()
             self.relayout()
         else:
+            if self.sel:
+                self._refresh_sel()
             self.canvas.update()
 
     # ================= helpers =================
@@ -378,15 +551,11 @@ class DocView(QScrollArea):
         return self._links[i]
 
     def _annot_rect(self, i, xref):
-        """Rect of annotation xref on page i (or None). Never return Annot objects: they die with their page."""
         try:
-            page = self._page(i)
-            for a in page.annots():
-                if a.xref == xref:
-                    return pymupdf.Rect(a.rect)
+            a_info = annots.info(self._page(i), xref)
+            return a_info["rect"] if a_info else None
         except Exception:
-            pass
-        return None
+            return None
 
     def _nearest_word(self, i, pt):
         ws = self.words(i)
@@ -399,7 +568,7 @@ class DocView(QScrollArea):
                 return idx
             dx = max(r.x0 - pt.x, 0, pt.x - r.x1)
             dy = max(r.y0 - pt.y, 0, pt.y - r.y1)
-            d = dx * dx + dy * dy * 4  # prefer same line
+            d = dx * dx + dy * dy * 4
             if d < bd:
                 best, bd = idx, d
         return best
@@ -417,8 +586,9 @@ class DocView(QScrollArea):
 
     def clear_selection(self):
         self.sel_words, self.sel_page = [], None
-        self.sel_annot = None
         self.selection_changed.emit(False)
+        if self.sel:
+            self.select_annot(None)
         self.canvas.update()
 
     def select_all_on_page(self):
@@ -427,43 +597,91 @@ class DocView(QScrollArea):
         self.selection_changed.emit(bool(self.sel_words))
         self.canvas.update()
 
-    def apply_markup(self, kind):
-        if not self.sel_words:
+    # ---------- object selection ----------
+    def select_annot(self, i, xref=None):
+        if i is None or xref is None:
+            self.sel = None
+            self.annot_selected.emit(None)
+        else:
+            self.sel = {"page": i, "xref": xref}
+            self.sel_words, self.sel_page = [], None
+            self._refresh_sel()
+        self.canvas.update()
+
+    def _refresh_sel(self):
+        inf = annots.info(self._page(self.sel["page"]), self.sel["xref"])
+        if inf is None:
+            self.sel = None
+            self.annot_selected.emit(None)
             return
-        i, rects = self.sel_page, ops.merge_line_rects(self.sel_words)
-        color = self.highlight_color if kind == "highlight" else self.pen_color
-        self.model.edit(lambda d: ops.add_markup(d[i], kind, rects, color))
-        self.clear_selection()
+        self.sel["info"] = inf
+        self.annot_selected.emit(inf)
 
     def delete_selected_annot(self):
-        if not self.sel_annot:
+        if not self.sel:
             return
-        i, xref = self.sel_annot
+        i, xref = self.sel["page"], self.sel["xref"]
 
         def fn(d):
             page = d[i]
-            for a in page.annots():
-                if a.xref == xref:
-                    page.delete_annot(a)
-                    return
+            a = annots.get(page, xref)
+            if a is not None:
+                page.delete_annot(a)
+        self.sel = None
         self.model.edit(fn)
-        self.sel_annot = None
+        self.annot_selected.emit(None)
+
+    def duplicate_selected(self):
+        if not self.sel:
+            return
+        i, xref = self.sel["page"], self.sel["xref"]
+        new = self.model.edit(lambda d: annots.duplicate(d[i], xref))
+        if new:
+            self.select_annot(i, new)
+        else:
+            self.message.emit("This kind of object can't be duplicated")
+
+    def restyle_selected(self, **kw):
+        """Apply style changes to the selected object (keys: stroke, fill, width, opacity, fontsize, text_color)."""
+        if not self.sel:
+            return
+        i, xref = self.sel["page"], self.sel["xref"]
+        refit = bool((self.sel.get("info") or {}).get("is_text")) and "fontsize" in kw
+
+        def fn(d):
+            annots.restyle(d[i], xref, **kw)
+            if refit:
+                annots.fit_freetext(d[i], xref)
+        self.model.edit(fn)
+
+    def nudge(self, dx, dy):
+        if not self.sel or not self.sel.get("info", {}).get("movable"):
+            return
+        i, xref = self.sel["page"], self.sel["xref"]
+        new = self.model.edit(lambda d: annots.move(d[i], xref, dx, dy))
+        self.select_annot(i, new)
 
     def set_tool(self, tool):
+        if self.editor:
+            self.editor.finish()
         self.tool = tool
         self._drag = None
-        cursors = {SELECT: Qt.IBeamCursor, HAND: Qt.OpenHandCursor, INK: Qt.CrossCursor,
-                   "edittext": Qt.IBeamCursor, "note": Qt.PointingHandCursor,
-                   "signature": Qt.PointingHandCursor}
-        self.canvas.setCursor(cursors.get(tool, Qt.CrossCursor if tool not in MARKUP else Qt.IBeamCursor))
+        cursors = {SELECT: Qt.ArrowCursor, HAND: Qt.OpenHandCursor, INK: Qt.CrossCursor,
+                   "edittext": Qt.IBeamCursor, "textbox": Qt.IBeamCursor, "note": Qt.PointingHandCursor,
+                   "signature": Qt.PointingHandCursor, "image": Qt.PointingHandCursor}
+        self.canvas.setCursor(cursors.get(tool, Qt.IBeamCursor if tool in MARKUP else Qt.CrossCursor))
         hints = {
-            "edittext": "Click a line of text to edit it",
-            "note": "Click to place a sticky note",
+            "edittext": "Click any text in the PDF to change it",
+            "textbox": "Click where you want to type",
+            "note": "Click to place a note",
             "signature": "Click where the signature should go",
-            "textbox": "Drag a box for the text",
-            "image": "Drag a box for the image",
+            "image": "Click where the image should go",
             "redact": "Drag over content to permanently remove it",
             "whiteout": "Drag to cover content with white",
+            "rect": "Drag to draw (hold Shift for a square)",
+            "ellipse": "Drag to draw (hold Shift for a circle)",
+            "line": "Drag to draw (hold Shift to snap to 45°)",
+            "arrow": "Drag to draw (hold Shift to snap to 45°)",
             INK: "Draw freehand",
         }
         if tool in MARKUP:
@@ -471,16 +689,75 @@ class DocView(QScrollArea):
         elif tool in hints:
             self.message.emit(hints[tool])
 
+    def _finish_tool(self):
+        if self.tool not in STICKY and self.tool != SELECT:
+            self.tool_done.emit()
+
+    # ================= keyboard =================
+    def on_key(self, e) -> bool:
+        if self.editor:
+            return False
+        k, mod = e.key(), e.modifiers()
+        if e.matches(QKeySequence.Copy):
+            self.copy_selection()
+            return True
+        if e.matches(QKeySequence.SelectAll):
+            self.select_all_on_page()
+            return True
+        if k == Qt.Key_Escape:
+            if self.tool != SELECT:
+                self.tool_done.emit()
+            self.clear_selection()
+            return True
+        if not self.sel:
+            return False
+        if k in (Qt.Key_Delete, Qt.Key_Backspace):
+            self.delete_selected_annot()
+            return True
+        if k == Qt.Key_D and mod & Qt.ControlModifier:
+            self.duplicate_selected()
+            return True
+        if k in (Qt.Key_Return, Qt.Key_Enter):
+            self.edit_selected_text()
+            return True
+        step = 10 if mod & Qt.ShiftModifier else 1
+        moves = {Qt.Key_Left: (-step, 0), Qt.Key_Right: (step, 0), Qt.Key_Up: (0, -step), Qt.Key_Down: (0, step)}
+        if k in moves:
+            # arrows are in screen directions; convert to unrotated page space
+            i = self.sel["page"]
+            dx, dy = moves[k]
+            v = pymupdf.Point(dx, dy) * self._pages[i]["derot"] - pymupdf.Point(0, 0) * self._pages[i]["derot"]
+            self.nudge(v.x, v.y)
+            return True
+        return False
+
     # ================= mouse =================
+    def _handle_at(self, pos):
+        wr = self._sel_wrect()
+        if not wr or not self.sel.get("info", {}).get("movable"):
+            return None
+        for idx, h in enumerate(self._handles(wr)):
+            if h.adjusted(-4, -4, 4, 4).contains(pos):
+                return idx
+        return None
+
     def on_press(self, e):
-        self.canvas.setFocus()
         pos = e.position()
+        if self.editor:
+            self.editor.finish()
+            return
+        self.canvas.setFocus()
         if e.button() == Qt.MiddleButton or (e.button() == Qt.LeftButton and self.tool == HAND):
             self._drag = {"kind": "pan", "start": e.globalPosition(),
                           "h": self.horizontalScrollBar().value(), "v": self.verticalScrollBar().value()}
             self.canvas.setCursor(Qt.ClosedHandCursor)
             return
         if e.button() != Qt.LeftButton:
+            return
+        # resize handle of the current selection (works whatever tool is active)
+        h = self._handle_at(pos) if self.sel else None
+        if h is not None:
+            self._start_xform(self.sel["page"], self.sel["xref"], pos, h)
             return
         i = self.page_at(pos)
         if i is None:
@@ -489,37 +766,44 @@ class DocView(QScrollArea):
         pt = self.to_pdf(i, pos)
         t = self.tool
         if t == SELECT:
-            # links first
-            for ln in self.links(i):
-                if pymupdf.Rect(ln["from"]).contains(pt):
-                    self._follow_link(ln)
-                    return
             page = self._page(i)
+            xref = annots.at(page, pt)
+            if xref is not None:
+                if not self.sel or self.sel["xref"] != xref:
+                    self.select_annot(i, xref)
+                if self.sel and self.sel.get("info", {}).get("movable"):
+                    self._start_xform(i, xref, pos, None)
+                return
             for wdg in page.widgets():
                 if pymupdf.Rect(wdg.rect).contains(pt):
                     self._fill_widget(i, wdg.xref)
                     return
-            a = ops.annot_at(page, pt)
-            if a is not None:
-                if self.sel_annot == (i, a.xref):
-                    self._drag = {"kind": "move", "page": i, "xref": a.xref, "start": pos, "pos": pos,
-                                  "wrect": self.to_widget_rect(i, a.rect)}
-                else:
-                    self.sel_words, self.sel_page = [], None
-                    self.sel_annot = (i, a.xref)
-                    self.message.emit(f"{a.type[1]} annotation selected — Del to delete, drag to move, double-click to edit")
-                self.canvas.update()
-                return
-            self.sel_annot = None
+            for ln in self.links(i):
+                if pymupdf.Rect(ln["from"]).contains(pt):
+                    self._follow_link(ln)
+                    return
+            if self.sel:
+                self.select_annot(None)
         if t == SELECT or t in MARKUP:
-            idx = self._nearest_word(i, pt)
-            self._drag = {"kind": "text", "page": i, "anchor": idx, "start": pos}
+            self._drag = {"kind": "text", "page": i, "anchor": self._nearest_word(i, pt), "start": pos}
             self.sel_words, self.sel_page = [], i
             self.canvas.update()
         elif t == INK:
             self._drag = {"kind": "ink", "page": i, "points": [pos], "pdf": [pt]}
         elif t in BAND_TOOLS:
             self._drag = {"kind": "band", "tool": t, "page": i, "start": pos, "pos": pos}
+        elif t in CLICK_TOOLS:
+            self._drag = {"kind": "click", "page": i, "start": pos}
+
+    def _start_xform(self, i, xref, pos, handle):
+        wr = self.to_widget_rect(i, self._annot_rect(i, xref))
+        self._drag = {"kind": "xform", "page": i, "xref": xref, "start": pos, "handle": handle,
+                      "orig": QRectF(wr), "cur": QRectF(wr), "moved": False, "img": None}
+
+    def _begin_live_preview(self, d):
+        """First real movement of a drag: snapshot the object's look and the page without it."""
+        d["img"] = self._crop(d["page"], d["orig"])
+        self._bg[d["page"]] = self._render_without(d["page"], d["xref"])
 
     def on_move(self, e):
         pos = e.position()
@@ -532,62 +816,116 @@ class DocView(QScrollArea):
             delta = e.globalPosition() - d["start"]
             self.horizontalScrollBar().setValue(int(d["h"] - delta.x()))
             self.verticalScrollBar().setValue(int(d["v"] - delta.y()))
-            return
-        if k == "text":
+        elif k == "text":
             i = d["page"]
-            if d["anchor"] is None:
+            if d["anchor"] is None or (pos - d["start"]).manhattanLength() < 4:
                 return
             idx = self._nearest_word(i, self.to_pdf(i, pos))
-            if idx is None:
-                return
-            if (pos - d["start"]).manhattanLength() < 4:
-                return
-            a, b = sorted((d["anchor"], idx))
-            self.sel_words = self.words(i)[a:b + 1]
-            self.canvas.update()
+            if idx is not None:
+                a, b = sorted((d["anchor"], idx))
+                self.sel_words = self.words(i)[a:b + 1]
+                self.canvas.update()
         elif k == "ink":
-            i = d["page"]
-            r = self._pages[i]["rect"]
-            pos = QPointF(min(max(pos.x(), r.left()), r.right()), min(max(pos.y(), r.top()), r.bottom()))
+            pos = self._clamp(d["page"], pos)
             d["points"].append(pos)
-            d["pdf"].append(self.to_pdf(i, pos))
+            d["pdf"].append(self.to_pdf(d["page"], pos))
             self.canvas.update()
-        elif k in ("band", "move"):
-            if k == "band":
-                r = self._pages[d["page"]]["rect"]
-                pos = QPointF(min(max(pos.x(), r.left()), r.right()), min(max(pos.y(), r.top()), r.bottom()))
+        elif k == "band":
+            pos = self._clamp(d["page"], pos)
+            if e.modifiers() & Qt.ShiftModifier:
+                pos = self._constrain(d["tool"], d["start"], pos)
             d["pos"] = pos
             self.canvas.update()
+        elif k == "xform":
+            if not d["moved"]:
+                if (pos - d["start"]).manhattanLength() < 3:
+                    return
+                d["moved"] = True
+                self._begin_live_preview(d)
+            d["cur"] = self._xform_rect(d, pos, bool(e.modifiers() & Qt.ShiftModifier))
+            self.canvas.update()
+
+    @staticmethod
+    def _constrain(tool, start, pos):
+        dx, dy = pos.x() - start.x(), pos.y() - start.y()
+        if tool in ("rect", "ellipse"):
+            s = max(abs(dx), abs(dy))
+            return QPointF(start.x() + (s if dx >= 0 else -s), start.y() + (s if dy >= 0 else -s))
+        if tool in ("line", "arrow"):
+            if abs(dx) > 2 * abs(dy):
+                return QPointF(pos.x(), start.y())
+            if abs(dy) > 2 * abs(dx):
+                return QPointF(start.x(), pos.y())
+            s = max(abs(dx), abs(dy))
+            return QPointF(start.x() + (s if dx >= 0 else -s), start.y() + (s if dy >= 0 else -s))
+        return pos
+
+    @staticmethod
+    def _xform_rect(d, pos, keep_aspect):
+        o = d["orig"]
+        delta = pos - d["start"]
+        if d["handle"] is None:
+            return o.translated(delta)
+        l, t, r, b = HANDLE_EDGES[d["handle"]]
+        x0, y0, x1, y1 = o.left(), o.top(), o.right(), o.bottom()
+        x0 += delta.x() * l
+        y0 += delta.y() * t
+        x1 += delta.x() * r
+        y1 += delta.y() * b
+        if keep_aspect and o.height() > 0 and (l or r) and (t or b):
+            ratio = o.width() / o.height()
+            w = abs(x1 - x0)
+            h = w / ratio
+            if t:
+                y0 = y1 - h
+            else:
+                y1 = y0 + h
+        rect = QRectF(QPointF(min(x0, x1), min(y0, y1)), QPointF(max(x0, x1), max(y0, y1)))
+        if rect.width() < 6:
+            rect.setWidth(6)
+        if rect.height() < 6:
+            rect.setHeight(6)
+        return rect
 
     def _hover(self, pos):
+        h = self._handle_at(pos) if self.sel else None
+        if h is not None:
+            self.canvas.setCursor(HANDLE_CURSORS[h])
+            return
         if self.tool != SELECT:
+            self.set_cursor_for_tool()
             return
         i = self.page_at(pos)
         cursor = Qt.ArrowCursor
         if i is not None:
             pt = self.to_pdf(i, pos)
-            if any(pymupdf.Rect(ln["from"]).contains(pt) for ln in self.links(i)):
+            page = self._page(i)
+            xref = annots.at(page, pt)
+            if xref is not None:
+                inf = annots.info(page, xref)
+                cursor = Qt.SizeAllCursor if inf and inf["movable"] else Qt.PointingHandCursor
+            elif any(pymupdf.Rect(ln["from"]).contains(pt) for ln in self.links(i)):
                 cursor = Qt.PointingHandCursor
-            elif self.words(i) and any(pymupdf.Rect(w[:4]).contains(pt) for w in self.words(i)):
+            elif any(pymupdf.Rect(w[:4]).contains(pt) for w in self.words(i)):
                 cursor = Qt.IBeamCursor
         self.canvas.setCursor(cursor)
+
+    def set_cursor_for_tool(self):
+        cursors = {HAND: Qt.OpenHandCursor, INK: Qt.CrossCursor, "edittext": Qt.IBeamCursor,
+                   "textbox": Qt.IBeamCursor, "note": Qt.PointingHandCursor,
+                   "signature": Qt.PointingHandCursor, "image": Qt.PointingHandCursor}
+        self.canvas.setCursor(cursors.get(self.tool, Qt.IBeamCursor if self.tool in MARKUP else Qt.CrossCursor))
 
     def on_release(self, e):
         d, self._drag = self._drag, None
         if not d:
-            if e.button() == Qt.LeftButton and self.tool in CLICK_TOOLS:
-                self._click_tool(e.position())
             return
         k = d["kind"]
         if k == "pan":
-            self.set_tool(self.tool)
-            return
-        if k == "text":
-            moved = (e.position() - d["start"]).manhattanLength() >= 4
-            if not moved:
+            self.set_cursor_for_tool()
+        elif k == "text":
+            if (e.position() - d["start"]).manhattanLength() < 4:
                 self.sel_words = []
-                if self.tool in CLICK_TOOLS:
-                    self._click_tool(e.position())
             self.selection_changed.emit(bool(self.sel_words))
             if self.sel_words and self.tool in MARKUP:
                 self.apply_markup(self.tool)
@@ -595,66 +933,121 @@ class DocView(QScrollArea):
         elif k == "ink":
             pts = [(p.x, p.y) for p in d["pdf"]]
             if len(pts) > 1:
-                i, color, width = d["page"], self.pen_color, self.pen_width
+                i, st = d["page"], dict(self.style)
 
                 def fn(doc):
                     a = doc[i].add_ink_annot([pts])
-                    ops.style(a, color, width)
+                    annots_style(a, st, fill=False)
                 self.model.edit(fn)
             self.canvas.update()
-        elif k == "move":
-            off = d["pos"] - d["start"]
-            if off.manhattanLength() > 2:
+        elif k == "xform":
+            self._bg.pop(d["page"], None)
+            if d["moved"]:
                 i, xref = d["page"], d["xref"]
-                p0, p1 = self.to_pdf(i, d["start"]), self.to_pdf(i, d["pos"])
-                dx, dy = p1.x - p0.x, p1.y - p0.y
-
-                def fn(doc):
-                    for a in doc[i].annots():
-                        if a.xref == xref:
-                            r = a.rect
-                            a.set_rect(pymupdf.Rect(r.x0 + dx, r.y0 + dy, r.x1 + dx, r.y1 + dy))
-                            a.update()
+                c = d["cur"]
+                rect = self.band_to_pdf_rect(i, c.topLeft(), c.bottomRight())
                 try:
-                    self.model.edit(fn)
-                except Exception as ex:
-                    self.message.emit(f"This annotation type can't be moved ({ex})")
+                    new = self.model.edit(lambda doc: annots.transform(doc[i], xref, rect))
+                    self.select_annot(i, new)
+                except Exception as ex:  # noqa: BLE001
+                    self.message.emit(f"Couldn't move that object ({ex})")
             self.canvas.update()
         elif k == "band":
             self._finish_band(d)
             self.canvas.update()
+        elif k == "click":
+            self._click_tool(d["page"], d["start"])
 
     def on_double_click(self, e):
-        if self.tool != SELECT:
-            return
         pos = e.position()
         i = self.page_at(pos)
-        if i is None:
+        if i is None or self.tool not in (SELECT, "edittext"):
             return
         pt = self.to_pdf(i, pos)
-        page = self._page(i)  # keep the page alive while using its annotations
-        a = ops.annot_at(page, pt)
-        if a is not None and a.type[0] in (pymupdf.PDF_ANNOT_TEXT, pymupdf.PDF_ANNOT_FREE_TEXT,
-                                           pymupdf.PDF_ANNOT_HIGHLIGHT, pymupdf.PDF_ANNOT_SQUARE,
-                                           pymupdf.PDF_ANNOT_CIRCLE, pymupdf.PDF_ANNOT_INK):
-            xref = a.xref
-            text, ok = QInputDialog.getMultiLineText(self, "Edit comment", "Text:", a.info.get("content", ""))
-            if ok:
-                def fn(doc):
-                    for an in doc[i].annots():
-                        if an.xref == xref:
-                            an.set_info(content=text)
-                            an.update()
-                self.model.edit(fn)
+        page = self._page(i)
+        xref = annots.at(page, pt)
+        if xref is not None:
+            self.select_annot(i, xref)
+            self.edit_selected_text()
             return
-        # double-click on a word selects the line
         idx = self._nearest_word(i, pt)
-        if idx is not None:
+        if self.tool == SELECT and idx is not None:
             w = self.words(i)[idx]
             self.sel_page = i
             self.sel_words = [x for x in self.words(i) if (x[5], x[6]) == (w[5], w[6])]
             self.selection_changed.emit(True)
             self.canvas.update()
+
+    # ================= inline text editing =================
+    def _open_editor(self, wrect, text, font, color, bg, multiline, on_done, min_w=80):
+        if self.editor:
+            self.editor.finish()
+
+        def done(result):
+            self.editor = None
+            self.canvas.setFocus()
+            on_done(result)
+            self.canvas.update()
+        self.editor = InlineEditor(self.canvas, wrect, text, font, color, bg, multiline, done, min_w)
+        self.canvas.update()
+
+    def edit_selected_text(self):
+        """Type into the selected text box or note."""
+        if not self.sel:
+            return
+        i, xref = self.sel["page"], self.sel["xref"]
+        inf = self.sel.get("info") or annots.info(self._page(i), xref)
+        if inf is None:
+            return
+        wr = self.to_widget_rect(i, inf["rect"])
+        if inf["is_text"]:
+            self._bg[i] = self._render_without(i, xref)
+            font = qfont_for("helv", inf["fontsize"] * self.scale)
+
+            def done(text):
+                self._bg.pop(i, None)
+                if text is None:
+                    return
+                if not text.strip():
+                    self.delete_selected_annot()
+                    return
+
+                def fn(d):
+                    annots.set_text(d[i], xref, text)
+                    annots.fit_freetext(d[i], xref)
+                self.model.edit(fn)
+            self._open_editor(wr, inf["content"], font, inf["text_color"], inf.get("fill"), True, done)
+        else:
+            # notes and other objects: edit their comment in a little yellow card next to them
+            font = QFont()
+            font.setPixelSize(13)
+            card = QRectF(wr.right() + 6, wr.top(), 220, 60)
+
+            def done(text):
+                if text is not None:
+                    self.model.edit(lambda d: annots.set_text(d[i], xref, text))
+            self._open_editor(card, inf["content"], font, (0.1, 0.1, 0.1), (1.0, 0.96, 0.7), True, done, 220)
+            self.message.emit("Type your comment — click away or Ctrl+Enter to finish")
+
+    def _edit_pdf_line(self, i, line):
+        """Edit a line of the PDF's own text right where it is."""
+        wr = self.to_widget_rect(i, line["bbox"])
+        fname = ops.base14_for(line["font"], line["flags"])
+        font = qfont_for(fname, line["size"] * self.scale)
+        color = ops.int_to_rgb(line["color"])
+        bg = (0.16, 0.16, 0.16) if self.night else (1, 1, 1)
+        if self.night:
+            color = tuple(1 - c for c in color)
+        original = line["text"]
+
+        def done(text):
+            if text is None or text == original:
+                return
+            self.model.edit(lambda d: ops.replace_line(d[i], line, text.replace("\n", " "),
+                                                       line["size"], ops.int_to_rgb(line["color"])))
+            self.message.emit("Text updated (Ctrl+Z to undo)")
+        self._open_editor(wr, original, font, color, bg, False, done, min_w=int(wr.width()) + 4)
+        self.message.emit("Editing text — Enter to apply, Esc to cancel")
 
     # ================= tool actions =================
     def _finish_band(self, d):
@@ -662,35 +1055,27 @@ class DocView(QScrollArea):
         if (d["pos"] - d["start"]).manhattanLength() < 6:
             return
         rect = self.band_to_pdf_rect(i, d["start"], d["pos"])
-        color, width = self.pen_color, self.pen_width
+        st = dict(self.style)
+        new = None
         if t == "rect":
-            self.model.edit(lambda doc: ops.style(doc[i].add_rect_annot(rect), color, width))
+            new = self.model.edit(lambda doc: annots_style(doc[i].add_rect_annot(rect), st).xref)
         elif t == "ellipse":
-            self.model.edit(lambda doc: ops.style(doc[i].add_circle_annot(rect), color, width))
+            new = self.model.edit(lambda doc: annots_style(doc[i].add_circle_annot(rect), st).xref)
         elif t in ("line", "arrow"):
             p0, p1 = self.to_pdf(i, d["start"]), self.to_pdf(i, d["pos"])
 
             def fn(doc):
                 a = doc[i].add_line_annot(p0, p1)
                 if t == "arrow":
-                    a.set_line_ends(pymupdf.PDF_ANNOT_LE_NONE, pymupdf.PDF_ANNOT_LE_OPEN_ARROW)
-                ops.style(a, color, width)
-            self.model.edit(fn)
-        elif t == "textbox":
-            dlg = TextBoxDialog(self, color=self.pen_color)
-            if dlg.exec():
-                text, size, tcolor = dlg.values()
-                if text.strip():
-                    rot = self._page(i).rotation
-                    self.model.edit(lambda doc: doc[i].add_freetext_annot(
-                        rect, text, fontsize=size, fontname="helv", text_color=tcolor, rotate=rot).update())
-        elif t == "image":
-            path, _ = QFileDialog.getOpenFileName(self, "Choose image", "",
-                                                  "Images (*.png *.jpg *.jpeg *.bmp *.gif *.tif *.tiff *.webp)")
-            if path:
-                rot = self._page(i).rotation
-                self.model.edit(lambda doc: doc[i].insert_image(rect, filename=path, keep_proportion=True,
-                                                                rotate=rot))
+                    a.set_line_ends(pymupdf.PDF_ANNOT_LE_NONE, pymupdf.PDF_ANNOT_LE_CLOSED_ARROW)
+                    a.set_colors(stroke=st["stroke"], fill=st["stroke"])
+                    a.set_border(width=st["width"])
+                    if st["opacity"] < 1:
+                        a.set_opacity(st["opacity"])
+                    a.update()
+                    return a.xref
+                return annots_style(a, st, fill=False).xref
+            new = self.model.edit(fn)
         elif t == "redact":
             if QMessageBox.question(self, "Redact", "Permanently remove everything inside this area?\n"
                                     "Text, images and graphics under it are deleted, not just covered.") \
@@ -698,53 +1083,119 @@ class DocView(QScrollArea):
                 self.model.edit(lambda doc: ops.redact(doc[i], rect))
         elif t == "whiteout":
             self.model.edit(lambda doc: ops.whiteout(doc[i], rect))
+        if new:
+            self.select_annot(i, new)
+        self._finish_tool()
 
-    def _click_tool(self, pos):
-        i = self.page_at(pos)
-        if i is None:
-            return
+    def _click_tool(self, i, pos):
         pt = self.to_pdf(i, pos)
         t = self.tool
-        if t == "note":
-            text, ok = QInputDialog.getMultiLineText(self, "Sticky note", "Note:")
-            if ok and text.strip():
-                color = self.highlight_color
-
-                def fn(doc):
-                    a = doc[i].add_text_annot(pt, text, icon="Note")
-                    a.set_colors(stroke=color)
-                    a.update()
-                self.model.edit(fn)
+        if t == "textbox":
+            self._new_text_box(i, pos)
+        elif t == "note":
+            self._new_note(i, pt)
         elif t == "edittext":
             line = ops.line_at(self._page(i), pt)
-            if not line:
-                self.message.emit("No text there. Use the Text box tool to add new text.")
+            if not line or not line["text"].strip():
+                self.message.emit("No text there. Use Add Text to type somewhere new.")
                 return
-            dlg = EditTextDialog(self, line)
-            if dlg.exec():
-                text, size, color = dlg.values()
-                self.model.edit(lambda doc: ops.replace_line(doc[i], line, text, size, color))
-                self.message.emit("Text replaced")
+            self._edit_pdf_line(i, line)
         elif t == "signature":
             png = load_signature()
             if png is None:
-                dlg = SignatureDialog(self)
-                if not dlg.exec():
+                if not SignatureDialog(self).exec():
                     return
                 png = load_signature()
                 if png is None:
                     return
-            img = QImage.fromData(png)
-            w = 160.0
-            h = w * img.height() / max(img.width(), 1)
-            q = pymupdf.Point(pt) * self._pages[i]["rot"]  # place in visual space, centered on click
-            vr = pymupdf.Rect(q.x - w / 2, q.y - h / 2, q.x + w / 2, q.y + h / 2)
-            rect = vr * self._pages[i]["derot"]
-            rect.normalize()
+            self._place_image(i, pt, png, 160)
+        elif t == "image":
+            path, _ = QFileDialog.getOpenFileName(self, "Choose image", "",
+                                                  "Images (*.png *.jpg *.jpeg *.bmp *.gif *.tif *.tiff *.webp)")
+            if path:
+                img = QImage(path)
+                if img.isNull():
+                    self.message.emit("Couldn't read that image")
+                    return
+                from PySide6.QtCore import QBuffer, QIODevice
+                buf = QBuffer()
+                buf.open(QIODevice.WriteOnly)
+                img.save(buf, "PNG")
+                self._place_image(i, pt, bytes(buf.data()), 220)
+
+    def _place_image(self, i, pt, png, width):
+        img = QImage.fromData(png)
+        w = float(width)
+        h = w * img.height() / max(img.width(), 1)
+        page_rect = self._page(i).rect
+        if w > page_rect.width * 0.9:
+            w, h = page_rect.width * 0.9, page_rect.width * 0.9 * h / w
+        q = pymupdf.Point(pt) * self._pages[i]["rot"]
+        rect = pymupdf.Rect(q.x - w / 2, q.y - h / 2, q.x + w / 2, q.y + h / 2) * self._pages[i]["derot"]
+        rect.normalize()
+        new = self.model.edit(lambda doc: annots.add_image_stamp(doc[i], rect, png))
+        self.select_annot(i, new)
+        self.message.emit("Drag to move, pull a corner to resize (Shift keeps proportions)")
+        self._finish_tool()
+
+    def _new_text_box(self, i, pos):
+        st = dict(self.style)
+        size = st["fontsize"]
+        font = qfont_for("helv", size * self.scale)
+        wr = QRectF(pos.x(), pos.y() - size * self.scale * 0.6, 40, size * self.scale * 1.3)
+
+        def done(text):
+            if not text or not text.strip():
+                return
+            tl = self.to_pdf(i, QPointF(wr.left() + 2, wr.top() + 2))
             rot = self._page(i).rotation
-            self.model.edit(lambda doc: doc[i].insert_image(rect, stream=png, keep_proportion=True,
-                                                            rotate=rot))
-            self.message.emit("Signature placed (Undo with Ctrl+Z)")
+
+            def fn(doc):
+                r = pymupdf.Rect(tl.x, tl.y, tl.x + 200, tl.y + size * 2)
+                a = doc[i].add_freetext_annot(r, text, fontsize=size, fontname="helv", text_color=st["text_color"],
+                                              fill_color=st["fill"], rotate=rot)
+                if st["opacity"] < 1:
+                    a.set_opacity(st["opacity"])
+                a.update()
+                x = a.xref
+                annots.fit_freetext(doc[i], x)
+                return x
+            new = self.model.edit(fn)
+            self.select_annot(i, new)
+        self._finish_tool()
+        self._open_editor(wr, "", font, st["text_color"], st["fill"], True, done, min_w=60)
+        self.message.emit("Type your text — click away or Ctrl+Enter to finish")
+
+    def _new_note(self, i, pt):
+        wr = self.to_widget_rect(i, pymupdf.Rect(pt.x, pt.y, pt.x + 20, pt.y + 20))
+        color = self.style["highlight"]
+        font = QFont()
+        font.setPixelSize(13)
+        card = QRectF(wr.right() + 6, wr.top(), 220, 60)
+
+        def done(text):
+            if not text or not text.strip():
+                return
+
+            def fn(doc):
+                a = doc[i].add_text_annot(pt, text, icon="Note")
+                a.set_colors(stroke=color)
+                a.update()
+                return a.xref
+            self.select_annot(i, self.model.edit(fn))
+        self._finish_tool()
+        self._open_editor(card, "", font, (0.1, 0.1, 0.1), (1.0, 0.96, 0.7), True, done, 220)
+        self.message.emit("Type your note — click away or Ctrl+Enter to finish")
+
+    def apply_markup(self, kind):
+        if not self.sel_words:
+            return
+        i, rects = self.sel_page, ops.merge_line_rects(self.sel_words)
+        color = self.style["highlight"] if kind == "highlight" else self.style["stroke"]
+        self.model.edit(lambda d: ops.add_markup(d[i], kind, rects, color))
+        self.sel_words, self.sel_page = [], None
+        self.selection_changed.emit(False)
+        self.canvas.update()
 
     def _follow_link(self, ln):
         kind = ln.get("kind")
@@ -762,42 +1213,49 @@ class DocView(QScrollArea):
         wdg = next((w for w in page.widgets() if w.xref == xref), None)
         if wdg is None:
             return
-        if wdg.field_type == pymupdf.PDF_WIDGET_TYPE_CHECKBOX:
-            on = wdg.on_state() or True
-            new = False if wdg.field_value not in (False, "Off", "") else on
 
+        def setter(val_fn):
             def fn(doc):
                 for w in doc[i].widgets():
                     if w.xref == xref:
-                        w.field_value = new
+                        w.field_value = val_fn(w)
                         w.update()
-            self.model.edit(fn)
-            return
-        if wdg.field_type == pymupdf.PDF_WIDGET_TYPE_RADIOBUTTON:
-            def fn(doc):
-                for w in doc[i].widgets():
-                    if w.xref == xref:
-                        w.field_value = w.on_state() or True
-                        w.update()
-            self.model.edit(fn)
-            return
-        if wdg.field_type in (pymupdf.PDF_WIDGET_TYPE_TEXT, pymupdf.PDF_WIDGET_TYPE_COMBOBOX,
-                              pymupdf.PDF_WIDGET_TYPE_LISTBOX):
+            return fn
+        ft = wdg.field_type
+        if ft == pymupdf.PDF_WIDGET_TYPE_CHECKBOX:
+            off = wdg.field_value in (False, "Off", "")
+            self.model.edit(setter(lambda w: (w.on_state() or True) if off else False))
+        elif ft == pymupdf.PDF_WIDGET_TYPE_RADIOBUTTON:
+            self.model.edit(setter(lambda w: w.on_state() or True))
+        elif ft == pymupdf.PDF_WIDGET_TYPE_TEXT:
+            # type straight into the field
+            wr = self.to_widget_rect(i, wdg.rect)
+            size = wdg.text_fontsize or 11
+            font = qfont_for("helv", (size if size > 0 else 11) * self.scale)
+            multiline = bool(wdg.field_flags & 4096)
+
+            def done(text):
+                if text is not None and text != (wdg_value or ""):
+                    self.model.edit(setter(lambda w: text))
+            wdg_value = str(wdg.field_value or "")
+            self._open_editor(wr, wdg_value, font, (0, 0, 0), (0.92, 0.95, 1.0), multiline, done,
+                              min_w=int(wr.width()))
+        elif ft in (pymupdf.PDF_WIDGET_TYPE_COMBOBOX, pymupdf.PDF_WIDGET_TYPE_LISTBOX):
             dlg = FormFieldDialog(self, wdg)
             if dlg.exec():
                 val = dlg.value()
-
-                def fn(doc):
-                    for w in doc[i].widgets():
-                        if w.xref == xref:
-                            w.field_value = val
-                            w.update()
-                self.model.edit(fn)
-        elif wdg.field_type == pymupdf.PDF_WIDGET_TYPE_SIGNATURE:
-            self.message.emit("Digital signature fields aren't supported yet. Use the Sign tool to place a signature image.")
+                self.model.edit(setter(lambda w: val))
+        elif ft == pymupdf.PDF_WIDGET_TYPE_SIGNATURE:
+            self.message.emit("Certificate signatures aren't supported yet. Use Sign to place your signature.")
 
     # ================= context menu =================
     def on_context_menu(self, e):
+        pos = QPointF(e.pos())
+        i = self.page_at(pos)
+        if i is not None and not self.sel_words:
+            xref = annots.at(self._page(i), self.to_pdf(i, pos))
+            if xref is not None:
+                self.select_annot(i, xref)
         m = QMenu(self)
         if self.sel_words:
             m.addAction("Copy", self.copy_selection)
@@ -805,10 +1263,17 @@ class DocView(QScrollArea):
             m.addAction("Underline", lambda: self.apply_markup("underline"))
             m.addAction("Strikethrough", lambda: self.apply_markup("strike"))
             m.addSeparator()
-        if self.sel_annot:
-            m.addAction("Delete annotation", self.delete_selected_annot)
+        if self.sel:
+            inf = self.sel.get("info") or {}
+            m.addAction("Edit Text" if inf.get("is_text") else "Edit Comment…", self.edit_selected_text)
+            m.addAction("Duplicate\tCtrl+D", self.duplicate_selected)
+            m.addAction("Delete\tDel", self.delete_selected_annot)
             m.addSeparator()
-        m.addAction("Select all on page", self.select_all_on_page)
+        if i is not None:
+            line = ops.line_at(self._page(i), self.to_pdf(i, pos))
+            if line and line["text"].strip():
+                m.addAction("Edit This Text", lambda: self._edit_pdf_line(i, line))
+        m.addAction("Select All on Page", self.select_all_on_page)
         m.exec(e.globalPos())
 
     # ================= search =================
@@ -817,15 +1282,13 @@ class DocView(QScrollArea):
         self.hit_idx = -1
         if text:
             for i in range(self.model.page_count):
-                for r in self._page(i).search_for(text):
-                    if case:
-                        found = self._page(i).get_textbox(r + (-1, -1, 1, 1))
-                        if text not in found:
-                            continue
+                page = self._page(i)
+                for r in page.search_for(text):
+                    if case and text not in page.get_textbox(r + (-1, -1, 1, 1)):
+                        continue
                     self.hits.append((i, r))
         self.canvas.update()
         if self.hits:
-            # start at first hit at/after current page
             start = next((k for k, (p, _) in enumerate(self.hits) if p >= self._current), 0)
             self.hit_idx = start - 1
             self.next_hit()
@@ -847,3 +1310,12 @@ class DocView(QScrollArea):
     def set_night(self, on: bool):
         self.night = on
         self.canvas.update()
+
+
+def annots_style(a, st, fill=True):
+    a.set_colors(stroke=st["stroke"], fill=st["fill"] if fill else None)
+    a.set_border(width=st["width"])
+    if st["opacity"] < 1:
+        a.set_opacity(st["opacity"])
+    a.update()
+    return a

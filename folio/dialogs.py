@@ -4,7 +4,7 @@ from __future__ import annotations
 import os
 
 import pymupdf
-from PySide6.QtCore import QBuffer, QIODevice, QPointF, QStandardPaths, Qt
+from PySide6.QtCore import QBuffer, QIODevice, QPointF, QStandardPaths, Qt, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (QCheckBox, QColorDialog, QComboBox, QDialog, QDialogButtonBox,
                                QDoubleSpinBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
@@ -31,22 +31,62 @@ def load_signature():
 
 
 class ColorButton(QPushButton):
-    def __init__(self, rgb=(0, 0, 0)):
+    """Colour swatch. Emits `changed` when the user picks. With allow_none, offers 'No fill'."""
+    changed = Signal()
+    SWATCHES = [(0, 0, 0), (0.45, 0.45, 0.45), (1, 1, 1), (0.9, 0.1, 0.1), (1, 0.55, 0), (1, 0.85, 0.1),
+                (0.2, 0.7, 0.3), (0.04, 0.52, 1), (0.45, 0.25, 0.85), (1, 0.35, 0.65)]
+
+    def __init__(self, rgb=(0, 0, 0), allow_none=False, tip=""):
         super().__init__()
-        self.rgb = tuple(rgb)
-        self.setFixedWidth(56)
-        self.clicked.connect(self._pick)
+        self.allow_none = allow_none
+        self.rgb = tuple(rgb) if rgb else None
+        self.setFixedSize(34, 24)
+        self.setToolTip(tip)
+        self.clicked.connect(self._menu)
+        self._paint()
+
+    def set_rgb(self, rgb):
+        self.rgb = tuple(rgb) if rgb else None
         self._paint()
 
     def _paint(self):
-        c = QColor.fromRgbF(*self.rgb)
-        self.setStyleSheet(f"background:{c.name()}; border:1px solid #888; border-radius:4px; min-height:22px")
+        if self.rgb is None:
+            self.setText("∅")
+            self.setStyleSheet("background:transparent; border:1px solid #888; border-radius:5px; color:#888")
+        else:
+            self.setText("")
+            c = QColor.fromRgbF(*self.rgb)
+            self.setStyleSheet(f"background:{c.name()}; border:1px solid #888; border-radius:5px;")
+
+    def _set(self, rgb):
+        self.set_rgb(rgb)
+        self.changed.emit()
+
+    def _menu(self):
+        from PySide6.QtWidgets import QMenu, QWidgetAction, QGridLayout, QToolButton
+        m = QMenu(self)
+        grid_w = QWidget()
+        grid = QGridLayout(grid_w)
+        grid.setContentsMargins(6, 6, 6, 6)
+        grid.setSpacing(4)
+        for n, rgb in enumerate(self.SWATCHES):
+            b = QToolButton()
+            b.setFixedSize(22, 22)
+            b.setStyleSheet(f"background:{QColor.fromRgbF(*rgb).name()}; border:1px solid #888; border-radius:11px;")
+            b.clicked.connect(lambda _=False, c=rgb: (m.close(), self._set(c)))
+            grid.addWidget(b, n // 5, n % 5)
+        wa = QWidgetAction(m)
+        wa.setDefaultWidget(grid_w)
+        m.addAction(wa)
+        if self.allow_none:
+            m.addAction("No fill", lambda: self._set(None))
+        m.addAction("More colours…", self._pick)
+        m.exec(self.mapToGlobal(self.rect().bottomLeft()))
 
     def _pick(self):
-        c = QColorDialog.getColor(QColor.fromRgbF(*self.rgb), self, "Pick colour")
+        c = QColorDialog.getColor(QColor.fromRgbF(*(self.rgb or (0, 0, 0))), self, "Pick colour")
         if c.isValid():
-            self.rgb = (c.redF(), c.greenF(), c.blueF())
-            self._paint()
+            self._set((c.redF(), c.greenF(), c.blueF()))
 
 
 def _buttons(dlg):

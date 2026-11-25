@@ -8,7 +8,7 @@ import pymupdf
 from PySide6.QtCore import QSettings, QSize, Qt, QTimer
 from PySide6.QtGui import QAction, QActionGroup, QColor, QIcon, QImage, QKeySequence, QPainter, QPalette
 from PySide6.QtPrintSupport import QPrintDialog, QPrinter
-from PySide6.QtWidgets import (QApplication, QComboBox, QFileDialog, QInputDialog, QLabel, QLineEdit,
+from PySide6.QtWidgets import (QApplication, QComboBox, QDoubleSpinBox, QFileDialog, QInputDialog, QLabel, QLineEdit,
                                QMainWindow, QMessageBox, QSpinBox, QSplitter, QStyle, QTabWidget,
                                QToolBar, QToolButton, QWidget, QHBoxLayout, QCheckBox, QProgressDialog)
 
@@ -114,7 +114,7 @@ class MainWindow(QMainWindow):
         self.a_optimize = self.act("Save Compressed Copy…", g(self.save_compressed))
         self.a_print = self.act("&Print…", g(self.print_doc), QKeySequence.Print)
         self.a_close = self.act("Close Tab", lambda: self.close_tab(self.tabs.currentIndex()), QKeySequence.Close)
-        self.a_props = self.act("Document Properties…", g(self.properties), "Ctrl+D")
+        self.a_props = self.act("Document Properties…", g(self.properties), "Ctrl+I")
         self.a_export_text = self.act("Export Text…", g(self.export_text))
         self.a_export_img = self.act("Export Pages as Images…", g(self.export_images))
         self.a_quit = self.act("&Quit", self.close, QKeySequence.Quit)
@@ -270,21 +270,6 @@ class MainWindow(QMainWindow):
         tb.addAction(self.a_zoom_in)
         tb.addSeparator()
         tb.addActions([self.a_sidebar, self.a_night])
-        tb.addSeparator()
-        tb.addWidget(QLabel(" Pen "))
-        self.pen_btn = ColorButton(tuple(float(x) for x in self.settings.value("pen", [0.9, 0.1, 0.1])))
-        self.pen_btn.clicked.connect(lambda: QTimer.singleShot(0, self._apply_pen))
-        tb.addWidget(self.pen_btn)
-        tb.addWidget(QLabel(" Marker "))
-        self.hl_btn = ColorButton(tuple(float(x) for x in self.settings.value("hl", [1.0, 0.85, 0.1])))
-        self.hl_btn.clicked.connect(lambda: QTimer.singleShot(0, self._apply_pen))
-        tb.addWidget(self.hl_btn)
-        tb.addWidget(QLabel(" Width "))
-        self.width_spin = QSpinBox()
-        self.width_spin.setRange(1, 20)
-        self.width_spin.setValue(int(self.settings.value("width", 2)))
-        self.width_spin.valueChanged.connect(lambda _: self._apply_pen())
-        tb.addWidget(self.width_spin)
         spacer = QWidget()
         spacer.setSizePolicy(spacer.sizePolicy().horizontalPolicy().Expanding,
                              spacer.sizePolicy().verticalPolicy().Preferred)
@@ -313,6 +298,153 @@ class MainWindow(QMainWindow):
             for k in grp:
                 tt.addAction(self.tool_actions[k])
             tt.addSeparator()
+        self._build_stylebar()
+
+    # ================= style bar (Preview-like inspector) =================
+    def _rgb_setting(self, key, default):
+        v = self.settings.value(key, default)
+        if v in (None, "none", "", []):
+            return None
+        try:
+            return tuple(float(x) for x in v)
+        except (TypeError, ValueError):
+            return default
+
+    def _build_stylebar(self):
+        self.addToolBarBreak()
+        sb = QToolBar("Style")
+        sb.setObjectName("style")
+        sb.setMovable(False)
+        self.addToolBar(sb)
+        self.style_label = QLabel()
+        self.style_label.setMinimumWidth(150)
+        sb.addWidget(self.style_label)
+        self.c_stroke = ColorButton(self._rgb_setting("pen", (0.9, 0.1, 0.1)), tip="Line / border colour")
+        self.c_fill = ColorButton(self._rgb_setting("fill", None), allow_none=True, tip="Fill colour")
+        self.s_width = QDoubleSpinBox()
+        self.s_width.setRange(0.5, 20)
+        self.s_width.setSingleStep(0.5)
+        self.s_width.setSuffix(" pt")
+        self.s_width.setValue(float(self.settings.value("width", 2)))
+        self.c_text = ColorButton(self._rgb_setting("textcolor", (0, 0, 0)), tip="Text colour")
+        self.s_size = QSpinBox()
+        self.s_size.setRange(5, 144)
+        self.s_size.setSuffix(" pt")
+        self.s_size.setValue(int(float(self.settings.value("fontsize", 14))))
+        self.c_marker = ColorButton(self._rgb_setting("hl", (1.0, 0.85, 0.1)), tip="Highlighter colour")
+        self.s_opacity = QSpinBox()
+        self.s_opacity.setRange(10, 100)
+        self.s_opacity.setSingleStep(10)
+        self.s_opacity.setSuffix(" %")
+        self.s_opacity.setValue(int(float(self.settings.value("opacity", 100))))
+        self.style_widgets = {}
+        layout = ((" Line ", "stroke", self.c_stroke), (" Fill ", "fill", self.c_fill),
+                  (" Width ", "width", self.s_width), (None, None, None),
+                  (" Text ", "text", self.c_text), (" Size ", "size", self.s_size), (None, None, None),
+                  (" Marker ", "marker", self.c_marker), (" Opacity ", "opacity", self.s_opacity))
+        for label, key, w in layout:
+            if w is None:
+                sb.addSeparator()
+                continue
+            lab = QLabel(label)
+            sb.addWidget(lab)
+            sb.addWidget(w)
+            self.style_widgets[key] = (lab, w)
+            if isinstance(w, ColorButton):
+                w.changed.connect(lambda k=key: self._style_changed(k))
+            else:
+                w.valueChanged.connect(lambda _=None, k=key: self._style_changed(k))
+        sb.addSeparator()
+        self.a_dup = self.act("Duplicate", lambda: self.view() and self.view().duplicate_selected(), None,
+                              "Duplicate selected object (Ctrl+D)")
+        self.a_del_obj = self.act("Delete", lambda: self.view() and self.view().delete_selected_annot(), None,
+                                  "Delete selected object (Del)")
+        sb.addActions([self.a_dup, self.a_del_obj])
+        self._push_defaults()
+        self._show_style(None)
+
+    def _style_value(self, key):
+        return {"stroke": self.c_stroke.rgb, "fill": self.c_fill.rgb, "width": self.s_width.value(),
+                "text": self.c_text.rgb, "size": float(self.s_size.value()), "marker": self.c_marker.rgb,
+                "opacity": self.s_opacity.value() / 100}[key]
+
+    def _style_changed(self, key):
+        v = self.view()
+        val = self._style_value(key)
+        if v and v.sel:
+            inf = v.sel.get("info") or {}
+            kw = {"stroke": {"stroke": val}, "fill": {"fill": val}, "width": {"width": val},
+                  "text": {"text_color": val}, "size": {"fontsize": val},
+                  "marker": {"stroke": val}, "opacity": {"opacity": val}}[key]
+            if inf.get("is_text") and key == "stroke":
+                return
+            try:
+                v.restyle_selected(**kw)
+            except Exception as ex:  # noqa: BLE001
+                self.statusBar().showMessage(f"Can't change that on this object ({ex})", 5000)
+            return
+        # nothing selected: these become the defaults for new objects
+        store = {"stroke": "pen", "fill": "fill", "width": "width", "text": "textcolor", "size": "fontsize",
+                 "marker": "hl", "opacity": "opacity"}[key]
+        sv = self.s_opacity.value() if key == "opacity" else val
+        self.settings.setValue(store, "none" if sv is None else (list(sv) if isinstance(sv, tuple) else sv))
+        self._push_defaults()
+
+    def _push_defaults(self):
+        st = {"stroke": self.c_stroke.rgb or (0, 0, 0), "fill": self.c_fill.rgb, "width": self.s_width.value(),
+              "opacity": self.s_opacity.value() / 100, "fontsize": float(self.s_size.value()),
+              "text_color": self.c_text.rgb or (0, 0, 0), "highlight": self.c_marker.rgb or (1, 0.85, 0.1)}
+        self._defaults = st
+        for i in range(self.tabs.count()):
+            self.tabs.widget(i).view.style.update(st)
+
+    def _show_style(self, info):
+        """Show the selected object's style in the bar (or the defaults when nothing is selected)."""
+        ctrls = [w for _, w in self.style_widgets.values()]
+        for w in ctrls:
+            w.blockSignals(True)
+        try:
+            if info is None:
+                d = self._defaults
+                self.c_stroke.set_rgb(d["stroke"])
+                self.c_fill.set_rgb(d["fill"])
+                self.s_width.setValue(d["width"])
+                self.c_text.set_rgb(d["text_color"])
+                self.s_size.setValue(int(d["fontsize"]))
+                self.c_marker.set_rgb(d["highlight"])
+                self.s_opacity.setValue(int(round(d["opacity"] * 100)))
+                self.style_label.setText("  Style for new items:")
+                enabled = {k: True for k in self.style_widgets}
+                self.a_dup.setEnabled(False)
+                self.a_del_obj.setEnabled(False)
+            else:
+                markup = info["type"] in (pymupdf.PDF_ANNOT_HIGHLIGHT, pymupdf.PDF_ANNOT_UNDERLINE,
+                                          pymupdf.PDF_ANNOT_STRIKE_OUT, pymupdf.PDF_ANNOT_SQUIGGLY)
+                stamp = info["type"] == pymupdf.PDF_ANNOT_STAMP
+                is_text = info["is_text"]
+                names = {"Square": "Rectangle", "Circle": "Ellipse", "FreeText": "Text box", "Text": "Note",
+                         "Stamp": "Image", "Ink": "Drawing", "StrikeOut": "Strikethrough"}
+                self.style_label.setText(f"  {names.get(info['name'], info['name'])} selected:")
+                if info.get("stroke"):
+                    (self.c_marker if markup else self.c_stroke).set_rgb(info["stroke"])
+                self.c_fill.set_rgb(info.get("fill"))
+                self.s_width.setValue(info.get("width") or 1)
+                self.s_opacity.setValue(int(round((info.get("opacity") or 1) * 100)))
+                if is_text:
+                    self.c_text.set_rgb(info.get("text_color"))
+                    self.s_size.setValue(int(round(info.get("fontsize") or 12)))
+                enabled = {"stroke": not (markup or stamp or is_text), "fill": info["fillable"],
+                           "width": not (markup or stamp or is_text or info["type"] == pymupdf.PDF_ANNOT_TEXT),
+                           "text": is_text, "size": is_text, "marker": markup, "opacity": True}
+                self.a_dup.setEnabled(True)
+                self.a_del_obj.setEnabled(True)
+            for k, (lab, w) in self.style_widgets.items():
+                lab.setEnabled(enabled[k])
+                w.setEnabled(enabled[k])
+        finally:
+            for w in ctrls:
+                w.blockSignals(False)
+
     # ================= tabs / files =================
     def open_dialog(self):
         start = self.settings.value("last_dir", os.path.expanduser("~"))
@@ -362,7 +494,9 @@ class MainWindow(QMainWindow):
         self.tabs.setCurrentIndex(idx)
         self.tabs.show()
         self.empty.hide()
-        self._apply_pen()
+        v.style.update(self._defaults)
+        v.annot_selected.connect(lambda info, v=v: v is self.view() and self._show_style(info))
+        v.tool_done.connect(lambda: self.set_tool("select"))
         v.set_tool(self._current_tool())
         v.set_night(self.a_night.isChecked())
         QTimer.singleShot(0, v.relayout)
@@ -394,6 +528,7 @@ class MainWindow(QMainWindow):
             self._on_page(v.current_page)
             self._on_zoom(v.zoom)
             v.set_tool(self._current_tool())
+            self._show_style(v.sel.get("info") if v.sel else None)
 
     def _update_titles(self):
         for i in range(self.tabs.count()):
@@ -407,6 +542,7 @@ class MainWindow(QMainWindow):
         has = m is not None
         for a in self.findChildren(QAction):
             if a in (self.a_open, self.a_quit, self.a_about, self.a_keys, self.a_merge, self.a_signature,
+                     self.a_dup, self.a_del_obj,
                      self.a_full, self.a_sidebar) or a in self.a_themes.values() or a.menu():
                 continue
             a.setEnabled(has)
@@ -654,16 +790,6 @@ class MainWindow(QMainWindow):
         if v:
             v.set_tool(key)
             v.canvas.setFocus()
-
-    def _apply_pen(self):
-        self.settings.setValue("pen", list(self.pen_btn.rgb))
-        self.settings.setValue("hl", list(self.hl_btn.rgb))
-        self.settings.setValue("width", self.width_spin.value())
-        for i in range(self.tabs.count()):
-            v = self.tabs.widget(i).view
-            v.pen_color = self.pen_btn.rgb
-            v.highlight_color = self.hl_btn.rgb
-            v.pen_width = self.width_spin.value()
 
     def focus_search(self):
         self.search.setFocus()

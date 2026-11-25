@@ -13,14 +13,16 @@ A fast, free PDF reader and editor for Windows and Linux (Arch/CachyOS). It's bu
 - Dark, light or system theme, plus **Night reading** (inverts pages)
 - Opens PDF, XPS, EPUB, CBZ, MOBI, FB2, SVG and images (non-PDFs are converted to PDF)
 
-**Editing**
-- **Edit existing text**: click a line, change it, and it's rewritten in place
-- Add text boxes, sticky notes, highlight, underline, strikethrough
-- Freehand drawing, rectangles, ellipses, lines, arrows (pen colour and width)
-- Insert images, plus **Sign** (draw your signature once; it's reused)
-- Fill PDF forms (text, checkboxes, radio buttons, dropdowns)
+**Editing (works like macOS Preview)**
+- Everything you add stays a live object. **Click** to select it, **drag** to move it, pull the **handles** to resize it (Shift keeps proportions), and use the arrow keys to nudge it (Shift moves 10 pt). **Ctrl+D** duplicates and **Del** deletes.
+- **Style bar**: line colour, fill, line width, text colour and size, highlighter colour, opacity. It changes the selected object, or sets the style for new ones when nothing is selected.
+- **Type straight onto the page**: Add Text, click and type. Double-click a text box to change it.
+- **Edit the PDF's own text in place**: Edit Text, then click a line. It opens right there in a matching font. Press Enter to apply or Esc to cancel.
+- Sticky notes typed inline, plus highlight, underline and strikethrough
+- Freehand drawing, rectangles, ellipses, lines and arrows (Shift for squares, circles and 45° lines)
+- Images and **signatures** are movable, resizable objects. You draw your signature once and it's reused.
+- Fill PDF forms by typing straight into the fields; checkboxes and radio buttons toggle with a click
 - **Whiteout** (cover) and **Redact** (permanently removes the content underneath)
-- Select an annotation to move it (drag), delete it (Del) or edit its text (double-click)
 - Undo/redo (30 steps)
 
 **Pages & documents**
@@ -67,7 +69,9 @@ python -m venv .venv
 | Ctrl+G | Go to page |
 | F4 / F11 | Sidebar / Full screen |
 | Ctrl+Shift+N | Night reading |
-| Del | Delete selected annotation (or selected thumbnails) |
+| Del / Ctrl+D | Delete / duplicate selected object (Del also deletes selected thumbnails) |
+| Arrows (+Shift) | Nudge selected object 1 pt (10 pt) |
+| Enter / Esc | Edit selected text box / deselect |
 
 Help → Keyboard Shortcuts lists them all.
 
