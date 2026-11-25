@@ -1,0 +1,791 @@
+"""Main window."""
+from __future__ import annotations
+
+import os
+import sys
+
+import pymupdf
+from PySide6.QtCore import QSettings, QSize, Qt, QTimer
+from PySide6.QtGui import QAction, QActionGroup, QColor, QIcon, QImage, QKeySequence, QPainter, QPalette
+from PySide6.QtPrintSupport import QPrintDialog, QPrinter
+from PySide6.QtWidgets import (QApplication, QComboBox, QFileDialog, QInputDialog, QLabel, QLineEdit,
+                               QMainWindow, QMessageBox, QSpinBox, QSplitter, QStyle, QTabWidget,
+                               QToolBar, QToolButton, QWidget, QHBoxLayout, QCheckBox, QProgressDialog)
+
+from . import __version__, ops
+from .dialogs import (ColorButton, MergeDialog, MetadataDialog, PageNumbersDialog, SecurityDialog,
+                      SignatureDialog)
+from .document import DocModel, OPENABLE
+from .sidebar import Sidebar
+from .view import DocView
+
+FILTER = "Documents (" + " ".join(f"*.{e}" for e in sorted(OPENABLE)) + ");;PDF (*.pdf);;All files (*)"
+ZOOMS = [25, 50, 75, 100, 125, 150, 200, 300, 400]
+
+
+class DocumentTab(QSplitter):
+    def __init__(self, model: DocModel, settings: QSettings):
+        super().__init__(Qt.Horizontal)
+        self.model = model
+        self.sidebar = Sidebar(model)
+        self.view = DocView(model, settings)
+        self.addWidget(self.sidebar)
+        self.addWidget(self.view)
+        self.setStretchFactor(1, 1)
+        self.setSizes([220, 1000])
+        self.sidebar.page_clicked.connect(self.view.go_to_page)
+        self.view.page_changed.connect(self.sidebar.thumbs.set_current)
+        if not self.sidebar.outline.is_empty():
+            self.sidebar.setCurrentWidget(self.sidebar.outline)
+
+
+class MainWindow(QMainWindow):
+    def __init__(self, files=()):
+        super().__init__()
+        self.settings = QSettings("Folio", "Folio")
+        self.setWindowTitle("Folio")
+        self.setAcceptDrops(True)
+        self.resize(self.settings.value("size", QSize(1280, 860)))
+        self.tabs = QTabWidget()
+        self.tabs.setTabsClosable(True)
+        self.tabs.setMovable(True)
+        self.tabs.setDocumentMode(True)
+        self.tabs.tabCloseRequested.connect(self.close_tab)
+        self.tabs.currentChanged.connect(self._on_tab_changed)
+        self.empty = QLabel("Open a PDF  (Ctrl+O)  or drop files here")
+        self.empty.setAlignment(Qt.AlignCenter)
+        self.empty.setStyleSheet("color: gray; font-size: 16px")
+        self.tabs.hide()
+        holder = QWidget()
+        lay = QHBoxLayout(holder)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.addWidget(self.tabs)
+        lay.addWidget(self.empty)
+        self.setCentralWidget(holder)
+        self._build_actions()
+        self._build_menus()
+        self._build_toolbars()
+        self._update_actions()
+        self.statusBar().showMessage("Ready")
+        for f in files:
+            self.open_file(f)
+
+    # ================= helpers =================
+    def tab(self) -> DocumentTab | None:
+        w = self.tabs.currentWidget()
+        return w if isinstance(w, DocumentTab) else None
+
+    def view(self) -> DocView | None:
+        t = self.tab()
+        return t.view if t else None
+
+    def model(self) -> DocModel | None:
+        t = self.tab()
+        return t.model if t else None
+
+    def act(self, text, slot, shortcut=None, tip=None, checkable=False, icon=None):
+        a = QAction(text, self)
+        if icon is not None:
+            a.setIcon(self.style().standardIcon(icon))
+        if shortcut:
+            a.setShortcut(QKeySequence(shortcut))
+        if tip or shortcut:
+            a.setToolTip(f"{tip or text}" + (f"  ({QKeySequence(shortcut).toString()})" if shortcut else ""))
+        a.setCheckable(checkable)
+        a.triggered.connect(slot)
+        return a
+
+    def _guard(self, fn):
+        """Wrap an action so errors become a message box instead of a crash."""
+        def run(*_):
+            try:
+                fn()
+            except Exception as ex:  # noqa: BLE001
+                QMessageBox.critical(self, "Folio", f"{type(ex).__name__}: {ex}")
+        return run
+
+    # ================= actions =================
+    def _build_actions(self):
+        S = QStyle.StandardPixmap
+        g = self._guard
+        self.a_open = self.act("&Open…", g(self.open_dialog), QKeySequence.Open, icon=S.SP_DialogOpenButton)
+        self.a_save = self.act("&Save", g(self.save), QKeySequence.Save, icon=S.SP_DialogSaveButton)
+        self.a_save_as = self.act("Save &As…", g(self.save_as), QKeySequence.SaveAs)
+        self.a_optimize = self.act("Save Compressed Copy…", g(self.save_compressed))
+        self.a_print = self.act("&Print…", g(self.print_doc), QKeySequence.Print)
+        self.a_close = self.act("Close Tab", lambda: self.close_tab(self.tabs.currentIndex()), QKeySequence.Close)
+        self.a_props = self.act("Document Properties…", g(self.properties), "Ctrl+D")
+        self.a_export_text = self.act("Export Text…", g(self.export_text))
+        self.a_export_img = self.act("Export Pages as Images…", g(self.export_images))
+        self.a_quit = self.act("&Quit", self.close, QKeySequence.Quit)
+
+        self.a_undo = self.act("Undo", g(lambda: self.model().undo()), QKeySequence.Undo)
+        self.a_redo = self.act("Redo", g(lambda: self.model().redo()), QKeySequence.Redo)
+        self.a_copy = self.act("Copy", lambda: self.view() and self.view().copy_selection())
+        self.a_find = self.act("Find…", self.focus_search, QKeySequence.Find)
+        self.a_find_next = self.act("Find Next", lambda: self.view() and self.view().next_hit(1), QKeySequence.FindNext)
+        self.a_find_prev = self.act("Find Previous", lambda: self.view() and self.view().next_hit(-1),
+                                    QKeySequence.FindPrevious)
+
+        self.a_zoom_in = self.act("Zoom In", lambda: self.view() and self.view().zoom_by(1.2), QKeySequence.ZoomIn)
+        self.a_zoom_in.setShortcuts([QKeySequence.ZoomIn, QKeySequence("Ctrl+=")])
+        self.a_zoom_out = self.act("Zoom Out", lambda: self.view() and self.view().zoom_by(1 / 1.2), QKeySequence.ZoomOut)
+        self.a_zoom_100 = self.act("Actual Size", lambda: self.view() and self.view().set_zoom(1.0), "Ctrl+0")
+        self.a_fit_w = self.act("Fit Width", lambda: self.view() and self.view().set_zoom(0, "width"), "Ctrl+2")
+        self.a_fit_p = self.act("Fit Page", lambda: self.view() and self.view().set_zoom(0, "page"), "Ctrl+1")
+        self.a_next = self.act("Next Page", lambda: self.view() and self.view().next_page(), "Ctrl+PgDown")
+        self.a_prev = self.act("Previous Page", lambda: self.view() and self.view().prev_page(), "Ctrl+PgUp")
+        self.a_first = self.act("First Page", lambda: self.view() and self.view().go_to_page(0), "Ctrl+Home")
+        self.a_last = self.act("Last Page", lambda: self.view() and self.view().go_to_page(10 ** 6), "Ctrl+End")
+        self.a_goto = self.act("Go to Page…", self.goto_dialog, "Ctrl+G")
+        self.a_sidebar = self.act("Sidebar", self.toggle_sidebar, "F4", checkable=True)
+        self.a_sidebar.setChecked(True)
+        self.a_night = self.act("Night Reading (invert pages)", self.toggle_night, "Ctrl+Shift+N", checkable=True)
+        self.a_full = self.act("Full Screen", self.toggle_full, "F11", checkable=True)
+        for a, t in ((self.a_prev, "‹ Prev"), (self.a_next, "Next ›"), (self.a_zoom_out, " − "),
+                     (self.a_zoom_in, " + "), (self.a_night, "Night")):
+            a.setIconText(t)
+
+        self.theme_group = QActionGroup(self)
+        self.a_themes = {}
+        for name in ("System", "Light", "Dark"):
+            a = QAction(name, self, checkable=True)
+            a.triggered.connect(lambda _=False, n=name.lower(): self.set_theme(n))
+            self.theme_group.addAction(a)
+            self.a_themes[name.lower()] = a
+        self.a_themes[self.settings.value("theme", "system")].setChecked(True)
+
+        # document tools
+        self.a_merge = self.act("Merge Files…", g(self.merge))
+        self.a_split = self.act("Split Document…", g(self.split))
+        self.a_insert = self.act("Insert Pages from File…", g(lambda: self.tab().sidebar.thumbs.insert_from_file()))
+        self.a_rot_all = self.act("Rotate All Pages Right", g(
+            lambda: self.model().edit(lambda d: ops.rotate_pages(d, range(d.page_count), 90), structural=True)))
+        self.a_numbers = self.act("Add Page Numbers…", g(self.page_numbers))
+        self.a_watermark = self.act("Add Watermark…", g(self.watermark))
+        self.a_flatten = self.act("Flatten Annotations && Forms", g(self.flatten))
+        self.a_protect = self.act("Password Protect…", g(self.protect))
+        self.a_unprotect = self.act("Remove Password", g(self.unprotect))
+        self.a_compress_imgs = self.act("Downsample Images (smaller file)", g(self.downsample))
+        self.a_signature = self.act("Change My Signature…", lambda: SignatureDialog(self).exec())
+
+        self.a_about = self.act("About Folio", self.about)
+        self.a_keys = self.act("Keyboard Shortcuts", self.shortcuts, "F1")
+
+        # editing tools (exclusive)
+        self.tool_group = QActionGroup(self)
+        self.tool_actions = {}
+        tools = [
+            ("select", "Select", "V", "Select text, click links, fill forms, pick annotations"),
+            ("hand", "Hand", "H", "Pan the page"),
+            ("highlight", "Highlight", "Ctrl+Shift+H", "Highlight text"),
+            ("underline", "Underline", None, "Underline text"),
+            ("strike", "Strike", None, "Strike out text"),
+            ("note", "Note", "N", "Sticky note"),
+            ("textbox", "Add Text", "T", "Add a text box"),
+            ("edittext", "Edit Text", "E", "Edit existing text in the PDF"),
+            ("ink", "Draw", "D", "Freehand drawing"),
+            ("rect", "Rect", "R", "Rectangle"),
+            ("ellipse", "Ellipse", None, "Ellipse"),
+            ("arrow", "Arrow", "A", "Arrow"),
+            ("line", "Line", "L", "Line"),
+            ("image", "Image", None, "Insert an image"),
+            ("signature", "Sign", "S", "Place your signature"),
+            ("whiteout", "Whiteout", "W", "Cover content with white"),
+            ("redact", "Redact", None, "Permanently remove content"),
+        ]
+        for key, label, sc, tip in tools:
+            a = self.act(label, lambda _=False, k=key: self.set_tool(k), sc, tip, checkable=True)
+            # single-letter shortcuts must not fire while typing in the search box
+            a.setShortcutContext(Qt.WidgetWithChildrenShortcut if sc and len(sc) == 1 else Qt.WindowShortcut)
+            self.tool_group.addAction(a)
+            self.tool_actions[key] = a
+        self.tool_actions["select"].setChecked(True)
+
+    def _build_menus(self):
+        mb = self.menuBar()
+        f = mb.addMenu("&File")
+        f.addActions([self.a_open])
+        self.recent_menu = f.addMenu("Open Recent")
+        self.recent_menu.aboutToShow.connect(self._fill_recent)
+        f.addSeparator()
+        f.addActions([self.a_save, self.a_save_as, self.a_optimize])
+        f.addSeparator()
+        f.addActions([self.a_export_text, self.a_export_img, self.a_print])
+        f.addSeparator()
+        f.addActions([self.a_props, self.a_close, self.a_quit])
+        e = mb.addMenu("&Edit")
+        e.addActions([self.a_undo, self.a_redo])
+        e.addSeparator()
+        e.addActions([self.a_copy, self.a_find, self.a_find_next, self.a_find_prev])
+        e.addSeparator()
+        tm = e.addMenu("Tools")
+        tm.addActions(list(self.tool_actions.values()))
+        e.addAction(self.a_signature)
+        v = mb.addMenu("&View")
+        v.addActions([self.a_zoom_in, self.a_zoom_out, self.a_zoom_100, self.a_fit_w, self.a_fit_p])
+        v.addSeparator()
+        v.addActions([self.a_first, self.a_prev, self.a_next, self.a_last, self.a_goto])
+        v.addSeparator()
+        v.addActions([self.a_sidebar, self.a_night, self.a_full])
+        th = v.addMenu("Theme")
+        th.addActions(list(self.a_themes.values()))
+        d = mb.addMenu("&Document")
+        d.addActions([self.a_merge, self.a_split, self.a_insert, self.a_rot_all])
+        d.addSeparator()
+        d.addActions([self.a_numbers, self.a_watermark, self.a_flatten])
+        d.addSeparator()
+        d.addActions([self.a_protect, self.a_unprotect, self.a_compress_imgs])
+        h = mb.addMenu("&Help")
+        h.addActions([self.a_keys, self.a_about])
+
+    def _build_toolbars(self):
+        tb = QToolBar("Main")
+        tb.setObjectName("main")
+        tb.setMovable(False)
+        tb.setIconSize(QSize(18, 18))
+        self.addToolBar(tb)
+        tb.addActions([self.a_open, self.a_save])
+        tb.addSeparator()
+        tb.addActions([self.a_undo, self.a_redo])
+        tb.addSeparator()
+        tb.addAction(self.a_prev)
+        self.page_spin = QSpinBox()
+        self.page_spin.setMinimum(1)
+        self.page_spin.setKeyboardTracking(False)
+        self.page_spin.valueChanged.connect(lambda v: self.view() and self.view().go_to_page(v - 1))
+        tb.addWidget(self.page_spin)
+        self.page_total = QLabel(" / 0 ")
+        tb.addWidget(self.page_total)
+        tb.addAction(self.a_next)
+        tb.addSeparator()
+        tb.addAction(self.a_zoom_out)
+        self.zoom_box = QComboBox()
+        self.zoom_box.setEditable(True)
+        self.zoom_box.addItems(["Fit Width", "Fit Page"] + [f"{z}%" for z in ZOOMS])
+        self.zoom_box.setMinimumContentsLength(7)
+        self.zoom_box.activated.connect(lambda _: self._zoom_from_box())
+        self.zoom_box.lineEdit().returnPressed.connect(self._zoom_from_box)
+        tb.addWidget(self.zoom_box)
+        tb.addAction(self.a_zoom_in)
+        tb.addSeparator()
+        tb.addActions([self.a_sidebar, self.a_night])
+        tb.addSeparator()
+        tb.addWidget(QLabel(" Pen "))
+        self.pen_btn = ColorButton(tuple(float(x) for x in self.settings.value("pen", [0.9, 0.1, 0.1])))
+        self.pen_btn.clicked.connect(lambda: QTimer.singleShot(0, self._apply_pen))
+        tb.addWidget(self.pen_btn)
+        tb.addWidget(QLabel(" Marker "))
+        self.hl_btn = ColorButton(tuple(float(x) for x in self.settings.value("hl", [1.0, 0.85, 0.1])))
+        self.hl_btn.clicked.connect(lambda: QTimer.singleShot(0, self._apply_pen))
+        tb.addWidget(self.hl_btn)
+        tb.addWidget(QLabel(" Width "))
+        self.width_spin = QSpinBox()
+        self.width_spin.setRange(1, 20)
+        self.width_spin.setValue(int(self.settings.value("width", 2)))
+        self.width_spin.valueChanged.connect(lambda _: self._apply_pen())
+        tb.addWidget(self.width_spin)
+        spacer = QWidget()
+        spacer.setSizePolicy(spacer.sizePolicy().horizontalPolicy().Expanding,
+                             spacer.sizePolicy().verticalPolicy().Preferred)
+        tb.addWidget(spacer)
+        self.search = QLineEdit()
+        self.search.setPlaceholderText("Search  (Ctrl+F)")
+        self.search.setClearButtonEnabled(True)
+        self.search.setFixedWidth(240)
+        self.search.returnPressed.connect(self._do_search)
+        self.search.textChanged.connect(lambda t: not t and self.view() and self.view().clear_search())
+        tb.addWidget(self.search)
+        self.case_box = QCheckBox("Aa")
+        self.case_box.setToolTip("Match case")
+        tb.addWidget(self.case_box)
+
+        self.addToolBarBreak()
+        tt = QToolBar("Tools")
+        tt.setObjectName("tools")
+        tt.setMovable(False)
+        tt.setToolButtonStyle(Qt.ToolButtonTextOnly)
+        self.addToolBar(tt)
+        groups = [["select", "hand"], ["highlight", "underline", "strike", "note"],
+                  ["textbox", "edittext"], ["ink", "rect", "ellipse", "arrow", "line"],
+                  ["image", "signature"], ["whiteout", "redact"]]
+        for grp in groups:
+            for k in grp:
+                tt.addAction(self.tool_actions[k])
+            tt.addSeparator()
+    # ================= tabs / files =================
+    def open_dialog(self):
+        start = self.settings.value("last_dir", os.path.expanduser("~"))
+        paths, _ = QFileDialog.getOpenFileNames(self, "Open", start, FILTER)
+        for p in paths:
+            self.open_file(p)
+
+    def open_file(self, path):
+        path = os.path.abspath(path)
+        for i in range(self.tabs.count()):
+            t = self.tabs.widget(i)
+            if t.model.path and os.path.normcase(t.model.path) == os.path.normcase(path):
+                self.tabs.setCurrentIndex(i)
+                return
+        if not os.path.exists(path):
+            QMessageBox.warning(self, "Open", f"File not found:\n{path}")
+            self._remove_recent(path)
+            return
+        password = None
+        try:
+            if DocModel.needs_password(path):
+                password, ok = QInputDialog.getText(self, "Password", f"{os.path.basename(path)} is protected.\nPassword:",
+                                                    QLineEdit.Password)
+                if not ok:
+                    return
+            model = DocModel(path, password)
+        except PermissionError:
+            QMessageBox.warning(self, "Open", "Wrong password.")
+            return
+        except Exception as ex:  # noqa: BLE001
+            QMessageBox.critical(self, "Open", f"Couldn't open {os.path.basename(path)}:\n{ex}")
+            return
+        self._add_tab(model)
+        self._add_recent(path)
+        self.settings.setValue("last_dir", os.path.dirname(path))
+
+    def _add_tab(self, model):
+        tab = DocumentTab(model, self.settings)
+        v = tab.view
+        v.page_changed.connect(self._on_page)
+        v.zoom_changed.connect(self._on_zoom)
+        v.message.connect(lambda m: self.statusBar().showMessage(m, 6000))
+        model.changed.connect(lambda _: self._update_actions())
+        model.dirty_changed.connect(lambda _: self._update_titles())
+        idx = self.tabs.addTab(tab, model.title)
+        self.tabs.setTabToolTip(idx, model.path or "")
+        self.tabs.setCurrentIndex(idx)
+        self.tabs.show()
+        self.empty.hide()
+        self._apply_pen()
+        v.set_tool(self._current_tool())
+        v.set_night(self.a_night.isChecked())
+        QTimer.singleShot(0, v.relayout)
+
+    def close_tab(self, idx):
+        if idx < 0:
+            return False
+        t = self.tabs.widget(idx)
+        if t.model.dirty:
+            self.tabs.setCurrentIndex(idx)
+            r = QMessageBox.question(self, "Unsaved changes", f"Save changes to {t.model.title}?",
+                                     QMessageBox.Save | QMessageBox.Discard | QMessageBox.Cancel)
+            if r == QMessageBox.Cancel:
+                return False
+            if r == QMessageBox.Save and not self.save():
+                return False
+        self.tabs.removeTab(idx)
+        t.deleteLater()
+        if self.tabs.count() == 0:
+            self.tabs.hide()
+            self.empty.show()
+        self._update_actions()
+        return True
+
+    def _on_tab_changed(self, _):
+        self._update_actions()
+        v = self.view()
+        if v:
+            self._on_page(v.current_page)
+            self._on_zoom(v.zoom)
+            v.set_tool(self._current_tool())
+
+    def _update_titles(self):
+        for i in range(self.tabs.count()):
+            m = self.tabs.widget(i).model
+            self.tabs.setTabText(i, ("● " if m.dirty else "") + m.title)
+        m = self.model()
+        self.setWindowTitle(f"{('● ' if m.dirty else '')}{m.title} — Folio" if m else "Folio")
+
+    def _update_actions(self):
+        m = self.model()
+        has = m is not None
+        for a in self.findChildren(QAction):
+            if a in (self.a_open, self.a_quit, self.a_about, self.a_keys, self.a_merge, self.a_signature,
+                     self.a_full, self.a_sidebar) or a in self.a_themes.values() or a.menu():
+                continue
+            a.setEnabled(has)
+        if has:
+            self.a_undo.setEnabled(m.can_undo())
+            self.a_redo.setEnabled(m.can_redo())
+            self.page_spin.setMaximum(m.page_count)
+            self.page_total.setText(f" / {m.page_count} ")
+        else:
+            self.page_total.setText(" / 0 ")
+        self._update_titles()
+
+    def _on_page(self, i):
+        self.page_spin.blockSignals(True)
+        self.page_spin.setValue(i + 1)
+        self.page_spin.blockSignals(False)
+
+    def _on_zoom(self, z):
+        v = self.view()
+        if v and v.fit == "width":
+            text = "Fit Width"
+        elif v and v.fit == "page":
+            text = "Fit Page"
+        else:
+            text = f"{round(z * 100)}%"
+        self.zoom_box.setEditText(text)
+
+    def _zoom_from_box(self):
+        v = self.view()
+        if not v:
+            return
+        t = self.zoom_box.currentText().strip().lower()
+        if t.startswith("fit w"):
+            v.set_zoom(0, "width")
+        elif t.startswith("fit p"):
+            v.set_zoom(0, "page")
+        else:
+            try:
+                v.set_zoom(float(t.rstrip("%")) / 100)
+            except ValueError:
+                pass
+        v.canvas.setFocus()
+
+    # ---------- recent ----------
+    def _recent(self):
+        r = self.settings.value("recent", [])
+        return [r] if isinstance(r, str) else list(r or [])
+
+    def _add_recent(self, path):
+        r = [p for p in self._recent() if os.path.normcase(p) != os.path.normcase(path)]
+        self.settings.setValue("recent", ([path] + r)[:12])
+
+    def _remove_recent(self, path):
+        self.settings.setValue("recent", [p for p in self._recent() if p != path])
+
+    def _fill_recent(self):
+        self.recent_menu.clear()
+        for p in self._recent():
+            self.recent_menu.addAction(p, lambda p=p: self.open_file(p))
+        if not self._recent():
+            self.recent_menu.addAction("(none)").setEnabled(False)
+
+    # ================= saving =================
+    def save(self):
+        m = self.model()
+        if not m:
+            return False
+        if not m.path or not m.path.lower().endswith(".pdf"):
+            return self.save_as()
+        m.save()
+        self.statusBar().showMessage(f"Saved {m.path}", 5000)
+        self._update_titles()
+        return True
+
+    def save_as(self):
+        m = self.model()
+        if not m:
+            return False
+        path, _ = QFileDialog.getSaveFileName(self, "Save As", m.path or "Untitled.pdf", "PDF (*.pdf)")
+        if not path:
+            return False
+        m.save(path)
+        idx = self.tabs.currentIndex()
+        self.tabs.setTabToolTip(idx, path)
+        self._add_recent(path)
+        self._update_titles()
+        return True
+
+    def save_compressed(self):
+        m = self.model()
+        base, _ = os.path.splitext(m.path or "Untitled.pdf")
+        path, _ = QFileDialog.getSaveFileName(self, "Save Compressed Copy", base + "_small.pdf", "PDF (*.pdf)")
+        if not path:
+            return
+        before = len(m.doc.tobytes())
+        opts = dict(garbage=4, deflate=True, deflate_images=True, deflate_fonts=True, clean=True)
+        try:
+            data = m.doc.tobytes(use_objstms=1, **opts)
+        except TypeError:
+            data = m.doc.tobytes(**opts)
+        with open(path, "wb") as f:
+            f.write(data)
+        QMessageBox.information(self, "Compressed", f"{before / 1e6:.2f} MB → {len(data) / 1e6:.2f} MB\n\n"
+                                "For scanned PDFs, also try Document → Downsample Images.")
+
+    def downsample(self):
+        m = self.model()
+        dpi, ok = QInputDialog.getInt(self, "Downsample images", "Target resolution (DPI):", 150, 50, 600)
+        if ok:
+            res = m.edit(lambda d: ops.compress_images(d, dpi=dpi))
+            if res is False:
+                QMessageBox.information(self, "Downsample", "Needs a newer PyMuPDF (1.24+).")
+            else:
+                self.statusBar().showMessage("Images downsampled. Save to keep.", 6000)
+
+    def export_text(self):
+        m = self.model()
+        path, _ = QFileDialog.getSaveFileName(self, "Export text", os.path.splitext(m.title)[0] + ".txt", "Text (*.txt)")
+        if path:
+            ops.export_text(m.doc, path)
+
+    def export_images(self):
+        m = self.model()
+        folder = QFileDialog.getExistingDirectory(self, "Export all pages to")
+        if folder:
+            dpi, ok = QInputDialog.getInt(self, "Resolution", "DPI:", 150, 36, 600)
+            if ok:
+                ops.export_images(m.doc, range(m.page_count), folder, os.path.splitext(m.title)[0], dpi)
+                self.statusBar().showMessage(f"Exported {m.page_count} images to {folder}", 6000)
+
+    def print_doc(self):
+        m = self.model()
+        printer = QPrinter(QPrinter.HighResolution)
+        printer.setDocName(m.title)
+        printer.setFromTo(1, m.page_count)
+        dlg = QPrintDialog(printer, self)
+        if dlg.exec() != QPrintDialog.Accepted:
+            return
+        first, last = printer.fromPage() or 1, printer.toPage() or m.page_count
+        dpi = min(printer.resolution(), 300)
+        progress = QProgressDialog("Printing…", "Cancel", first - 1, last, self)
+        progress.setWindowModality(Qt.WindowModal)
+        painter = QPainter(printer)
+        for n in range(first - 1, last):
+            if progress.wasCanceled():
+                break
+            if n > first - 1:
+                printer.newPage()
+            pix = m.doc[n].get_pixmap(dpi=dpi, alpha=False)
+            img = QImage(pix.samples, pix.width, pix.height, pix.stride, QImage.Format_RGB888)
+            area = painter.viewport()
+            size = img.size().scaled(area.size(), Qt.KeepAspectRatio)
+            x = (area.width() - size.width()) // 2
+            painter.drawImage(x, 0, img.scaled(size, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+            progress.setValue(n + 1)
+            QApplication.processEvents()
+        painter.end()
+
+    # ================= document tools =================
+    def merge(self):
+        m = self.model()
+        dlg = MergeDialog(self, [m.path] if m and m.path else [])
+        if not dlg.exec() or len(dlg.paths()) < 1:
+            return
+        path, _ = QFileDialog.getSaveFileName(self, "Save merged PDF", "merged.pdf", "PDF (*.pdf)")
+        if path:
+            ops.merge_files(dlg.paths(), path)
+            self.open_file(path)
+
+    def split(self):
+        m = self.model()
+        text, ok = QInputDialog.getText(
+            self, "Split", f"Page ranges, one output file per range (document has {m.page_count} pages).\n"
+                           "Examples:  1-3, 4-10, 11-     or  'every 2'", text="every 1")
+        if not ok or not text.strip():
+            return
+        t = text.strip().lower()
+        if t.startswith("every"):
+            n = max(1, int(t.split()[-1]))
+            groups = [list(range(i, min(i + n, m.page_count))) for i in range(0, m.page_count, n)]
+        else:
+            groups = ops.parse_ranges(t, m.page_count)
+        if not groups:
+            return
+        folder = QFileDialog.getExistingDirectory(self, "Save parts to", os.path.dirname(m.path or ""))
+        if folder:
+            paths = ops.split_doc(m.doc, groups, folder, os.path.splitext(m.title)[0])
+            QMessageBox.information(self, "Split", f"Created {len(paths)} files in\n{folder}")
+
+    def page_numbers(self):
+        dlg = PageNumbersDialog(self)
+        if dlg.exec():
+            fmt, size, pos = dlg.values()
+            self.model().edit(lambda d: ops.add_page_numbers(d, fmt, size, pos))
+
+    def watermark(self):
+        text, ok = QInputDialog.getText(self, "Watermark", "Watermark text:", text="CONFIDENTIAL")
+        if ok and text:
+            self.model().edit(lambda d: ops.add_watermark(d, text))
+
+    def flatten(self):
+        if QMessageBox.question(self, "Flatten", "Make all annotations and form fields part of the page?\n"
+                                "They will no longer be editable.") == QMessageBox.Yes:
+            self.model().edit(lambda d: d.bake(), structural=True)
+
+    def protect(self):
+        dlg = SecurityDialog(self)
+        if dlg.exec():
+            m = self.model()
+            path, _ = QFileDialog.getSaveFileName(self, "Save protected copy",
+                                                  os.path.splitext(m.path or "Untitled")[0] + "_protected.pdf", "PDF (*.pdf)")
+            if path:
+                data = dlg.values()
+                m.doc.save(path, garbage=3, deflate=True, encryption=pymupdf.PDF_ENCRYPT_AES_256,
+                           user_pw=data["user"], owner_pw=data["owner"], permissions=data["permissions"])
+                self.statusBar().showMessage(f"Saved protected copy: {path}", 6000)
+
+    def unprotect(self):
+        m = self.model()
+        if not m.password:
+            QMessageBox.information(self, "Remove password", "This document isn't password protected.")
+            return
+        m.password = None
+        m._set_dirty(True)
+        self.statusBar().showMessage("Password will be removed when you save.", 6000)
+
+    def properties(self):
+        m = self.model()
+        meta = dict(m.doc.metadata or {})
+        dlg = MetadataDialog(self, meta)
+        if dlg.exec():
+            vals = dlg.values()
+            m.edit(lambda d: d.set_metadata({**meta, **vals}))
+
+    # ================= view =================
+    def _current_tool(self):
+        for k, a in self.tool_actions.items():
+            if a.isChecked():
+                return k
+        return "select"
+
+    def set_tool(self, key):
+        self.tool_actions[key].setChecked(True)
+        v = self.view()
+        if v:
+            v.set_tool(key)
+            v.canvas.setFocus()
+
+    def _apply_pen(self):
+        self.settings.setValue("pen", list(self.pen_btn.rgb))
+        self.settings.setValue("hl", list(self.hl_btn.rgb))
+        self.settings.setValue("width", self.width_spin.value())
+        for i in range(self.tabs.count()):
+            v = self.tabs.widget(i).view
+            v.pen_color = self.pen_btn.rgb
+            v.highlight_color = self.hl_btn.rgb
+            v.pen_width = self.width_spin.value()
+
+    def focus_search(self):
+        self.search.setFocus()
+        self.search.selectAll()
+
+    def _do_search(self):
+        v = self.view()
+        if not v:
+            return
+        text = self.search.text()
+        if v.hits and getattr(v, "_last_q", None) == (text, self.case_box.isChecked()):
+            v.next_hit(-1 if QApplication.keyboardModifiers() & Qt.ShiftModifier else 1)
+            return
+        v._last_q = (text, self.case_box.isChecked())
+        n = v.search(text, self.case_box.isChecked())
+        if not n:
+            self.statusBar().showMessage(f"No matches for “{text}”", 5000)
+
+    def goto_dialog(self):
+        m = self.model()
+        if m:
+            n, ok = QInputDialog.getInt(self, "Go to page", "Page:", self.view().current_page + 1, 1, m.page_count)
+            if ok:
+                self.view().go_to_page(n - 1)
+
+    def toggle_sidebar(self):
+        for i in range(self.tabs.count()):
+            self.tabs.widget(i).sidebar.setVisible(self.a_sidebar.isChecked())
+
+    def toggle_night(self):
+        for i in range(self.tabs.count()):
+            self.tabs.widget(i).view.set_night(self.a_night.isChecked())
+
+    def toggle_full(self):
+        self.showFullScreen() if self.a_full.isChecked() else self.showNormal()
+
+    def set_theme(self, name):
+        self.settings.setValue("theme", name)
+        apply_theme(QApplication.instance(), name)
+
+    # ================= misc =================
+    def about(self):
+        QMessageBox.about(self, "About Folio",
+                          f"<b>Folio {__version__}</b><br>A fast PDF reader & editor for Windows and Linux.<br><br>"
+                          f"PyMuPDF {pymupdf.VersionBind} · MuPDF {pymupdf.VersionFitz}")
+
+    def shortcuts(self):
+        rows = []
+        for a in self.findChildren(QAction):
+            if not a.shortcut().isEmpty() and a.text():
+                rows.append(f"<tr><td>{a.text().replace('&', '')}</td><td><b>{a.shortcut().toString()}</b></td></tr>")
+        QMessageBox.information(self, "Keyboard shortcuts",
+                                "<table cellpadding=3>" + "".join(sorted(set(rows))) + "</table>"
+                                "<p>Ctrl+wheel zooms · middle-drag pans · Del removes selected annotation/page</p>")
+
+    def dragEnterEvent(self, e):
+        if e.mimeData().hasUrls():
+            e.acceptProposedAction()
+
+    def dropEvent(self, e):
+        for u in e.mimeData().urls():
+            if u.isLocalFile():
+                self.open_file(u.toLocalFile())
+
+    def closeEvent(self, e):
+        while self.tabs.count():
+            if not self.close_tab(self.tabs.count() - 1):
+                e.ignore()
+                return
+        self.settings.setValue("size", self.size())
+        e.accept()
+
+
+def apply_theme(app: QApplication, name: str):
+    app.setStyle("Fusion")
+    dark = name == "dark"
+    if name == "system":
+        try:
+            dark = app.styleHints().colorScheme() == Qt.ColorScheme.Dark
+        except AttributeError:
+            dark = False
+    if dark:
+        p = QPalette()
+        base, alt, text = QColor("#1f2023"), QColor("#2b2d31"), QColor("#e6e6e6")
+        p.setColor(QPalette.Window, alt)
+        p.setColor(QPalette.WindowText, text)
+        p.setColor(QPalette.Base, base)
+        p.setColor(QPalette.AlternateBase, alt)
+        p.setColor(QPalette.ToolTipBase, alt)
+        p.setColor(QPalette.ToolTipText, text)
+        p.setColor(QPalette.Text, text)
+        p.setColor(QPalette.Button, alt)
+        p.setColor(QPalette.ButtonText, text)
+        p.setColor(QPalette.Highlight, QColor("#3d7eff"))
+        p.setColor(QPalette.HighlightedText, Qt.white)
+        p.setColor(QPalette.Link, QColor("#6aa3ff"))
+        p.setColor(QPalette.PlaceholderText, QColor("#8a8a8a"))
+        for role in (QPalette.WindowText, QPalette.Text, QPalette.ButtonText):
+            p.setColor(QPalette.Disabled, role, QColor("#6b6b6b"))
+        app.setPalette(p)
+    else:
+        app.setPalette(app.style().standardPalette())
+    app.setStyleSheet("""
+        QToolBar { spacing: 3px; padding: 3px; border: none; }
+        QToolBar QToolButton { padding: 3px 7px; border-radius: 5px; }
+        QToolBar QToolButton:checked { background: palette(highlight); color: palette(highlighted-text); }
+        QTabBar::tab { padding: 6px 14px; }
+    """)
+
+
+def main():
+    if sys.platform.startswith("linux"):
+        os.environ.setdefault("QT_QPA_PLATFORM", "wayland;xcb")
+    app = QApplication(sys.argv)
+    app.setApplicationName("Folio")
+    app.setOrganizationName("Folio")
+    app.setDesktopFileName("folio")
+    icon_path = os.path.join(os.path.dirname(__file__), "icon.svg")
+    if os.path.exists(icon_path):
+        app.setWindowIcon(QIcon(icon_path))
+    settings = QSettings("Folio", "Folio")
+    apply_theme(app, settings.value("theme", "system"))
+    w = MainWindow([a for a in sys.argv[1:] if not a.startswith("-")])
+    w.show()
+    sys.exit(app.exec())

@@ -1,0 +1,357 @@
+"""Dialogs: text editing, text boxes, form fields, signature pad, security, page numbers."""
+from __future__ import annotations
+
+import os
+
+import pymupdf
+from PySide6.QtCore import QBuffer, QIODevice, QPointF, QStandardPaths, Qt
+from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen
+from PySide6.QtWidgets import (QCheckBox, QColorDialog, QComboBox, QDialog, QDialogButtonBox,
+                               QDoubleSpinBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
+                               QListWidget, QPlainTextEdit, QPushButton, QSpinBox, QVBoxLayout,
+                               QWidget, QAbstractItemView)
+
+
+def config_dir() -> str:
+    d = QStandardPaths.writableLocation(QStandardPaths.AppConfigLocation)
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def signature_path() -> str:
+    return os.path.join(config_dir(), "signature.png")
+
+
+def load_signature():
+    p = signature_path()
+    if os.path.exists(p):
+        with open(p, "rb") as f:
+            return f.read()
+    return None
+
+
+class ColorButton(QPushButton):
+    def __init__(self, rgb=(0, 0, 0)):
+        super().__init__()
+        self.rgb = tuple(rgb)
+        self.setFixedWidth(56)
+        self.clicked.connect(self._pick)
+        self._paint()
+
+    def _paint(self):
+        c = QColor.fromRgbF(*self.rgb)
+        self.setStyleSheet(f"background:{c.name()}; border:1px solid #888; border-radius:4px; min-height:22px")
+
+    def _pick(self):
+        c = QColorDialog.getColor(QColor.fromRgbF(*self.rgb), self, "Pick colour")
+        if c.isValid():
+            self.rgb = (c.redF(), c.greenF(), c.blueF())
+            self._paint()
+
+
+def _buttons(dlg):
+    bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+    bb.accepted.connect(dlg.accept)
+    bb.rejected.connect(dlg.reject)
+    return bb
+
+
+class EditTextDialog(QDialog):
+    def __init__(self, parent, line):
+        super().__init__(parent)
+        self.setWindowTitle("Edit text")
+        self.setMinimumWidth(460)
+        from .ops import int_to_rgb, base14_for
+        f = QFormLayout(self)
+        self.text = QLineEdit(line["text"])
+        self.text.selectAll()
+        self.size = QDoubleSpinBox()
+        self.size.setRange(2, 300)
+        self.size.setValue(line["size"])
+        self.color = ColorButton(int_to_rgb(line["color"]))
+        f.addRow("Text:", self.text)
+        f.addRow("Size:", self.size)
+        f.addRow("Colour:", self.color)
+        hint = QLabel(f"Original font: {line['font']} → written as built-in “{base14_for(line['font'], line['flags'])}”.\n"
+                      "Leave empty to delete the line.")
+        hint.setStyleSheet("color:gray")
+        f.addRow(hint)
+        f.addRow(_buttons(self))
+
+    def values(self):
+        return self.text.text(), self.size.value(), self.color.rgb
+
+
+class TextBoxDialog(QDialog):
+    def __init__(self, parent, color=(0, 0, 0)):
+        super().__init__(parent)
+        self.setWindowTitle("Add text")
+        f = QFormLayout(self)
+        self.text = QPlainTextEdit()
+        self.text.setMinimumSize(380, 110)
+        self.size = QDoubleSpinBox()
+        self.size.setRange(4, 200)
+        self.size.setValue(12)
+        self.color = ColorButton((0, 0, 0))
+        f.addRow("Text:", self.text)
+        f.addRow("Size:", self.size)
+        f.addRow("Colour:", self.color)
+        f.addRow(_buttons(self))
+
+    def values(self):
+        return self.text.toPlainText(), self.size.value(), self.color.rgb
+
+
+class FormFieldDialog(QDialog):
+    def __init__(self, parent, wdg):
+        super().__init__(parent)
+        self.setWindowTitle(f"Fill field: {wdg.field_label or wdg.field_name}")
+        f = QVBoxLayout(self)
+        f.addWidget(QLabel(wdg.field_label or wdg.field_name or "Field"))
+        self.kind = wdg.field_type
+        if self.kind in (pymupdf.PDF_WIDGET_TYPE_COMBOBOX, pymupdf.PDF_WIDGET_TYPE_LISTBOX):
+            self.w = QComboBox()
+            self.w.setEditable(self.kind == pymupdf.PDF_WIDGET_TYPE_COMBOBOX)
+            for c in wdg.choice_values or []:
+                self.w.addItem(c[1] if isinstance(c, (list, tuple)) else str(c))
+            if wdg.field_value:
+                self.w.setCurrentText(str(wdg.field_value))
+        elif wdg.field_flags & 4096:  # multiline
+            self.w = QPlainTextEdit(str(wdg.field_value or ""))
+        else:
+            self.w = QLineEdit(str(wdg.field_value or ""))
+            if wdg.text_maxlen:
+                self.w.setMaxLength(wdg.text_maxlen)
+        f.addWidget(self.w)
+        f.addWidget(_buttons(self))
+        self.setMinimumWidth(380)
+
+    def value(self):
+        if isinstance(self.w, QComboBox):
+            return self.w.currentText()
+        if isinstance(self.w, QPlainTextEdit):
+            return self.w.toPlainText()
+        return self.w.text()
+
+
+class SignaturePad(QWidget):
+    def __init__(self):
+        super().__init__()
+        self.setMinimumSize(520, 200)
+        self.strokes: list[list[QPointF]] = []
+        self.setCursor(Qt.CrossCursor)
+
+    def paintEvent(self, e):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.fillRect(self.rect(), Qt.white)
+        p.setPen(QPen(QColor("#bbb"), 1, Qt.DashLine))
+        y = self.height() * 0.75
+        p.drawLine(20, int(y), self.width() - 20, int(y))
+        self._draw(p)
+
+    def _draw(self, p, color=QColor(20, 30, 90)):
+        p.setPen(QPen(color, 2.6, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+        for s in self.strokes:
+            if len(s) > 1:
+                path = QPainterPath(s[0])
+                for pt in s[1:]:
+                    path.lineTo(pt)
+                p.drawPath(path)
+
+    def mousePressEvent(self, e):
+        self.strokes.append([e.position()])
+
+    def mouseMoveEvent(self, e):
+        if self.strokes:
+            self.strokes[-1].append(e.position())
+            self.update()
+
+    def clear(self):
+        self.strokes = []
+        self.update()
+
+    def to_png(self) -> bytes | None:
+        pts = [p for s in self.strokes for p in s]
+        if not pts:
+            return None
+        x0 = min(p.x() for p in pts) - 4
+        y0 = min(p.y() for p in pts) - 4
+        x1 = max(p.x() for p in pts) + 4
+        y1 = max(p.y() for p in pts) + 4
+        scale = 3
+        img = QImage(int((x1 - x0) * scale), int((y1 - y0) * scale), QImage.Format_ARGB32)
+        img.fill(Qt.transparent)
+        p = QPainter(img)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.scale(scale, scale)
+        p.translate(-x0, -y0)
+        self._draw(p)
+        p.end()
+        buf = QBuffer()
+        buf.open(QIODevice.WriteOnly)
+        img.save(buf, "PNG")
+        return bytes(buf.data())
+
+
+class SignatureDialog(QDialog):
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.setWindowTitle("Draw your signature")
+        v = QVBoxLayout(self)
+        v.addWidget(QLabel("Draw with the mouse or pen. It's saved on this computer for next time."))
+        self.pad = SignaturePad()
+        v.addWidget(self.pad)
+        h = QHBoxLayout()
+        clear = QPushButton("Clear")
+        clear.clicked.connect(self.pad.clear)
+        load = QPushButton("Use image file…")
+        load.clicked.connect(self._load)
+        h.addWidget(clear)
+        h.addWidget(load)
+        h.addStretch()
+        v.addLayout(h)
+        v.addWidget(_buttons(self))
+
+    def _load(self):
+        from PySide6.QtWidgets import QFileDialog
+        path, _ = QFileDialog.getOpenFileName(self, "Signature image", "", "Images (*.png *.jpg *.jpeg)")
+        if path:
+            with open(path, "rb") as f:
+                data = f.read()
+            with open(signature_path(), "wb") as f:
+                f.write(data)
+            super().accept()
+
+    def accept(self):
+        png = self.pad.to_png()
+        if png:
+            with open(signature_path(), "wb") as f:
+                f.write(png)
+        super().accept()
+
+
+class SecurityDialog(QDialog):
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.setWindowTitle("Password protect")
+        f = QFormLayout(self)
+        self.user = QLineEdit()
+        self.user.setEchoMode(QLineEdit.Password)
+        self.user2 = QLineEdit()
+        self.user2.setEchoMode(QLineEdit.Password)
+        self.owner = QLineEdit()
+        self.owner.setEchoMode(QLineEdit.Password)
+        self.owner.setPlaceholderText("optional — needed to change permissions")
+        self.print_ok = QCheckBox("Allow printing")
+        self.print_ok.setChecked(True)
+        self.copy_ok = QCheckBox("Allow copying text")
+        self.copy_ok.setChecked(True)
+        self.edit_ok = QCheckBox("Allow editing")
+        self.edit_ok.setChecked(True)
+        f.addRow("Open password:", self.user)
+        f.addRow("Confirm:", self.user2)
+        f.addRow("Owner password:", self.owner)
+        f.addRow(self.print_ok)
+        f.addRow(self.copy_ok)
+        f.addRow(self.edit_ok)
+        self.err = QLabel()
+        self.err.setStyleSheet("color:#d33")
+        f.addRow(self.err)
+        f.addRow(_buttons(self))
+
+    def accept(self):
+        if not self.user.text():
+            self.err.setText("Enter a password.")
+            return
+        if self.user.text() != self.user2.text():
+            self.err.setText("Passwords don't match.")
+            return
+        super().accept()
+
+    def values(self):
+        perm = pymupdf.PDF_PERM_ACCESSIBILITY
+        if self.print_ok.isChecked():
+            perm |= pymupdf.PDF_PERM_PRINT | pymupdf.PDF_PERM_PRINT_HQ
+        if self.copy_ok.isChecked():
+            perm |= pymupdf.PDF_PERM_COPY
+        if self.edit_ok.isChecked():
+            perm |= pymupdf.PDF_PERM_MODIFY | pymupdf.PDF_PERM_ANNOTATE | pymupdf.PDF_PERM_FORM | pymupdf.PDF_PERM_ASSEMBLE
+        return {"user": self.user.text(), "owner": self.owner.text() or self.user.text(), "permissions": perm}
+
+
+class PageNumbersDialog(QDialog):
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.setWindowTitle("Add page numbers")
+        f = QFormLayout(self)
+        self.fmt = QLineEdit("{n} / {total}")
+        self.pos = QComboBox()
+        self.pos.addItems(["bottom-center", "bottom-right", "bottom-left", "top-center", "top-right", "top-left"])
+        self.size = QSpinBox()
+        self.size.setRange(6, 36)
+        self.size.setValue(10)
+        f.addRow("Format:", self.fmt)
+        f.addRow(QLabel("{n} = page number, {total} = page count"))
+        f.addRow("Position:", self.pos)
+        f.addRow("Size:", self.size)
+        f.addRow(_buttons(self))
+
+    def values(self):
+        return self.fmt.text(), self.size.value(), self.pos.currentText()
+
+
+class MergeDialog(QDialog):
+    def __init__(self, parent, initial=None):
+        super().__init__(parent)
+        self.setWindowTitle("Merge files")
+        self.resize(520, 380)
+        v = QVBoxLayout(self)
+        v.addWidget(QLabel("Files are merged top to bottom. Drag to reorder."))
+        self.list = QListWidget()
+        self.list.setDragDropMode(QAbstractItemView.InternalMove)
+        for p in initial or []:
+            self.list.addItem(p)
+        v.addWidget(self.list)
+        h = QHBoxLayout()
+        add = QPushButton("Add files…")
+        add.clicked.connect(self._add)
+        rm = QPushButton("Remove")
+        rm.clicked.connect(lambda: [self.list.takeItem(self.list.row(i)) for i in self.list.selectedItems()])
+        h.addWidget(add)
+        h.addWidget(rm)
+        h.addStretch()
+        v.addLayout(h)
+        v.addWidget(_buttons(self))
+
+    def _add(self):
+        from PySide6.QtWidgets import QFileDialog
+        paths, _ = QFileDialog.getOpenFileNames(self, "Add files", "",
+                                                "Documents (*.pdf *.xps *.epub *.png *.jpg *.jpeg *.tif *.tiff)")
+        for p in paths:
+            self.list.addItem(p)
+
+    def paths(self):
+        return [self.list.item(i).text() for i in range(self.list.count())]
+
+
+class MetadataDialog(QDialog):
+    FIELDS = ["title", "author", "subject", "keywords", "creator", "producer"]
+
+    def __init__(self, parent, meta):
+        super().__init__(parent)
+        self.setWindowTitle("Document properties")
+        f = QFormLayout(self)
+        self.edits = {}
+        for k in self.FIELDS:
+            e = QLineEdit(meta.get(k) or "")
+            self.edits[k] = e
+            f.addRow(k.capitalize() + ":", e)
+        for k in ("format", "creationDate", "modDate", "encryption"):
+            if meta.get(k):
+                f.addRow(k + ":", QLabel(str(meta[k])))
+        f.addRow(_buttons(self))
+        self.setMinimumWidth(440)
+
+    def values(self):
+        return {k: e.text() for k, e in self.edits.items()}
