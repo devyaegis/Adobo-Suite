@@ -35,9 +35,13 @@ class ThumbList(QListWidget):
         self.customContextMenuRequested.connect(self._menu)
         self.itemClicked.connect(lambda it: self.page_clicked.emit(it.data(Qt.UserRole)))
         self._pending: list[int] = []
+        self._sigs: dict[int, tuple] = {}
+        self._slow = False          # pages are expensive to render (e.g. scanned books)
         self._timer = QTimer(self)
         self._timer.timeout.connect(self._render_some)
         self.model.changed.connect(self._on_changed)
+        # thumbnails are drawn as they scroll into view
+        self.verticalScrollBar().valueChanged.connect(lambda *_: self._pending and self._timer.start(30))
         self.rebuild()
 
     def rebuild(self):
@@ -49,36 +53,70 @@ class ThumbList(QListWidget):
             it.setSizeHint(QSize(THUMB_W + 16, int(THUMB_W * 1.42) + 26))
             self.addItem(it)
         self._pending = list(range(self.model.page_count))
+        self._sigs = {}
         self._timer.start(0)
+
+    def _sig(self, i):
+        """Cheap fingerprint of what a thumbnail shows: rotation, annotations, page content streams."""
+        try:
+            page = self.model.doc[i]
+            annots = tuple((a.xref, tuple(round(c, 1) for c in a.rect)) for a in page.annots())
+            content = tuple((x, len(self.model.doc.xref_stream_raw(x) or b"")) for x in page.get_contents())
+            return page.rotation, annots, content
+        except Exception:  # noqa: BLE001 - when unsure, re-render
+            return None
 
     def _on_changed(self, structural):
         if structural or self.count() != self.model.page_count:
             self.rebuild()
         else:
-            # content edit: re-render everything lazily (cheap at thumbnail size)
-            self._pending = list(range(self.model.page_count))
-            self._timer.start(0)
+            # content edit: re-render only the pages that actually changed
+            changed = [i for i in range(self.model.page_count) if self._sigs.get(i) != self._sig(i)]
+            self._pending = changed + [i for i in self._pending if i not in changed]
+            if self._pending:
+                self._timer.start(0)
+
+    def _visible_rows(self) -> list[int]:
+        r = self.viewport().rect().adjusted(0, -200, 0, 200)   # a little ahead of the scroll
+        return [i for i in range(self.count()) if self.visualItemRect(self.item(i)).intersects(r)]
 
     def _render_some(self):
-        for _ in range(6):
-            if not self._pending:
-                self._timer.stop()
-                return
-            i = self._pending.pop(0)
+        import time
+        start = time.perf_counter()
+        visible = set(self._visible_rows())
+        while self._pending:
+            # pages in view first; when pages are slow to render, don't render off-screen ones at all
+            i = next((p for p in self._pending if p in visible), None)
+            if i is None:
+                if self._slow:
+                    self._timer.stop()
+                    return
+                i = self._pending[0]
+            self._pending.remove(i)
             if i >= self.count():
                 continue
-            page = self.model.doc[i]
-            z = THUMB_W * self.devicePixelRatioF() / page.rect.width
-            pix = page.get_pixmap(matrix=pymupdf.Matrix(z, z), alpha=False)
-            img = QImage(pix.samples, pix.width, pix.height, pix.stride, QImage.Format_RGB888).copy()
-            qp = QPixmap.fromImage(img)
-            qp.setDevicePixelRatio(self.devicePixelRatioF())
-            it = self.item(i)
-            it.setIcon(QIcon(qp))
-            h = int(pix.height / self.devicePixelRatioF())
-            if h > self.iconSize().height():
-                self.setIconSize(QSize(THUMB_W, h))
-            it.setSizeHint(QSize(THUMB_W + 16, h + 26))
+            t0 = time.perf_counter()
+            self._render_thumb(i)
+            if time.perf_counter() - t0 > 0.15:
+                self._slow = True
+            if time.perf_counter() - start > 0.04:   # keep the UI responsive: continue next tick
+                return
+        self._timer.stop()
+
+    def _render_thumb(self, i):
+        self._sigs[i] = self._sig(i)
+        page = self.model.doc[i]
+        z = THUMB_W * self.devicePixelRatioF() / page.rect.width
+        pix = page.get_pixmap(matrix=pymupdf.Matrix(z, z), alpha=False)
+        img = QImage(pix.samples, pix.width, pix.height, pix.stride, QImage.Format_RGB888).copy()
+        qp = QPixmap.fromImage(img)
+        qp.setDevicePixelRatio(self.devicePixelRatioF())
+        it = self.item(i)
+        it.setIcon(QIcon(qp))
+        h = int(pix.height / self.devicePixelRatioF())
+        if h > self.iconSize().height():
+            self.setIconSize(QSize(THUMB_W, h))
+        it.setSizeHint(QSize(THUMB_W + 16, h + 26))
 
     def dropEvent(self, e):
         super().dropEvent(e)
