@@ -1,0 +1,6 @@
+[submodule "folio"]
+	path = folio
+	url = https://github.com/devyaegis/better-adobe-acrobat.git
+[submodule "research-bot"]
+	path = research-bot
+	url = https://github.com/devyaegis/lightweight-research-ai-bot.git
