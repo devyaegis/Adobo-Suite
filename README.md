@@ -1,6 +1,8 @@
-# Lightweight Research AI Bot
+# Gisa
 
-A local AI workspace on Ollama (`llama3.2`): chat agents with memory, PDF → Markdown conversion, document analysis,
+*Your local research AI. Part of [Adobo Learn](https://github.com/devyaegis/researcher-tech-ecosystem). Formerly the Lightweight Research AI Bot.*
+
+Gisa is a local AI workspace on Ollama (`llama3.2`): chat agents with memory, PDF → Markdown conversion, document analysis,
 and **research source notes**. Nothing leaves your computer.
 
 ## Research notes (new)
@@ -16,13 +18,13 @@ python research_note.py paper.pdf --notes "D:/Vault/Sources" --online --fulltext
 - **AI analysis**: summary, key findings with page numbers, methods, limitations, key terms. The model reads the
   paper part by part, and page numbers that don't exist in the PDF are marked `(p. ?)`.
 - `--fulltext` also writes `<citekey>.fulltext.md` with one section per page, which is handy for Obsidian search.
-- The notes folder and model are remembered (`~/.research-bot.json`). Re-running only replaces the AI analysis
+- The notes folder and model are remembered (`~/.gisa.json`; settings from the older `~/.research-bot.json` are picked up). Re-running only replaces the AI analysis
   block of the note; your own writing stays.
 - Needs Python 3.10+ with `pymupdf` (`pip install pymupdf`) and Ollama on `localhost:11434` (Docker or native;
   set `OLLAMA_HOST` otherwise). From the launcher: `launch_agent.ps1 -Mode note`.
 
 The notes follow [SOURCE_NOTES.md](SOURCE_NOTES.md), the format shared with
-[Folio](https://github.com/devyaegis/better-adobe-acrobat), which adds your PDF highlights, and Verity Write,
+[Adobo](https://github.com/devyaegis/adobo), which adds your PDF highlights, and Adobo Write,
 which cites the sources, checks quotes and pages, and builds the bibliography.
 
 ## Chat agents & pipelines

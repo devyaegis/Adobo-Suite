@@ -50,7 +50,7 @@ switch ($Mode) {
     }
     "note" {
         # Runs on the host (no container needed); uses Ollama on localhost:11434 (Docker or native).
-        $Host.UI.RawUI.WindowTitle = "Pipeline: PDF to research note"
+        $Host.UI.RawUI.WindowTitle = "Gisa: PDF to research note"
         $File = Read-Host "`nPDF file or folder of PDFs"
         python "$PSScriptRoot\research_note.py" $File.Trim('"')
         Read-Host "`nPress Enter to exit pipeline"

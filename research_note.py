@@ -1,4 +1,4 @@
-"""Turn PDFs into research source notes (Markdown, Obsidian-ready) with a local-AI analysis.
+"""Gisa: turn PDFs into research source notes (Markdown, Obsidian-ready) with a local-AI analysis.
 
     python research_note.py paper.pdf [more.pdf ...] [--notes DIR] [--model llama3.2]
                             [--no-ai] [--online] [--fulltext]
@@ -6,7 +6,7 @@
 - Details (title, authors, year, DOI…) come from the PDF; --online fills gaps from Crossref (sends only DOI/title).
 - The analysis (summary, key findings, methods, limitations) is made by your local Ollama model, page by page, so
   every finding carries a page number you can check.
-- Notes follow SOURCE_NOTES.md, so Folio adds highlights, Verity Write cites them, and Obsidian links them.
+- Notes follow SOURCE_NOTES.md, so Adobo adds highlights, Adobo Write cites them, and Obsidian links them.
   Re-running only replaces the "AI analysis" block; your own writing in the note is kept.
 
 Works on its own: no Docker needed (talks to Ollama at $OLLAMA_HOST, default http://127.0.0.1:11434).
@@ -24,11 +24,12 @@ from datetime import date
 
 import sourcenote as sn
 
-CONFIG = os.path.join(os.path.expanduser("~"), ".research-bot.json")
+CONFIG = os.path.join(os.path.expanduser("~"), ".gisa.json")
+OLD_CONFIG = os.path.join(os.path.expanduser("~"), ".research-bot.json")   # before the rename to Gisa
 HOST = os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434").rstrip("/")
 if not HOST.startswith("http"):
     HOST = "http://" + HOST
-BLOCK = "research-bot:analysis"
+BLOCK = sn.ANALYSIS_BLOCK
 
 MAP_PROMPT = """You are reading part of a research source. The text is split by page markers like [p. 12].
 List the 3 to 6 most important points in this part: claims, findings, numbers, definitions, methods.
@@ -57,11 +58,13 @@ Rules: use only the input; keep page numbers exactly as given; never invent numb
 
 # ------------------------------------------------------------------ helpers
 def load_config() -> dict:
-    try:
-        with open(CONFIG, encoding="utf-8") as f:
-            return json.load(f)
-    except (OSError, ValueError):
-        return {}
+    for path in (CONFIG, OLD_CONFIG):
+        try:
+            with open(path, encoding="utf-8") as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            continue
+    return {}
 
 
 def save_config(cfg: dict):
@@ -176,7 +179,7 @@ def process(pdf: str, notes: str, model: str, use_ai: bool, online: bool, fullte
     if use_ai:
         t = time.time()
         body = analyse(meta, pages, model, chunk_words, log)
-        stamp = (f"*{model} · {date.today().isoformat()} · {len(pages)} pages · AI output: check against the "
+        stamp = (f"*Gisa ({model}) · {date.today().isoformat()} · {len(pages)} pages · AI output: check against the "
                  f"source before citing.*")
         blocks[BLOCK] = ("AI analysis", "\n\n".join([stamp, body] + links))
         log(f"  analysis done in {time.time() - t:.0f}s")
