@@ -82,11 +82,15 @@ class MainWindow(ResearchMixin, QMainWindow):
         self._match_anchors: list[Anchor] = []
         self._plag_issue_anchors: list[Anchor] = []
         self.sources = []
+        self.plag_score = None
         self.md_mode = False
         self.highlighter = None
 
         self.editor = PageEditor()
         docio.setup_document(self.editor.document())
+        docio.set_line_height(self.editor.document())
+        self.editor.document().setModified(False)
+        self.editor.document().clearUndoRedoStacks()
         self.review_panel = ReviewPanel()
         self.sources_panel = SourcesPanel()
         self.source = SourcePane()
@@ -187,8 +191,12 @@ class MainWindow(ResearchMixin, QMainWindow):
         if shortcut:
             a.setShortcut(QKeySequence(shortcut))
         a.setCheckable(checkable)
-        if tip:
-            a.setToolTip(tip)
+        # every command gets a tooltip that names its shortcut
+        keys = a.shortcut().toString(QKeySequence.NativeText)
+        tip = tip or text.rstrip("…")
+        if keys and keys not in tip:
+            tip += f" ({keys})"
+        a.setToolTip(tip)
         if slot:
             a.triggered.connect(slot)
         self.addAction(a)
@@ -242,10 +250,14 @@ class MainWindow(ResearchMixin, QMainWindow):
                                 ic="FormatJustifyFill")
         for a in (self.a_left, self.a_center, self.a_right, self.a_just):
             self.align.addAction(a)
-        self.a_bullets = self._act("• List", lambda: self._list(QTextListFormat.ListDisc), "Ctrl+Shift+L")
-        self.a_numbers = self._act("1. List", lambda: self._list(QTextListFormat.ListDecimal))
-        self.a_indent = self._act("Indent", lambda: self._indent(1), ic="FormatIndentMore")
-        self.a_outdent = self._act("Outdent", lambda: self._indent(-1), ic="FormatIndentLess")
+        self.a_bullets = self._act("• List", lambda: self._list(QTextListFormat.ListDisc), "Ctrl+Shift+L",
+                                   tip="Bulleted list")
+        self.a_numbers = self._act("1. List", lambda: self._list(QTextListFormat.ListDecimal),
+                                   tip="Numbered list")
+        self.a_indent = self._act("Indent", lambda: self._indent(1), tip="Increase indent",
+                                  ic="FormatIndentMore")
+        self.a_outdent = self._act("Outdent", lambda: self._indent(-1), tip="Decrease indent",
+                                   ic="FormatIndentLess")
         self.a_color = self._act("Text colour", self._pick_color)
         self.a_mark = self._act("Highlight", self._pick_highlight)
         self.a_clear = self._act("Clear formatting", self._clear_format)
@@ -253,7 +265,8 @@ class MainWindow(ResearchMixin, QMainWindow):
                                  "page numbers and copied text (F7)")
         self.a_next = self._act("Next issue", lambda: self._step_issue(1), "F8")
         self.a_prev = self._act("Previous issue", lambda: self._step_issue(-1), "Shift+F8")
-        self.a_marks = self._act("Show highlights", self._toggle_marks, None, True)
+        self.a_marks = self._act("Show highlights", self._toggle_marks, None, True,
+                                 tip="Underline citations and issues in the text")
         self.a_marks.setChecked(True)
         self.a_cite = self._act("Citation…", lambda: self.insert_citation_dialog(), "Ctrl+Shift+C",
                                 tip="Insert an in-text citation from your reference list")
@@ -265,10 +278,12 @@ class MainWindow(ResearchMixin, QMainWindow):
                                    tip="Rewrite every in-text citation in the chosen style")
         self.a_notes = self._act("Notes folder…", self.choose_notes_folder,
                                  tip="Your Markdown source notes, e.g. an Obsidian vault folder")
-        self.a_addpdf = self._act("Add PDFs…", self.add_pdfs)
-        self.a_addfolder = self._act("Add folder…", self.add_folder)
-        self.a_crit = self._act("Critique selection", self.ai_critique)
-        self.a_aisup = self._act("Check citation support", self.ai_support)
+        self.a_addpdf = self._act("Add PDFs…", self.add_pdfs, tip="Add reference PDFs to this document")
+        self.a_addfolder = self._act("Add folder…", self.add_folder, tip="Add every PDF in a folder")
+        self.a_crit = self._act("Critique selection", self.ai_critique,
+                                tip="Ask Gisa (local AI) to critique the selection or current paragraph")
+        self.a_aisup = self._act("Check citation support", self.ai_support,
+                                 tip="Ask Gisa whether the cited page supports the sentence at the cursor")
 
     def _build_ribbon(self):
         self.ribbon = QTabWidget(objectName="ribbon")
@@ -360,9 +375,11 @@ class MainWindow(ResearchMixin, QMainWindow):
             return
         self.editor.clear()
         docio.setup_document(self.editor.document())
+        docio.set_line_height(self.editor.document())
         self.path, self.project, self.load_warnings = None, Project(), []
         self.set_md_mode(False)
         self.editor.document().setModified(False)
+        self.editor.document().clearUndoRedoStacks()
         self._set_result(None)
         self.banner.hide()
         self._title()
@@ -377,17 +394,29 @@ class MainWindow(ResearchMixin, QMainWindow):
             self.open_path(path)
 
     def open_path(self, path: str):
+        was_md, before = self.md_mode, self.editor.document().toPlainText()
+        err = None
+        QApplication.setOverrideCursor(Qt.WaitCursor)
         try:
-            QApplication.setOverrideCursor(Qt.WaitCursor)
             self.set_md_mode(is_markdown(path))
             self.editor.document().blockSignals(True)
             warnings = docio.load(path, self.editor.document())
         except Exception as e:  # noqa: BLE001
-            QMessageBox.critical(self, APP, f"Couldn't open {os.path.basename(path)}:\n{e}")
-            return
+            err = e
         finally:
             self.editor.document().blockSignals(False)
             QApplication.restoreOverrideCursor()
+        if err is not None:
+            # Put the mode back so the current file isn't saved in the wrong format; if loading got as far as
+            # replacing the text, detach it from the old file so Save can't overwrite that with a partial copy.
+            self.set_md_mode(was_md)
+            if self.editor.document().toPlainText() != before:
+                self.path = None
+                self.editor.document().setModified(True)
+                self._title()
+            QMessageBox.critical(self, APP, f"Couldn't open {os.path.basename(path)}:\n{err}")
+            return
+        docio.set_line_height(self.editor.document())
         if self.highlighter is not None:
             self.highlighter.rehighlight()
         self.editor.document().setModified(False)
@@ -624,7 +653,18 @@ class MainWindow(ResearchMixin, QMainWindow):
             self.a_left.setChecked(True)
 
     def find_dialog(self):
-        FindDialog(self.editor, self).show()
+        # one dialog, reused: Ctrl+F again brings it back with the current selection
+        dlg = getattr(self, "_find_dlg", None)
+        if dlg is None:
+            dlg = self._find_dlg = FindDialog(self.editor, self)
+        sel = self.editor.textCursor().selectedText()
+        if sel and " " not in sel:
+            dlg.find.setText(sel)
+        dlg.show()
+        dlg.raise_()
+        dlg.activateWindow()
+        dlg.find.setFocus()
+        dlg.find.selectAll()
 
     # ================================================================ review
     def _changed(self):
@@ -698,6 +738,7 @@ class MainWindow(ResearchMixin, QMainWindow):
         ed = self.editor
         if res is None:
             self._cite_anchors, self._issue_anchors, self._match_anchors, self._plag_issue_anchors = [], [], [], []
+            self.plag_score = None   # don't carry the last document's copied-text score over
         else:
             self._cite_anchors = []
             seen = set()
@@ -715,8 +756,8 @@ class MainWindow(ResearchMixin, QMainWindow):
                                             if i.category == "plagiarism"]
                 self.plag_score = res.score
             else:
-                res.plagiarism_ran = bool(self._match_anchors) or getattr(self, "plag_score", None) is not None
-                res.score = getattr(self, "plag_score", 0.0)
+                res.plagiarism_ran = bool(self._match_anchors) or self.plag_score is not None
+                res.score = self.plag_score or 0.0
                 res.issues = [a.obj for a in self._issue_anchors] + [a.obj for a in self._plag_issue_anchors]
         ed.set_anchors(self._match_anchors + self._cite_anchors + self._issue_anchors + self._plag_issue_anchors)
         issues = self._issue_anchors + self._plag_issue_anchors
@@ -820,7 +861,7 @@ class MainWindow(ResearchMixin, QMainWindow):
         self.assistant.show_busy(title)
         job = Job(fn, *args, model=self.assistant.model.currentText() or llm.DEFAULT_MODEL)
         job.done.connect(lambda out, err: self.assistant.show_text(
-            f"**{title}**\n\n" + (out if not err else f"Gisa couldn't reach Ollama: {err}")))
+            f"**{title}**\n\n" + (out if not err else f"Gisa couldn't answer. {llm.describe_error(err)}")))
         job.start()
 
     def _selection_or_paragraph(self) -> str:
@@ -885,6 +926,7 @@ class _Empty:
     cites, entries, refdocs, warnings = [], [], {}, []
     plagiarism_ran = False
     score = 0
+    empty = True
 
     def counts(self):
         return {"error": 0, "warning": 0, "info": 0}
@@ -898,19 +940,28 @@ class FindDialog(QDialog):
         self.find = QLineEdit(editor.textCursor().selectedText())
         self.repl = QLineEdit()
         form = QFormLayout(self)
+        form.setContentsMargins(16, 16, 16, 12)
+        form.setSpacing(8)
         form.addRow("Find", self.find)
         form.addRow("Replace with", self.repl)
         row = QHBoxLayout()
-        for text, fn in (("Find next", self.next), ("Replace", self.replace), ("Replace all", self.replace_all)):
+        for text, fn in (("Find next", self.next), ("Replace", self.replace), ("Replace all", self.replace_all),
+                         ("Close", self.close)):
             b = QPushButton(text)
+            b.setAutoDefault(False)
             b.clicked.connect(fn)
             row.addWidget(b)
+            if text == "Close":
+                row.insertStretch(row.count() - 1, 1)
         form.addRow(row)
-        self.msg = QLabel("")
+        self.msg = QLabel("", objectName="muted")
         form.addRow(self.msg)
         self.find.returnPressed.connect(self.next)
+        self.resize(420, 0)
 
     def next(self):
+        if not self.find.text():
+            return
         if not self.editor.find(self.find.text()):
             self.editor.moveCursor(QTextCursor.Start)
             if not self.editor.find(self.find.text()):
@@ -938,44 +989,118 @@ class FindDialog(QDialog):
         self.msg.setText(f"Replaced {n}.")
 
 
+# ---------------------------------------------------------------- look
+# One small palette: Word blue for actions and selection, neutral greys for structure.
+INK, MUTED, FAINT = "#1f2329", "#5f6670", "#9aa0a8"
+LINE, SURFACE = "#dde1e6", "#f6f7f9"
+ACCENT_DARK, ACCENT_SOFT = "#1e4378", "#dbe5f3"
+CHEVRON = os.path.join(os.path.dirname(os.path.abspath(__file__)), "chevron-down.svg").replace("\\", "/")
+
 STYLE = f"""
-QMainWindow, QWidget {{ font-family: 'Segoe UI', 'Noto Sans', sans-serif; font-size: 10pt; }}
-#ribbon::pane {{ border: 0; border-bottom: 1px solid #d6d6d6; background: #f3f3f3; }}
+QMainWindow, QWidget {{ font-family: 'Segoe UI', 'Noto Sans', sans-serif; font-size: 10pt; color: {INK}; }}
+#page {{ font-family: '{docio.BASE_FONT}'; font-size: {docio.BASE_SIZE:g}pt; }}
+QToolTip {{ background: white; color: {INK}; border: 1px solid {LINE}; padding: 5px 7px; }}
+
+#ribbon::pane {{ border: 0; border-bottom: 1px solid {LINE}; background: {SURFACE}; }}
 #ribbon QTabBar {{ background: {WORD_BLUE}; }}
 #ribbon QTabBar::tab {{ color: white; padding: 6px 14px; background: {WORD_BLUE}; border: 0; }}
-#ribbon QTabBar::tab:selected {{ background: #f3f3f3; color: {WORD_BLUE}; font-weight: 600; }}
+#ribbon QTabBar::tab:selected {{ background: {SURFACE}; color: {WORD_BLUE}; font-weight: 600; }}
 #ribbon QTabBar::tab:hover:!selected {{ background: #3c6bb5; }}
-#ribbon QToolBar {{ background: #f3f3f3; border: 0; padding: 4px 6px; spacing: 2px; }}
-#ribbon QToolButton {{ padding: 4px 7px; border-radius: 3px; color: #222; }}
-#ribbon QToolButton:hover {{ background: #e1e1e1; }}
-#ribbon QToolButton:checked {{ background: #c5d5ec; }}
+#ribbon QToolBar {{ background: {SURFACE}; border: 0; padding: 5px 6px; spacing: 1px; }}
+#ribbon QToolBar::separator {{ background: {LINE}; width: 1px; margin: 4px 6px; }}
+#ribbon QToolButton {{ padding: 4px 6px; border: 1px solid transparent; border-radius: 4px; color: {INK}; }}
+#ribbon QToolButton:hover {{ background: #e8ebef; border-color: {LINE}; }}
+#ribbon QToolButton:pressed {{ background: {ACCENT_SOFT}; }}
+#ribbon QToolButton:checked {{ background: {ACCENT_SOFT}; border-color: #b7c9e4; color: {ACCENT_DARK}; }}
+#ribbon QToolButton:disabled {{ color: {FAINT}; }}
 #fileBtn {{ background: {WORD_BLUE}; color: white; padding: 6px 16px; border: 0; font-weight: 600; }}
-#fileBtn:hover {{ background: #1e4378; }}
+#fileBtn:hover {{ background: {ACCENT_DARK}; }}
 #fileBtn::menu-indicator {{ image: none; }}
-#side::pane {{ border: 0; background: #fafafa; }}
-#side QTabBar::tab {{ padding: 6px 14px; border: 0; background: #ececec; color: #444; }}
-#side QTabBar::tab:selected {{ background: #fafafa; color: {WORD_BLUE}; font-weight: 600;
-    border-bottom: 2px solid {WORD_BLUE}; }}
+
+QMenu {{ background: white; border: 1px solid {LINE}; padding: 4px 0; }}
+QMenu::item {{ padding: 5px 28px 5px 14px; }}
+QMenu::item:selected {{ background: {ACCENT_SOFT}; color: {INK}; }}
+QMenu::item:disabled {{ color: {FAINT}; }}
+QMenu::separator {{ height: 1px; background: {LINE}; margin: 4px 8px; }}
+
+QLineEdit, QPlainTextEdit, QComboBox, QTextBrowser {{ background: white; border: 1px solid {LINE};
+    border-radius: 4px; selection-background-color: {ACCENT_SOFT}; selection-color: {INK}; }}
+QLineEdit, QComboBox {{ padding: 3px 6px; min-height: 18px; }}
+QLineEdit:focus, QPlainTextEdit:focus, QComboBox:focus, QTextBrowser:focus {{ border-color: {WORD_BLUE}; }}
+QLineEdit:disabled, QComboBox:disabled {{ color: {FAINT}; background: {SURFACE}; }}
+QComboBox::drop-down {{ border: 0; width: 18px; }}
+QComboBox::down-arrow {{ image: url("{CHEVRON}"); width: 10px; height: 6px; }}
+QPlainTextEdit {{ padding: 2px 3px; }}
+QComboBox QAbstractItemView {{ background: white; border: 1px solid {LINE}; selection-background-color: {ACCENT_SOFT};
+    selection-color: {INK}; outline: 0; }}
+
+QPushButton {{ background: white; border: 1px solid {LINE}; border-radius: 4px; padding: 5px 12px; color: {INK}; }}
+QPushButton:hover {{ background: #f1f4f8; border-color: #c3cad3; }}
+QPushButton:pressed {{ background: {ACCENT_SOFT}; }}
+QPushButton:focus, QPushButton:default {{ border-color: {WORD_BLUE}; }}
+QPushButton:disabled {{ color: {FAINT}; background: {SURFACE}; border-color: #e6e9ed; }}
+#primary {{ background: {WORD_BLUE}; color: white; border: 1px solid {WORD_BLUE}; padding: 7px; font-weight: 600; }}
+#primary:hover {{ background: {ACCENT_DARK}; border-color: {ACCENT_DARK}; }}
+#primary:focus {{ border-color: {ACCENT_DARK}; }}
+#primary:disabled {{ background: #9fb3d3; border-color: #9fb3d3; color: white; }}
+QCheckBox {{ spacing: 7px; }}
+#iconBtn {{ padding: 4px 0; }}
+
+QSplitter::handle {{ background: {LINE}; }}
+QSplitter::handle:horizontal {{ width: 1px; }}
+QSplitter::handle:vertical {{ height: 1px; }}
+#side::pane {{ border: 0; background: {SURFACE}; }}
+#side QTabBar {{ background: {SURFACE}; }}
+#side QTabBar::tab {{ padding: 7px 14px; border: 0; border-bottom: 2px solid transparent; background: transparent;
+    color: {MUTED}; }}
+#side QTabBar::tab:hover:!selected {{ color: {INK}; }}
+#side QTabBar::tab:selected {{ color: {WORD_BLUE}; font-weight: 600; border-bottom: 2px solid {WORD_BLUE}; }}
+
+QTreeWidget, QListWidget {{ background: white; border: 1px solid {LINE}; border-radius: 4px; outline: 0; }}
+QTreeWidget::item, QListWidget::item {{ padding: 2px 0; }}
+QTreeWidget::item:selected, QListWidget::item:selected {{ background: {ACCENT_SOFT}; color: {INK}; }}
+QHeaderView::section {{ background: {SURFACE}; color: {MUTED}; border: 0; border-bottom: 1px solid {LINE};
+    padding: 4px 6px; font-weight: 600; }}
+#issues {{ border: 0; background: transparent; }}
+#issues::item {{ padding: 6px 4px; border-bottom: 1px solid #e9ecef; color: {INK}; }}
+#issues::item:selected {{ background: {ACCENT_SOFT}; color: {INK}; }}
+
 #banner {{ background: #fff4ce; color: #5c4400; padding: 8px 14px; border-bottom: 1px solid #f0d77a; }}
 #summary {{ font-size: 11pt; }}
-#muted {{ color: #666; }}
+#muted {{ color: {MUTED}; }}
 #sourceTitle {{ font-weight: 600; font-size: 11pt; }}
-#sourceHead {{ background: #fafafa; border-bottom: 1px solid #e2e2e2; }}
-#primary {{ background: {WORD_BLUE}; color: white; border: 0; padding: 7px; border-radius: 4px; font-weight: 600; }}
-#primary:hover {{ background: #1e4378; }}
-#primary:disabled {{ background: #9fb3d3; }}
-#issues {{ border: 0; background: transparent; }}
-#issues::item {{ padding: 6px 4px; border-bottom: 1px solid #eee; color: #222; }}
-#issues::item:selected {{ background: #dce6f4; color: #111; }}
+#section {{ font-weight: 600; color: {MUTED}; padding-top: 4px; }}
+#sourceHead {{ background: {SURFACE}; border-bottom: 1px solid {LINE}; }}
+QStatusBar {{ background: {SURFACE}; border-top: 1px solid {LINE}; color: {MUTED}; }}
+QStatusBar::item {{ border: 0; }}
+QStatusBar QLabel {{ color: {MUTED}; padding: 0 10px; }}
+
 QScrollBar:vertical {{ background: transparent; width: 10px; }}
-QScrollBar::handle:vertical {{ background: #c8c8c8; border-radius: 4px; min-height: 30px; }}
-QScrollBar::handle:vertical:hover {{ background: #a8a8a8; }}
+QScrollBar::handle:vertical {{ background: #c8ccd2; border-radius: 4px; min-height: 30px; margin: 1px; }}
+QScrollBar::handle:vertical:hover {{ background: #a7adb5; }}
 QScrollBar::add-line, QScrollBar::sub-line {{ height: 0; width: 0; }}
+QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
 QScrollBar:horizontal {{ background: transparent; height: 10px; }}
-QScrollBar::handle:horizontal {{ background: #c8c8c8; border-radius: 4px; min-width: 30px; }}
-QProgressBar {{ border: 0; background: #e5e5e5; border-radius: 3px; }}
+QScrollBar::handle:horizontal {{ background: #c8ccd2; border-radius: 4px; min-width: 30px; margin: 1px; }}
+QProgressBar {{ border: 0; background: #e3e6ea; border-radius: 3px; }}
 QProgressBar::chunk {{ background: {WORD_BLUE}; border-radius: 3px; }}
 """
+
+# Light, Word-like palette regardless of the OS theme (the stylesheet above refines it).
+PALETTE = (("Window", SURFACE), ("Base", "#ffffff"), ("AlternateBase", SURFACE), ("Text", INK),
+           ("WindowText", INK), ("Button", "#ffffff"), ("ButtonText", INK), ("Highlight", ACCENT_SOFT),
+           ("HighlightedText", INK), ("ToolTipBase", "#ffffff"), ("ToolTipText", INK),
+           ("PlaceholderText", FAINT), ("Link", WORD_BLUE))
+
+
+def apply_look(app: QApplication):
+    from PySide6.QtGui import QPalette
+    app.setStyle("Fusion")
+    pal = app.palette()
+    for role, col in PALETTE:
+        pal.setColor(getattr(QPalette, role), QColor(col))
+    app.setPalette(pal)
+    app.setStyleSheet(STYLE)
 
 
 def main(argv=None):
@@ -983,17 +1108,7 @@ def main(argv=None):
     app = QApplication.instance() or QApplication(sys.argv[:1])
     app.setApplicationName(APP)
     app.setOrganizationName("Adobo")
-    app.setStyle("Fusion")
-    from PySide6.QtGui import QPalette
-    pal = app.palette()  # light, Word-like regardless of the OS theme
-    for role, col in ((QPalette.Window, "#fafafa"), (QPalette.Base, "#ffffff"), (QPalette.Text, "#111111"),
-                      (QPalette.WindowText, "#111111"), (QPalette.Button, "#f3f3f3"),
-                      (QPalette.ButtonText, "#111111"), (QPalette.Highlight, "#c5d5ec"),
-                      (QPalette.HighlightedText, "#111111"), (QPalette.ToolTipBase, "#ffffff"),
-                      (QPalette.ToolTipText, "#111111"), (QPalette.PlaceholderText, "#888888")):
-        pal.setColor(role, QColor(col))
-    app.setPalette(pal)
-    app.setStyleSheet(STYLE)
+    apply_look(app)
     w = MainWindow(argv[0] if argv else None)
     w.show()
     return app.exec()

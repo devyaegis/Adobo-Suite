@@ -51,6 +51,10 @@ class PageEditor(QTextEdit):
         vp.setPalette(vpal)
         vp.setAutoFillBackground(True)
         self.setFrameShape(QTextEdit.NoFrame)
+        # The page always wraps to its width, so it never needs a horizontal scrollbar; a permanent vertical
+        # one keeps the page centred without jumping when the document grows past one screen.
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOn)
         self.anchors: list[Anchor] = []
         self.active: Anchor | None = None
         self.show_marks = True
@@ -64,12 +68,12 @@ class PageEditor(QTextEdit):
 
     # ---------- page look ----------
     def resizeEvent(self, e):
+        self._center()               # before the text relayouts, so it wraps to the new page width
         super().resizeEvent(e)
-        self._center()
         self._marks_timer.start()
 
     def _center(self):
-        sb = self.verticalScrollBar().width() if self.verticalScrollBar().isVisible() else 0
+        sb = self.verticalScrollBar().sizeHint().width()
         m = max(12, (self.width() - sb - PAGE_W) // 2)
         if m != self._margin:
             self._margin = m
@@ -189,11 +193,17 @@ class PageEditor(QTextEdit):
 
     def insertFromMimeData(self, source):
         # Keep pasted structure but drop web/Word background colours that hide our highlights.
-        if source.hasHtml():
-            from PySide6.QtGui import QTextDocumentFragment
-            frag = QTextDocumentFragment.fromHtml(source.html())
-            c = self.textCursor()
-            c.insertFragment(frag)
+        # Markdown source mode (acceptRichText off) takes plain text only.
+        if source.hasHtml() and self.acceptRichText():
+            from PySide6.QtGui import QTextDocument, QTextDocumentFragment
+            tmp = QTextDocument()
+            tmp.setHtml(source.html())
+            c = QTextCursor(tmp)
+            c.select(QTextCursor.Document)
+            f = QTextCharFormat()
+            f.setBackground(Qt.NoBrush)
+            c.mergeCharFormat(f)
+            self.textCursor().insertFragment(QTextDocumentFragment(tmp))
             return
         super().insertFromMimeData(source)
 

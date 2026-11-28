@@ -47,6 +47,23 @@ def setup_document(doc: QTextDocument):
     doc.setDocumentMargin(72)
 
 
+LINE_HEIGHT = 115.0   # % of single spacing; close to Word's default 1.08 + paragraph spacing, easier to read
+
+
+def block_format() -> QTextBlockFormat:
+    """A new paragraph format with the editor's line height."""
+    bf = QTextBlockFormat()
+    bf.setLineHeight(LINE_HEIGHT, QTextBlockFormat.LineHeightTypes.ProportionalHeight.value)
+    return bf
+
+
+def set_line_height(doc: QTextDocument):
+    """Give every paragraph the editor's line height (display/PDF only; not written to .docx or .md)."""
+    c = QTextCursor(doc)
+    c.select(QTextCursor.Document)
+    c.mergeBlockFormat(block_format())
+
+
 # ------------------------------------------------------------------ open
 def load(path: str, doc: QTextDocument) -> list[str]:
     """Load a file into `doc`. Returns warnings about content the editor can't keep."""
@@ -121,13 +138,13 @@ def _load_docx(path: str, doc: QTextDocument) -> list[str]:
                 for c in row.cells:
                     if c.text not in cells:
                         cells.append(c.text)
-                new_block(QTextBlockFormat(), base_char_format())
+                new_block(block_format(), base_char_format())
                 cur.insertText("\t".join(cells), base_char_format())
             cur_list = None
             continue
         p = item
         style = (p.style.name if p.style is not None else "Normal") or "Normal"
-        bf = QTextBlockFormat()
+        bf = block_format()
         level = 0
         m = re.match(r"Heading (\d)", style)
         if m:
@@ -239,6 +256,10 @@ def save(path: str, doc: QTextDocument, source_mode: bool = False):
         f.write(data)
 
 
+# Control characters (form feeds from PDF text, vertical tabs from Word pastes) are not allowed in .docx XML.
+XML_ILLEGAL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]")
+
+
 def _save_docx(path: str, doc: QTextDocument):
     d = docx.Document()
     normal = d.styles["Normal"]
@@ -271,13 +292,16 @@ def _save_docx(path: str, doc: QTextDocument):
             frag = it.fragment()
             if frag.isValid():
                 cf = frag.charFormat()
-                parts = frag.text().split(" ")
+                # vertical tabs / form feeds (Word and PDF line and page breaks) become line breaks too
+                parts = re.sub("[\x0b\x0c]", "\u2028", frag.text()).split("\u2028")
                 for i, part in enumerate(parts):
                     if i:
                         p.add_run().add_break()
                     if not part:
                         continue
-                    part = part.replace("￼", "")
+                    part = XML_ILLEGAL.sub("", part.replace("￼", ""))
+                    if not part:
+                        continue
                     run = p.add_run(part)
                     if not level:
                         if cf.fontWeight() >= QFont.DemiBold:

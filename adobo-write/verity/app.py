@@ -29,6 +29,15 @@ def _bool(v, default):
     return str(v).lower() in ("1", "true", "on", "yes")
 
 
+def _int(v, default):
+    """A positive whole number from a form field, or the default (no 500 error on bad input)."""
+    try:
+        n = int(v)
+    except (TypeError, ValueError):
+        return default
+    return n if n > 0 else default
+
+
 def _read_uploads():
     """Return list of (title, filename, text) and list of errors."""
     items, errors = [], []
@@ -69,8 +78,8 @@ def check():
         "check_web": _bool(f.get("check_web"), True),
         "exclude_quotes": _bool(f.get("exclude_quotes"), True),
         "exclude_refs": _bool(f.get("exclude_refs"), True),
-        "min_words": int(f.get("min_words") or DEFAULTS["min_words"]),
-        "web_queries": int(f.get("web_queries") or DEFAULTS["web_queries"]),
+        "min_words": _int(f.get("min_words"), DEFAULTS["min_words"]),
+        "web_queries": _int(f.get("web_queries"), DEFAULTS["web_queries"]),
     }
     save = _bool(f.get("save"), True)
     author = f.get("author", "").strip()

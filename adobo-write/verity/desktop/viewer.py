@@ -54,17 +54,24 @@ class SourcePane(QWidget):
         self.b_ai = QPushButton("Check support")
         self.b_ai.setToolTip("Ask Gisa (local AI) whether this passage supports the sentence that cites it.")
         self.b_folio = QToolButton(text="Adobo ↗")
+        self.b_prev.setToolTip("Previous page")
+        self.b_next.setToolTip("Next page")
+        # page navigation on one line, actions on the next, so nothing is clipped when the pane is narrow
         for w in (self.b_prev, self.b_next, self.page_lbl):
             row.addWidget(w)
         row.addStretch(1)
-        row.addWidget(self.b_quote)
-        row.addWidget(self.b_ai)
         row.addWidget(self.b_folio)
         h.addLayout(row)
+        actions = QHBoxLayout()
+        actions.setSpacing(6)
+        actions.addWidget(self.b_quote)
+        actions.addWidget(self.b_ai)
+        actions.addStretch(1)
+        h.addLayout(actions)
         lay.addWidget(head)
 
         self.stack = QStackedWidget()
-        self.empty = QLabel("Reference PDFs open here.\n\nAdd PDFs from the References tab, or put them in a "
+        self.empty = QLabel("Reference PDFs open here.\n\nAdd PDFs from the Sources tab, or put them in a "
                             "“references” folder next to your document." if HAVE_FOLIO else
                             "Adobo isn't installed, so PDFs can't be shown.\npip install -e ../adobo",
                             alignment=Qt.AlignCenter, objectName="muted")

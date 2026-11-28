@@ -5,9 +5,9 @@ import os
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QBrush, QColor
-from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
-                               QListWidget, QListWidgetItem, QMessageBox, QPlainTextEdit, QPushButton, QSplitter,
-                               QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QHeaderView, QLabel,
+                               QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPlainTextEdit, QPushButton,
+                               QSplitter, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from .. import sourcenote as sn
 from .. import styles
@@ -52,6 +52,10 @@ class SourcesPanel(QWidget):
         self.tree = QTreeWidget()
         self.tree.setHeaderLabels(["Source", "Cited"])
         self.tree.setColumnWidth(0, 240)
+        hdr = self.tree.header()           # the title column takes the width; no sideways scrolling
+        hdr.setStretchLastSection(False)
+        hdr.setSectionResizeMode(0, QHeaderView.Stretch)
+        hdr.setSectionResizeMode(1, QHeaderView.ResizeToContents)
         self.tree.setWordWrap(True)
         tl.addWidget(self.tree, 1)
         r2 = QHBoxLayout()
@@ -68,7 +72,7 @@ class SourcesPanel(QWidget):
         bottom = QWidget()
         bl = QVBoxLayout(bottom)
         bl.setContentsMargins(0, 6, 0, 0)
-        self.hl_title = QLabel("Highlights", objectName="sourceTitle")
+        self.hl_title = QLabel("Highlights", objectName="section")
         bl.addWidget(self.hl_title)
         self.hl = QListWidget(objectName="issues")
         self.hl.setWordWrap(True)
@@ -76,7 +80,8 @@ class SourcesPanel(QWidget):
         bl.addWidget(self.hl, 1)
         r3 = QHBoxLayout()
         self.b_ins = QPushButton("Insert quote")
-        self.b_para = QPushButton("Paraphrase (Gisa)")
+        self.b_para = QPushButton("Paraphrase")
+        self.b_para.setToolTip("Paraphrase the highlight with Gisa (local AI) and insert it with its citation")
         self.b_show = QPushButton("Show in PDF")
         for b in (self.b_ins, self.b_para, self.b_show):
             r3.addWidget(b)
@@ -242,6 +247,8 @@ class SourceDialog(QDialog):
         self.meta = meta
         self.style = style
         form = QFormLayout(self)
+        form.setContentsMargins(16, 16, 16, 12)
+        form.setVerticalSpacing(6)
         self.type = QComboBox()
         self.type.addItems(sn.ITEM_TYPES)
         self.type.setCurrentText(meta.item_type or "article")
@@ -257,6 +264,7 @@ class SourceDialog(QDialog):
                 w.setFixedHeight(80)
             else:
                 w = QLineEdit(getattr(meta, key))
+                w.setCursorPosition(0)      # show the start of long titles, not the end
             self.f[key] = w
             form.addRow(label, w)
         self.preview = QLabel("", objectName="muted")
