@@ -21,7 +21,10 @@ from ..project import Project
 from ..review import ERROR, run_review
 from . import docio
 from .editor import Anchor, PageEditor
-from .panels import AssistantPanel, ReferencesPanel, ReviewPanel
+from .markdown import is_markdown
+from .panels import AssistantPanel, ReviewPanel
+from .research import ResearchMixin, blank_out
+from .sources_ui import SourcesPanel
 from .viewer import SourcePane
 
 APP = "Verity Write"
@@ -63,7 +66,7 @@ def icon(name: str) -> QIcon:
         return QIcon()
 
 
-class MainWindow(QMainWindow):
+class MainWindow(ResearchMixin, QMainWindow):
     def __init__(self, path: str | None = None):
         super().__init__()
         self.settings = QSettings("Verity", "VerityWrite")
@@ -78,11 +81,14 @@ class MainWindow(QMainWindow):
         self._issue_anchors: list[Anchor] = []
         self._match_anchors: list[Anchor] = []
         self._plag_issue_anchors: list[Anchor] = []
+        self.sources = []
+        self.md_mode = False
+        self.highlighter = None
 
         self.editor = PageEditor()
         docio.setup_document(self.editor.document())
         self.review_panel = ReviewPanel()
-        self.refs_panel = ReferencesPanel()
+        self.sources_panel = SourcesPanel()
         self.source = SourcePane()
         self.assistant = AssistantPanel()
 
@@ -98,7 +104,7 @@ class MainWindow(QMainWindow):
 
         self.left = QTabWidget(objectName="side")
         self.left.addTab(self.review_panel, "Review")
-        self.left.addTab(self.refs_panel, "References")
+        self.left.addTab(self.sources_panel, "Sources")
         self.right = QTabWidget(objectName="side")
         self.right.addTab(self.source, "Source")
         self.right.addTab(self.assistant, "Assistant")
@@ -125,7 +131,13 @@ class MainWindow(QMainWindow):
         bl.addWidget(split, 1)
         self.setCentralWidget(body)
         self.words = QLabel("")
+        self.mode_label = QLabel("Rich text")
+        self.mode_label.setToolTip("Markdown files are edited as source (Obsidian-safe) and exported to Word/PDF")
+        self.statusBar().addPermanentWidget(self.mode_label)
         self.statusBar().addPermanentWidget(self.words)
+        self.rich_only = [self.a_under, self.a_strike, self.a_sup, self.a_sub, self.a_color, self.a_mark,
+                          self.a_clear, self.a_left, self.a_center, self.a_right, self.a_just, self.a_bullets,
+                          self.a_numbers, self.a_indent, self.a_outdent, self.font_box, self.size_box]
 
         # wiring
         doc = self.editor.document()
@@ -138,11 +150,19 @@ class MainWindow(QMainWindow):
         self.review_panel.issue_activated.connect(self._issue_clicked)
         self.review_panel.c_web.setChecked(self.settings.value("web", "false") == "true")
         self.review_panel.c_lib.setChecked(self.settings.value("library", "false") == "true")
-        self.refs_panel.add_pdfs.connect(self.add_pdfs)
-        self.refs_panel.link_requested.connect(self.link_entry)
-        self.refs_panel.unlink_requested.connect(self.unlink_entry)
-        self.refs_panel.open_pdf.connect(lambda p, t: (self.source.show_pdf(p, t), self.right.setCurrentIndex(0)))
-        self.source.insert_quote.connect(self.insert_quote)
+        sp = self.sources_panel
+        sp.add_pdfs.connect(self.add_pdfs)
+        sp.choose_notes.connect(self.choose_notes_folder)
+        sp.edit_source.connect(self.edit_source)
+        sp.make_note.connect(self.make_note)
+        sp.open_note.connect(self.open_note)
+        sp.cite.connect(self.insert_citation_dialog)
+        sp.link_entry.connect(self.link_entry)
+        sp.insert_quote.connect(self.insert_highlight)
+        sp.paraphrase.connect(self.paraphrase_highlight)
+        sp.show_highlight.connect(self.show_highlight)
+        sp.open_pdf.connect(lambda p, t: (self.source.show_pdf(p, t), self.right.setCurrentIndex(0)))
+        self.source.insert_quote.connect(self.insert_pdf_selection)
         self.source.ask_support.connect(self.ai_support)
         self.assistant.critique.connect(self.ai_critique)
         self.assistant.support.connect(self.ai_support)
@@ -157,7 +177,7 @@ class MainWindow(QMainWindow):
         if path:
             QTimer.singleShot(0, lambda: self.open_path(path))
         else:
-            self.refs_panel.set_data(None, [])
+            self.reload_sources()
 
     # ================================================================ UI building
     def _act(self, text, slot=None, shortcut=None, checkable=False, tip=None, ic=None):
@@ -180,14 +200,16 @@ class MainWindow(QMainWindow):
         self.a_open = self._act("Open…", self.open_dialog, QKeySequence.Open, ic="DocumentOpen")
         self.a_save = self._act("Save", self.save, QKeySequence.Save, ic="DocumentSave")
         self.a_saveas = self._act("Save As…", self.save_as, QKeySequence.SaveAs, ic="DocumentSaveAs")
-        self.a_pdf = self._act("Export PDF…", self.export_pdf, "Ctrl+Shift+E", ic="DocumentPrint")
+        self.a_pdf = self._act("Export (Word / PDF)…", self.export_dialog, "Ctrl+Shift+E", ic="DocumentPrint")
         self.a_quit = self._act("Quit", self.close, QKeySequence.Quit)
         self.a_undo = self._act("Undo", e.undo, QKeySequence.Undo, ic="EditUndo")
         self.a_redo = self._act("Redo", e.redo, QKeySequence.Redo, ic="EditRedo")
         self.a_find = self._act("Find / Replace", self.find_dialog, QKeySequence.Find, ic="EditFind")
-        self.a_bold = self._act("B", lambda on: e.merge_format(self._cf(weight=QFont.Bold if on else QFont.Normal)),
+        self.a_bold = self._act("B", lambda on: self.md_wrap("**") if self.md_mode else
+                                e.merge_format(self._cf(weight=QFont.Bold if on else QFont.Normal)),
                                 QKeySequence.Bold, True, "Bold (Ctrl+B)")
-        self.a_italic = self._act("I", lambda on: e.merge_format(self._cf(italic=on)), QKeySequence.Italic, True,
+        self.a_italic = self._act("I", lambda on: self.md_wrap("*") if self.md_mode else
+                                  e.merge_format(self._cf(italic=on)), QKeySequence.Italic, True,
                                   "Italic (Ctrl+I)")
         self.a_under = self._act("U", lambda on: e.merge_format(self._cf(underline=on)), QKeySequence.Underline,
                                  True, "Underline (Ctrl+U)")
@@ -233,11 +255,16 @@ class MainWindow(QMainWindow):
         self.a_prev = self._act("Previous issue", lambda: self._step_issue(-1), "Shift+F8")
         self.a_marks = self._act("Show highlights", self._toggle_marks, None, True)
         self.a_marks.setChecked(True)
-        self.a_cite = self._act("Citation…", self.insert_citation_dialog, "Ctrl+Shift+C",
+        self.a_cite = self._act("Citation…", lambda: self.insert_citation_dialog(), "Ctrl+Shift+C",
                                 tip="Insert an in-text citation from your reference list")
         self.a_quote = self._act("Quote from PDF", self.source._quote, "Ctrl+Shift+Q",
                                  tip="Insert the text selected in the source PDF as a quotation with its page number")
-        self.a_refhead = self._act("References heading", self.insert_ref_heading)
+        self.a_bib = self._act("Update bibliography", self.update_bibliography, "Ctrl+Shift+B",
+                               tip="Build the reference list from the sources you cite, in the chosen style")
+        self.a_convert = self._act("Convert citations", self.convert_citations,
+                                   tip="Rewrite every in-text citation in the chosen style")
+        self.a_notes = self._act("Notes folder…", self.choose_notes_folder,
+                                 tip="Your Markdown source notes, e.g. an Obsidian vault folder")
         self.a_addpdf = self._act("Add PDFs…", self.add_pdfs)
         self.a_addfolder = self._act("Add folder…", self.add_folder)
         self.a_crit = self._act("Critique selection", self.ai_critique)
@@ -277,7 +304,8 @@ class MainWindow(QMainWindow):
         self.style_box = QComboBox()
         self.style_box.addItems(["Normal", "Heading 1", "Heading 2", "Heading 3"])
         self.style_box.setMinimumWidth(110)
-        self.style_box.activated.connect(lambda i: (self.editor.set_heading(i), self.editor.setFocus()))
+        self.style_box.activated.connect(lambda i: (self.md_heading(i) if self.md_mode else self.editor.set_heading(i),
+                                                    self.editor.setFocus()))
         self.font_box = QFontComboBox()
         self.font_box.setCurrentFont(QFont(docio.BASE_FONT))
         self.font_box.setMaximumWidth(170)
@@ -298,9 +326,14 @@ class MainWindow(QMainWindow):
             w = home.widgetForAction(a)
             if w and not a.icon().isNull():
                 w.setToolButtonStyle(Qt.ToolButtonIconOnly)
-        insert = bar([self.a_cite, self.a_quote], [self.a_refhead])
+        self.cite_style = QComboBox()
+        self.cite_style.addItems(__import__("verity.styles", fromlist=["STYLES"]).STYLES)
+        self.cite_style.setToolTip("Citation style")
+        self.cite_style.textActivated.connect(self.set_style)
+        insert = bar([self.a_cite, self.a_quote], [self.a_bib])
         review = bar([self.a_check, self.a_prev, self.a_next], [self.a_marks])
-        refs = bar([self.a_addpdf, self.a_addfolder], [self.a_cite])
+        refs = bar([QLabel(" Style "), self.cite_style], [self.a_cite, self.a_bib, self.a_convert],
+                   [self.a_addpdf, self.a_addfolder, self.a_notes])
         ai = bar([self.a_crit, self.a_aisup])
         for tb, name in ((home, "Home"), (insert, "Insert"), (review, "Review"), (refs, "References"),
                          (ai, "Assistant")):
@@ -328,10 +361,12 @@ class MainWindow(QMainWindow):
         self.editor.clear()
         docio.setup_document(self.editor.document())
         self.path, self.project, self.load_warnings = None, Project(), []
+        self.set_md_mode(False)
         self.editor.document().setModified(False)
         self._set_result(None)
         self.banner.hide()
         self._title()
+        self.reload_sources()
 
     def open_dialog(self):
         if not self._confirm_discard():
@@ -344,6 +379,7 @@ class MainWindow(QMainWindow):
     def open_path(self, path: str):
         try:
             QApplication.setOverrideCursor(Qt.WaitCursor)
+            self.set_md_mode(is_markdown(path))
             self.editor.document().blockSignals(True)
             warnings = docio.load(path, self.editor.document())
         except Exception as e:  # noqa: BLE001
@@ -352,6 +388,8 @@ class MainWindow(QMainWindow):
         finally:
             self.editor.document().blockSignals(False)
             QApplication.restoreOverrideCursor()
+        if self.highlighter is not None:
+            self.highlighter.rehighlight()
         self.editor.document().setModified(False)
         self.editor.document().clearUndoRedoStacks()
         ext = os.path.splitext(path)[1].lower()
@@ -372,7 +410,8 @@ class MainWindow(QMainWindow):
         self._title()
         self._words()
         self._set_result(None)
-        self.full_check()
+        self.cite_style.setCurrentText(self.style)
+        self.reload_sources(self.full_check)
 
     def _fill_recent(self):
         self.recent_menu.clear()
@@ -406,13 +445,15 @@ class MainWindow(QMainWindow):
         return self._write(self.path)
 
     def save_as(self) -> bool:
-        start = self.path or os.path.join(self.settings.value("last_dir", os.path.expanduser("~")), "Untitled.docx")
-        start = os.path.splitext(start)[0] + ".docx"
-        path, _ = QFileDialog.getSaveFileName(self, "Save as", start, docio.SAVE_FILTER)
+        ext0 = ".md" if self.md_mode else ".docx"
+        start = self.path or os.path.join(self.settings.value("last_dir", os.path.expanduser("~")), "Untitled" + ext0)
+        start = os.path.splitext(start)[0] + ext0
+        filt = docio.SAVE_FILTER if not self.md_mode else "Markdown (*.md);;Word document (*.docx);;Plain text (*.txt)"
+        path, _ = QFileDialog.getSaveFileName(self, "Save as", start, filt)
         if not path:
             return False
         if not os.path.splitext(path)[1]:
-            path += ".docx"
+            path += ext0
         if self._write(path):
             old = self.project
             self.path = path
@@ -420,6 +461,9 @@ class MainWindow(QMainWindow):
             for p in old.pdfs:
                 self.project.add_pdf(p)
             self.project.links.update(old.links)
+            self.project.note_dirs = list(dict.fromkeys(self.project.note_dirs + old.note_dirs))
+            self.project.meta.update(old.meta)
+            self.project.settings = {**old.settings, **self.project.settings}
             self.project.save()
             self.load_warnings, self.lossy_ok = [], False
             self.banner.hide()
@@ -429,7 +473,11 @@ class MainWindow(QMainWindow):
 
     def _write(self, path) -> bool:
         try:
-            docio.save(path, self.editor.document())
+            ext = os.path.splitext(path)[1].lower()
+            if self.md_mode and ext not in (".md", ".markdown", ".txt"):
+                docio.save(path, self._export_document())   # rendered Markdown -> Word/HTML
+            else:
+                docio.save(path, self.editor.document(), source_mode=self.md_mode)
         except PermissionError:
             QMessageBox.critical(self, APP, f"Couldn't save {os.path.basename(path)}. Is it open in Word?")
             return False
@@ -589,7 +637,11 @@ class MainWindow(QMainWindow):
         self.words.setText(f"{n:,} words")
 
     def _review_args(self):
-        return dict(pdfs=self.project.existing_pdfs(), links=dict(self.project.links))
+        return dict(pdfs=self.project.existing_pdfs(), links=dict(self.project.links), sources=list(self.sources))
+
+    def _review_text(self) -> str:
+        t = self.editor.document().toPlainText()
+        return blank_out(t) if self.md_mode else t
 
     def full_check(self):
         text = self.editor.document().toPlainText()
@@ -603,8 +655,9 @@ class MainWindow(QMainWindow):
             from ..app import store as web_store  # the same library the web app uses (~/.verity)
             store = web_store
         args = self._review_args()
-        job = Job(run_review, text, args["pdfs"], args["links"], plagiarism=True,
-                  check_web=self.review_panel.c_web.isChecked(), check_library=store is not None, store=store)
+        job = Job(run_review, self._review_text(), args["pdfs"], args["links"], plagiarism=True,
+                  check_web=self.review_panel.c_web.isChecked(), check_library=store is not None, store=store,
+                  sources=args["sources"])
         job.kw["progress"] = lambda m, f: job.progress.emit(m, f)
         job.progress.connect(self.review_panel.set_busy)
         job.done.connect(lambda r, err: self._full_done(r, err, rev, text))
@@ -629,7 +682,8 @@ class MainWindow(QMainWindow):
             return
         text = self.editor.document().toPlainText()
         args = self._review_args()
-        job = Job(run_review, text, args["pdfs"], args["links"], plagiarism=False)
+        job = Job(run_review, self._review_text(), args["pdfs"], args["links"], plagiarism=False,
+                  sources=args["sources"])
         self.auto_job = job
 
         def done(res, err):
@@ -672,7 +726,8 @@ class MainWindow(QMainWindow):
             self.review_panel.set_result(res, issues, lambda a: a.cursor.selectedText().replace(" ", " "))
         else:
             self.review_panel.set_result(_Empty(), [], lambda a: "")
-        self.refs_panel.set_data(res, self.project.existing_pdfs())
+        self.sources_panel.style = self.style
+        self.sources_panel.set_data(self.sources, res, self.notes_dirs())
 
     def _issue_clicked(self, a):
         if not isinstance(a, Anchor) or not a.alive:
@@ -697,7 +752,7 @@ class MainWindow(QMainWindow):
         elif c.entry is None:
             self.statusBar().showMessage(f"{c.text}: not in your reference list", 6000)
         else:
-            self.statusBar().showMessage(f"{c.text}: no PDF linked. Link one in the References tab.", 6000)
+            self.statusBar().showMessage(f"{c.text}: no PDF linked. Add or link one in the Sources tab.", 6000)
 
     def _step_issue(self, d):
         items = [self.review_panel.list.item(i) for i in range(self.review_panel.list.count())]
@@ -734,8 +789,8 @@ class MainWindow(QMainWindow):
         if added:
             self.project.save()
             self.statusBar().showMessage(f"Added {added} PDF(s). Re-checking…", 4000)
-            self.left.setCurrentWidget(self.refs_panel)
-            self.full_check()
+            self.left.setCurrentWidget(self.sources_panel)
+            self.reload_sources(self.full_check)
 
     def link_entry(self, entry):
         start = os.path.dirname(self.project.pdfs[0]) if self.project.pdfs else (
@@ -753,76 +808,6 @@ class MainWindow(QMainWindow):
         self.project.links[entry.key] = ""
         self.project.save()
         self.quick_check()
-
-    # ================================================================ insert
-    def insert_ref_heading(self):
-        c = self.editor.textCursor()
-        c.movePosition(QTextCursor.End)
-        c.insertBlock()
-        self.editor.setTextCursor(c)
-        c.insertText("References")
-        self.editor.set_heading(1)
-        c.insertBlock()
-        bf = c.blockFormat()
-        bf.setHeadingLevel(0)
-        c.setBlockFormat(bf)
-        c.setCharFormat(docio.base_char_format())
-        self.editor.setTextCursor(c)
-
-    def _cite_text(self, entry, page: str = "") -> str:
-        if entry.number is not None:
-            return f"[{entry.number}{', p. ' + page if page else ''}]"
-        return f"({entry.authors_short()}, {entry.year}{', p. ' + page if page else ''})"
-
-    def insert_citation_dialog(self):
-        entries = self.result.entries if self.result else []
-        if not entries:
-            QMessageBox.information(self, APP, "Add a “References” section with your sources first. "
-                                    "Citations are picked from it.")
-            return
-        dlg = QDialog(self)
-        dlg.setWindowTitle("Insert citation")
-        lay = QVBoxLayout(dlg)
-        lst = QListWidget()
-        for e in entries:
-            it = QListWidgetItem(f"{e.label}  —  {e.title[:70]}")
-            it.setData(Qt.UserRole, e)
-            lst.addItem(it)
-        lst.setCurrentRow(0)
-        page = QLineEdit(placeholderText="e.g. 12 or 12–14 (optional)")
-        form = QFormLayout()
-        form.addRow("Page", page)
-        lay.addWidget(lst)
-        lay.addLayout(form)
-        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
-        lay.addWidget(bb)
-        bb.accepted.connect(dlg.accept)
-        bb.rejected.connect(dlg.reject)
-        lst.itemDoubleClicked.connect(lambda *_: dlg.accept())
-        dlg.resize(560, 380)
-        if dlg.exec() and lst.currentItem():
-            e = lst.currentItem().data(Qt.UserRole)
-            pg = page.text().strip()
-            text = self._cite_text(e, pg).replace(", p. ", ", pp. ") if re.search(r"[-–]", pg) else \
-                self._cite_text(e, pg)
-            c = self.editor.textCursor()
-            prev = self.editor.document().characterAt(c.position() - 1)
-            c.insertText(("" if prev in "  (" or c.atBlockStart() else " ") + text,
-                         docio.base_char_format())
-
-    def insert_quote(self, text: str, pdf: str, page: int):
-        from ..refindex import get_refdoc
-        label = get_refdoc(pdf).label(page if page is not None else 0)
-        entry = None
-        if self.result:
-            entry = next((e for e in self.result.entries if self.result.pdf_for(e) == pdf), None)
-        cite = self._cite_text(entry, label) if entry else f"(Author, Year, p. {label})"
-        c = self.editor.textCursor()
-        c.insertText(f"“{text}” {cite}", docio.base_char_format())
-        self.editor.setFocus()
-        if not entry:
-            self.statusBar().showMessage("This PDF isn't linked to a reference entry yet. Fill in the author "
-                                         "and year.", 8000)
 
     # ================================================================ assistant
     def _load_models(self):
@@ -850,6 +835,24 @@ class MainWindow(QMainWindow):
             self._run_ai("Critique", llm.critique, text)
 
     def ai_ask(self, q):
+        if self.assistant.scope.currentIndex() == 1:
+            if not self.source.current:
+                self.assistant.show_text("Open a source first: click a citation, or double-click a source.")
+                return
+            from ..refindex import get_refdoc
+            rd = get_refdoc(self.source.current)
+            s = next((x for x in self.sources if x.pdf and os.path.normcase(x.pdf) ==
+                      os.path.normcase(self.source.current)), None)
+            note = ""
+            if s is not None and s.note:
+                try:
+                    with open(s.note, encoding="utf-8") as f:
+                        note = f.read()
+                except OSError:
+                    pass
+            title = s.label if s else rd.name
+            self._run_ai(f"{q} ({title})", llm.ask_source, q, rd.top_passages(q, 6), title, note=note)
+            return
         text = self._selection_or_paragraph()
         self._run_ai(q, lambda q, t, model: llm.chat(f"{q}\n\nTEXT:\n{t}", llm.WRITER, model), q, text)
 

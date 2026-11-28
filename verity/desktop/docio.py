@@ -13,6 +13,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import (QColor, QFont, QTextBlockFormat, QTextCharFormat, QTextCursor, QTextDocument,
                            QTextListFormat)
 
+EXPORT_FILTER = "Word document (*.docx);;PDF (*.pdf);;Web page (*.html)"
 OPEN_FILTER = ("Documents (*.docx *.md *.markdown *.txt *.html *.htm *.pdf);;Word (*.docx);;Markdown (*.md);;"
                "Text (*.txt);;PDF (import text) (*.pdf);;All files (*)")
 SAVE_FILTER = "Word document (*.docx);;Markdown (*.md);;Plain text (*.txt);;Web page (*.html)"
@@ -68,7 +69,10 @@ def load(path: str, doc: QTextDocument) -> list[str]:
         except UnicodeDecodeError:
             continue
     if ext in (".md", ".markdown"):
-        doc.setMarkdown(text)
+        # Source mode: the exact Markdown text (Obsidian-safe round trip)
+        crlf = chr(13) + chr(10) in text
+        doc.setProperty("verity_crlf", crlf)
+        doc.setPlainText(text.replace(chr(13) + chr(10), chr(10)))
     elif ext in (".html", ".htm"):
         doc.setHtml(text)
     else:
@@ -212,10 +216,18 @@ def _load_docx(path: str, doc: QTextDocument) -> list[str]:
 
 
 # ------------------------------------------------------------------ save
-def save(path: str, doc: QTextDocument):
+def save(path: str, doc: QTextDocument, source_mode: bool = False):
+    """source_mode: the document holds Markdown source text, written back exactly."""
     ext = os.path.splitext(path)[1].lower()
     if ext == ".docx":
         _save_docx(path, doc)
+        return
+    if source_mode and ext in (".md", ".markdown", ".txt"):
+        data = doc.toPlainText()
+        if doc.property("verity_crlf"):
+            data = data.replace(chr(10), chr(13) + chr(10))
+        with open(path, "w", encoding="utf-8", newline="") as f:
+            f.write(data)
         return
     if ext in (".md", ".markdown"):
         data = doc.toMarkdown()

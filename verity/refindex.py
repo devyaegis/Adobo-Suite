@@ -166,6 +166,35 @@ class RefDoc:
         maxs = sum(idf.values()) + 0.5 * max(0, len(q) - 1)
         return toks[a].start, toks[b - 1].end, min(1.0, sc / maxs * 1.6) if maxs else 0.0
 
+    def top_passages(self, query: str, k: int = 5, window: int = 80) -> list[tuple[str, str]]:
+        """(page label, text) of the k windows that best match a question."""
+        q = [stem(w) for w in (t.norm for t in tokenize(query)) if w not in STOP and len(w) > 2]
+        toks = self._tokens()
+        if not toks:
+            return []
+        stems = self._stems()
+        df = self._df(window)
+        nwin = max(1, len(self._windows(window)))
+        idf = {w: math.log(1 + (nwin - df.get(w, 0) + 0.5) / (df.get(w, 0) + 0.5)) for w in set(q)}
+        scored = []
+        for a, b in self._windows(window):
+            tf = Counter(stems[a:b])
+            scored.append((sum(idf[w] * tf[w] * 2.2 / (tf[w] + 1.2) for w in idf if tf[w]), a, b))
+        scored.sort(reverse=True)
+        out, used = [], []
+        for sc, a, b in scored:
+            if len(out) >= k:
+                break
+            if any(a < ub and b > ua for ua, ub in used):
+                continue
+            used.append((a, b))
+            out.append((a, b))
+        if not q:  # no keywords: give the opening of the source
+            out = self._windows(window)[:k]
+        out.sort()
+        return [(self.label(self.page_of(toks[a].start)), " ".join(self.text[toks[a].start: toks[b - 1].end].split()))
+                for a, b in out]
+
     def passage_around(self, start: int, end: int, words: int = 120) -> str:
         """Context for the AI support check."""
         toks = self._tokens()
@@ -227,7 +256,7 @@ class RefDoc:
 
 def stem(w: str) -> str:
     """Very light English stemmer so 'volunteers'/'volunteer' and 'mapped'/'maps' meet."""
-    for suf in ("ings", "ing", "ed", "es", "s"):
+    for suf in ("ings", "ing", "ly", "ed", "es", "s"):
         if w.endswith(suf) and len(w) - len(suf) >= 4 and not w.endswith("ss"):
             return w[: -len(suf)]
     return w

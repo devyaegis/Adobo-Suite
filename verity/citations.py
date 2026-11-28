@@ -13,17 +13,25 @@ AUTHORS = (
     rf"{NAME}(?:\s+et\s+al\.?|(?:\s*,\s*{NAME})*(?:\s*,?\s*(?:&|and)\s+{NAME}))?"
 )
 
+BARE = r"\d{1,4}(?:\s*[-–]\s*\d{1,4})?"
 PAREN_RE = re.compile(r"\(([^()]{0,400}?(?:" + YEAR + r")[^()]{0,200}?)\)")
 PART_RE = re.compile(
     rf"^\s*(?:(?:see also|see|e\.g\.,?|cf\.|i\.e\.,?|as cited in)\s+)?(?P<authors>[^;]+?),?\s+"
-    rf"(?P<years>(?:{YEAR})(?:\s*,\s*(?:{YEAR}))*)(?:\s*,\s*(?P<loc>{LOC}))?\s*$",
+    rf"(?P<years>(?:{YEAR})(?:\s*,\s*(?:{YEAR}))*)(?:\s*,\s*(?P<loc>{LOC}|{BARE}))?\s*$",
     re.I,
 )
 NARR_RE = re.compile(
-    rf"(?P<authors>{AUTHORS})(?:['’]s)?\s+\((?P<years>(?:{YEAR})(?:\s*,\s*(?:{YEAR}))*)(?:\s*,\s*(?P<loc>{LOC}))?\)"
+    rf"(?P<authors>{AUTHORS})(?:['’]s)?\s+\((?P<years>(?:{YEAR})(?:\s*,\s*(?:{YEAR}))*)"
+    rf"(?:\s*,\s*(?P<loc>{LOC}|{BARE}))?\)"
 )
 NUM_RE = re.compile(r"\[(\d{1,3}(?:\s*[-–,]\s*\d{1,3})*)(?:\s*,\s*(" + LOC + r"))?\]")
 PAGE_NUM_RE = re.compile(r"[\dixvlc]+", re.I)
+# MLA: (Smith 202), (Smith and Jones 201–2), (Garcia et al. 13)
+MLA_RE = re.compile(rf"\((?P<authors>{AUTHORS})\s+(?P<loc>{BARE})\)")
+# Pandoc / Obsidian: [@smith2020urban, p. 5; @lee2019]
+PANDOC_RE = re.compile(r"\[(?P<inner>[^\[\]]*?-?@\w[^\[\]]*)\]")
+PANDOC_PART = re.compile(rf"^\s*(?:[^@;]*?\s)?-?@(?P<key>\w[\w:.#$%&\-+?<>~/]*?)(?:\s*,\s*(?P<loc>{LOC}|{BARE}))?\s*$",
+                         re.I)
 
 
 @dataclass
@@ -39,6 +47,8 @@ class Cite:
     narrative: bool = False
     group: int = 0        # citations sharing one parenthesis share a group id
     entry: "RefEntry | None" = None
+    citekey: str = ""     # Pandoc/Obsidian style [@citekey]
+    source: object = None  # library.Source when known
 
     @property
     def pages(self) -> list[str]:
@@ -129,6 +139,12 @@ def parse_references(text: str) -> list[RefEntry]:
         if not line or len(line) < 12:
             continue
         lead = len(para) - len(para.lstrip())
+        if line.startswith("#") or line.startswith("<!--"):
+            break  # next heading or block: end of the reference list
+        bullet = re.match(r"[-*+]\s+", line)
+        if bullet:
+            lead += bullet.end()
+            line = line[bullet.end():]
         ent = RefEntry(index=len(entries), start=s + lead, end=s + lead + len(line), text=line)
         m = re.match(r"^\[?(\d{1,3})[\].]\s+", line)
         if m:
@@ -191,7 +207,28 @@ def parse_citations(text: str, body_end: int | None = None) -> list[Cite]:
                 cites.append(Cite(m.start(), m.end(), m.group(), f"{sur}|{y.lower()}", sur, y.lower(),
                                   authors, pm.group("loc") or "", False, group))
 
+    for m in PANDOC_RE.finditer(text, 0, body_end):
+        group += 1
+        taken.append((m.start(), m.end()))
+        for part in m.group("inner").split(";"):
+            pm = PANDOC_PART.match(part)
+            if pm:
+                k = pm.group("key").rstrip(".,")
+                cites.append(Cite(m.start(), m.end(), m.group(), "@" + k, locator=pm.group("loc") or "",
+                                  group=group, citekey=k))
+
+    for m in MLA_RE.finditer(text, 0, body_end):
+        if any(a <= m.start() < b for a, b in taken) or re.fullmatch(r"1[6-9]\d\d|20\d\d", m.group("loc")):
+            continue
+        group += 1
+        sur = first_surname(m.group("authors"))
+        cites.append(Cite(m.start(), m.end(), m.group(), f"{sur}|", sur, "", m.group("authors"),
+                          m.group("loc"), False, group))
+        taken.append((m.start(), m.end()))
+
     for m in NUM_RE.finditer(text, 0, body_end):
+        if any(a <= m.start() < b for a, b in taken):
+            continue
         group += 1
         nums = []
         for chunk in m.group(1).split(","):

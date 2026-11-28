@@ -81,8 +81,8 @@ def html_to_text(data: bytes | str) -> tuple[str, str]:
 
 QUOTE_RE = re.compile(r'"[^"\n]{3,2000}?"|“[^”]{3,2000}?”|«[^»]{3,2000}?»|„[^“”]{3,2000}?[“”]')
 REF_RE = re.compile(
-    r"^[ \t]*(?:\d+\.?[ \t]*)?(references|reference list|bibliography|works cited|literature cited|"
-    r"sources cited|sources)[ \t]*:?[ \t]*$",
+    r"^[ \t]*(?:#{1,6}[ \t]*)?(?:\*\*|__)?(?:\d+\.?[ \t]*)?(references|reference list|bibliography|works cited|"
+    r"literature cited|sources cited|sources)[ \t]*:?(?:\*\*|__)?[ \t]*$",
     re.I | re.M,
 )
 

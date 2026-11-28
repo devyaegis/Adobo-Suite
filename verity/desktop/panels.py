@@ -233,7 +233,13 @@ class AssistantPanel(QWidget):
         row2.addWidget(self.b_crit)
         row2.addWidget(self.b_sup)
         lay.addLayout(row2)
-        self.q = QLineEdit(placeholderText="Ask about the selected text…  (Enter)")
+        row3 = QHBoxLayout()
+        row3.addWidget(QLabel("Ask about"))
+        self.scope = QComboBox()
+        self.scope.addItems(["Selected text / paragraph", "The open source PDF"])
+        row3.addWidget(self.scope, 1)
+        lay.addLayout(row3)
+        self.q = QLineEdit(placeholderText="Ask a question…  (Enter)")
         lay.addWidget(self.q)
         self.out = QTextBrowser()
         self.out.setOpenExternalLinks(True)
@@ -252,7 +258,7 @@ class AssistantPanel(QWidget):
         else:
             self.state.setText("Ollama isn't running. Start it with  <code>ollama serve</code>  and "
                                "<code>ollama pull llama3.2</code>. Everything else works without it.")
-        for b in (self.b_crit, self.b_sup, self.q):
+        for b in (self.b_crit, self.b_sup, self.q, self.scope):
             b.setEnabled(bool(names))
 
     def show_busy(self, what: str):

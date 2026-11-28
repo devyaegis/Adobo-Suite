@@ -46,3 +46,23 @@ def check_support(claim: str, passage: str, source: str, model: str = DEFAULT_MO
 def critique(text: str, model: str = DEFAULT_MODEL) -> str:
     return chat("Critique this passage in a short bulleted list, then give an improved version. "
                 "Keep every citation exactly as written.\n\n" + text, WRITER, model)
+
+
+PARAPHRASER = ("You paraphrase source passages for academic writing. Rewrite the passage in new words and a new "
+               "sentence structure while keeping its exact meaning and any numbers. Do not add claims, opinions or "
+               "quotation marks. Output only the paraphrase, one or two sentences, with no preamble.")
+SOURCE_QA = ("You answer questions about one research source using only the numbered passages provided. Cite the "
+             "page for every claim like (p. 12). If the passages don't contain the answer, say so plainly. "
+             "Be concise.")
+
+
+def paraphrase(text: str, model: str = DEFAULT_MODEL) -> str:
+    out = chat(f"PASSAGE:\n{text}", PARAPHRASER, model)
+    return out.strip().strip('"“”').strip()
+
+
+def ask_source(question: str, passages: list[tuple[str, str]], title: str, model: str = DEFAULT_MODEL,
+               note: str = "") -> str:
+    ctx = "\n\n".join(f"[p. {label}] {text}" for label, text in passages)
+    extra = f"\n\nMY NOTES ON THIS SOURCE:\n{note[:2500]}" if note else ""
+    return chat(f"SOURCE: {title}\n\nPASSAGES:\n{ctx}{extra}\n\nQUESTION: {question}", SOURCE_QA, model)
