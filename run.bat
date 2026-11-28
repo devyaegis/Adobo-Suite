@@ -1,3 +1,3 @@
 @echo off
 cd /d "%~dp0"
-python -m verity
+if exist .venv\Scripts\pythonw.exe (start "" .venv\Scripts\pythonw.exe -m verity %*) else (start "" pythonw -m verity %*)

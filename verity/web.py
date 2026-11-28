@@ -27,6 +27,7 @@ class SourceDoc:
     text: str
     url: str | None = None
     doc_id: int | None = None
+    path: str | None = None
 
 
 def pick_queries(text: str, tokens: list[Token], excluded: list[bool], n: int) -> list[str]:

@@ -46,7 +46,8 @@ def _coverage(sub_hashes, valid, src_index) -> dict[int, int]:
 
 
 def analyze(text: str, title: str, store, options: dict | None = None, author: str = "",
-            exclude_doc_id: int | None = None, progress=lambda msg, frac: None) -> dict:
+            exclude_doc_id: int | None = None, progress=lambda msg, frac: None,
+            extra_sources: list[SourceDoc] | None = None) -> dict:
     opt = {**DEFAULTS, **(options or {})}
     min_words = max(3, int(opt["min_words"]))
     progress("Reading document", 0.05)
@@ -58,9 +59,9 @@ def analyze(text: str, title: str, store, options: dict | None = None, author: s
     hashes = shingle_hashes([t.norm for t in tokens])
     valid = [not any(excluded[i : i + K]) for i in range(len(hashes))]
 
-    sources: list[SourceDoc] = []
+    sources: list[SourceDoc] = list(extra_sources or [])
     warnings: list[str] = []
-    if opt["check_library"]:
+    if opt["check_library"] and store is not None:
         progress("Searching your library", 0.1)
         query = {h for h, v in zip(hashes, valid) if v}
         for doc_id, _hits in store.candidates(query, exclude=exclude_doc_id):
@@ -110,9 +111,10 @@ def analyze(text: str, title: str, store, options: dict | None = None, author: s
                 excerpt = excerpt[:900] + "…"
             spans.append({"start": tokens[a].start, "end": tokens[b].end, "words": b - a + 1,
                           "before": s.text[max(0, cs - 120):cs], "excerpt": excerpt,
-                          "after": s.text[ce:ce + 120]})
+                          "after": s.text[ce:ce + 120],
+                          "src_start": cs, "src_end": ce})
         found.append({"kind": s.kind, "title": s.title, "url": s.url, "doc_id": s.doc_id,
-                      "words": words, "spans": spans})
+                      "path": s.path, "words": words, "spans": spans})
 
     found.sort(key=lambda f: f["words"], reverse=True)
     matches, out_sources = [], []
@@ -138,6 +140,7 @@ def analyze(text: str, title: str, store, options: dict | None = None, author: s
         "excluded": ranges,
         "sources": out_sources,
         "web_sources_checked": sum(1 for s in sources if s.kind == "web"),
+        "reference_sources_checked": sum(1 for s in sources if s.kind == "reference"),
         "library_sources_checked": sum(1 for s in sources if s.kind == "library"),
         "style": analyze_style(text),
         "options": opt,
