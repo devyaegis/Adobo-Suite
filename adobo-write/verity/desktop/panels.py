@@ -1,4 +1,4 @@
-"""Side panels: Review (issues), References (entries <-> PDFs), Assistant (local AI)."""
+"""Side panels: Review (issues), References (entries <-> PDFs), Gisa (local AI)."""
 from __future__ import annotations
 
 import os
@@ -43,8 +43,8 @@ class ReviewPanel(QWidget):
         self.b_check = QPushButton("Check document  (F7)", objectName="primary")
         self.c_web = QCheckBox("Search the web too")
         self.c_web.setToolTip("Sends a few short excerpts to DuckDuckGo/Bing to find online sources. Slower.")
-        self.c_lib = QCheckBox("Compare with my Verity library")
-        self.c_lib.setToolTip("Past papers and readings saved in Verity (~/.verity)")
+        self.c_lib = QCheckBox("Compare with my Adobo Write library")
+        self.c_lib.setToolTip("Past papers and readings saved by Adobo Write (~/.verity)")
         self.progress = QProgressBar()
         self.progress.setRange(0, 100)
         self.progress.setTextVisible(False)
@@ -254,9 +254,9 @@ class AssistantPanel(QWidget):
         self.model.addItems(names or [default])
         self.model.setCurrentText(cur if cur in names or not names else names[0])
         if names:
-            self.state.setText("Local AI ready (Ollama). Nothing leaves your computer.")
+            self.state.setText("Gisa is ready (local AI via Ollama). Nothing leaves your computer.")
         else:
-            self.state.setText("Ollama isn't running. Start it with  <code>ollama serve</code>  and "
+            self.state.setText("Gisa needs Ollama, which isn't running. Start it with  <code>ollama serve</code>  and "
                                "<code>ollama pull llama3.2</code>. Everything else works without it.")
         for b in (self.b_crit, self.b_sup, self.q, self.scope):
             b.setEnabled(bool(names))

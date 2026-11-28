@@ -1,4 +1,4 @@
-"""Per-document project file (<document>.verity.json): reference PDFs and manual links."""
+"""Per-document project file (<document>.adobo.json; formerly .verity.json): reference PDFs and links."""
 from __future__ import annotations
 
 import json
@@ -19,14 +19,20 @@ class Project:
 
     @property
     def sidecar(self) -> str | None:
+        return os.path.splitext(self.doc_path)[0] + ".adobo.json" if self.doc_path else None
+
+    @property
+    def legacy_sidecar(self) -> str | None:
+        """The name used before Adobo Write was renamed from Verity Write."""
         return os.path.splitext(self.doc_path)[0] + ".verity.json" if self.doc_path else None
 
     @classmethod
     def for_document(cls, doc_path: str | None) -> "Project":
         p = cls(doc_path=os.path.abspath(doc_path) if doc_path else None)
-        if p.sidecar and os.path.exists(p.sidecar):
+        path = p.sidecar if p.sidecar and os.path.exists(p.sidecar) else p.legacy_sidecar
+        if path and os.path.exists(path):
             try:
-                with open(p.sidecar, encoding="utf-8") as f:
+                with open(path, encoding="utf-8") as f:
                     data = json.load(f)
                 base = os.path.dirname(p.doc_path)
                 p.pdfs = [os.path.normpath(os.path.join(base, x)) for x in data.get("pdfs", [])]
@@ -92,3 +98,9 @@ class Project:
                 "meta": {rel(k): v for k, v in self.meta.items()}}
         with open(self.sidecar, "w", encoding="utf-8") as f:
             json.dump(data, f, indent=2)
+        old = self.legacy_sidecar
+        if old and os.path.exists(old):
+            try:
+                os.remove(old)           # replaced by <document>.adobo.json
+            except OSError:
+                pass

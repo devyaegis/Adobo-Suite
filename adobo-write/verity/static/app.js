@@ -132,7 +132,7 @@ let R = null;
 
 async function loadReport(id) {
   R = await api(`/api/reports/${id}`);
-  document.title = `${R.title} · Verity`;
+  document.title = `${R.title} · Adobo Write`;
   $("#r-title").textContent = R.title;
   $("#r-meta").textContent = [R.author, fmtDate(R.created), `${R.words} words`, `${R.counted_words} checked`].filter(Boolean).join(" · ");
   const sc = $("#r-score");

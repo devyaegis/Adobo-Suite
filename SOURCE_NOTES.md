@@ -1,13 +1,13 @@
 # Source notes (shared format)
 
 One Markdown file per source (article, book, report…), usually kept in an Obsidian vault folder such as `Vault/Sources/`.
-Three apps read and write these notes, and each one also works on its own:
+The apps of **Adobo Learn** read and write these notes, and each one also works on its own:
 
 | App | Writes | Reads |
 |---|---|---|
-| **Folio** (PDF reader/editor) | `folio:highlights` block: your highlights and notes, with page numbers | the details, to pre-fill the export |
-| **Research bot** (local AI) | details + `research-bot:analysis` block: summary, key findings with page numbers | the details |
-| **Verity Write** (word processor) | details you edit in *Source details* | everything: details, PDF path, highlights |
+| **Adobo** (PDF reader/editor) | `adobo:highlights` block: your highlights and notes, with page numbers | the details, to pre-fill the export |
+| **Gisa** (local AI assistant) | details + `gisa:analysis` block: summary, key findings with page numbers | the details |
+| **Adobo Write** (word processor) | details you edit in *Source details* | everything: details, PDF path, highlights |
 | **Obsidian** | anything you like | everything (Properties, links, search, graph) |
 
 ## Example
@@ -38,17 +38,17 @@ status: reading        # your own properties are never touched
 Anything you write here is yours. No tool rewrites it. Link freely: [[Heat justice]].
 
 ## AI analysis
-<!-- research-bot:analysis -->
+<!-- gisa:analysis -->
 **Summary.** …
 - Night-time warming drives heat admissions (p. 202)
-<!-- /research-bot:analysis -->
+<!-- /gisa:analysis -->
 
 ## Highlights
-<!-- folio:highlights -->
+<!-- adobo:highlights -->
 - “the body cannot recover from daytime heat stress” (p. 202) ^h-1a2b3c
     - my comment on the highlight
 - **Note (p. 203):** compare with Lee 2019 ^h-4d5e6f
-<!-- /folio:highlights -->
+<!-- /adobo:highlights -->
 ```
 
 ## Rules
@@ -59,14 +59,15 @@ Anything you write here is yours. No tool rewrites it. Link freely: [[Heat justi
    they are.
 2. **Owned blocks.** A tool replaces only the text between its own `<!-- name -->` and `<!-- /name -->` markers.
    If the block doesn't exist yet, the tool adds it at the end under a heading. Obsidian hides the markers in
-   Reading view.
-3. **Quotes with pages** anywhere in the note are picked up by Verity Write as highlights:
+   Reading view. Notes made before the apps were renamed use `folio:highlights` and `research-bot:analysis`.
+   Those are still read, and updating such a block switches it to the new name.
+3. **Quotes with pages** anywhere in the note are picked up by Adobo Write as highlights:
    `- “quoted text” (p. 12)` list items, or `> quoted text (p. 12)` lines.
 4. **Page numbers** are the printed page numbers (e.g. p. 203 of a journal), not the PDF page index, when the PDF
-   provides them.
+   provides them. Unnumbered pages (a book's front matter) get no page number.
 5. **Block IDs** (`^h-1a2b3c`) let you link to a single highlight from any note: `[[smith2020urban#^h-1a2b3c]]`.
 6. **Citekeys** match Pandoc / Zotero Better BibTeX style (`smith2020urban`). In Markdown papers, cite with
-   `[@smith2020urban, p. 202]`. Verity Write checks these and renders them in your chosen style when you export.
+   `[@smith2020urban, p. 202]`. Adobo Write checks these and renders them in your chosen style when you export.
 
 The reference implementation is `sourcenote.py`, a single file with no dependencies beyond PyMuPDF. Each app ships
 an identical copy so it works on its own.

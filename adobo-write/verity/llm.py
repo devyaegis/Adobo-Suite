@@ -1,4 +1,4 @@
-"""Local LLM via Ollama (same setup as lightweight-research-ai-bot). Optional."""
+"""Gisa: the local LLM via Ollama (same setup as the Gisa repo). Optional."""
 from __future__ import annotations
 
 import os
@@ -10,7 +10,7 @@ if not HOST.startswith("http"):
     HOST = "http://" + HOST
 DEFAULT_MODEL = os.environ.get("VERITY_MODEL", "llama3.2")
 
-# Prompts adapted from the research bot's Llama-Writer Modelfile.
+# Prompts adapted from Gisa's Llama-Writer Modelfile.
 WRITER = ("You are an elite technical writer and research analyst. Be direct. Identify structural weaknesses, "
           "logical leaps and fluff. Tone: authoritative, objective, clear. No corporate buzzwords or clichés. "
           "Never start with filler like 'Sure'.")

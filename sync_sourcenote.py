@@ -1,14 +1,14 @@
-"""Check that every app ships the same sourcenote.py (the shared note format). --fix copies Verity's to the others."""
+"""Check that every app ships the same sourcenote.py (the shared note format). --fix copies Adobo Write's to the others."""
 import hashlib
 import os
 import shutil
 import sys
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
-CANON = os.path.join(ROOT, "verity", "verity", "sourcenote.py")
-COPIES = [os.path.join(ROOT, "folio", "folio", "sourcenote.py"),
-          os.path.join(ROOT, "research-bot", "sourcenote.py")]
-DOCS = [os.path.join(ROOT, d, "SOURCE_NOTES.md") for d in ("verity", "folio", "research-bot")]
+CANON = os.path.join(ROOT, "adobo-write", "verity", "sourcenote.py")
+COPIES = [os.path.join(ROOT, "adobo", "folio", "sourcenote.py"),
+          os.path.join(ROOT, "gisa", "sourcenote.py")]
+DOCS = [os.path.join(ROOT, d, "SOURCE_NOTES.md") for d in ("adobo-write", "adobo", "gisa")]
 
 
 def digest(p):

@@ -25,7 +25,7 @@ shots = sys.argv[1] if len(sys.argv) > 1 else None
 root = make_samples.main(tempfile.mkdtemp())
 refs = os.path.join(root, "references")
 
-# --- an Obsidian vault with one source note (as Folio / the research bot would write it)
+# --- an Obsidian vault with one source note (as Adobo / Gisa would write it)
 vault = os.path.join(root, "Vault")
 os.makedirs(os.path.join(vault, ".obsidian"))
 notes = os.path.join(vault, "Sources")
@@ -33,13 +33,14 @@ smith_pdf = os.path.join(refs, "Smith_Jones_2020_urban_heat.pdf")
 m = sn.guess_from_pdf(smith_pdf)
 m.container, m.volume, m.issue, m.pages, m.doi = "Journal of Applied Urban Studies", "8", "3", "201–204", "10.1234/jaus.8.3"
 note_path = os.path.join(notes, "smith2020urban.md")
+# written with the pre-rename marker, as notes made before the rename are
 sn.write_note(note_path, m, {"folio:highlights": ("Highlights", sn.format_highlights([
     sn.Highlight("Green roofs and street trees lowered surface temperatures by up to four degrees", "203",
                  "cooling evidence")]))})
 with open(note_path, "a", encoding="utf-8") as f:
     f.write("\nMy own thinking about [[Heat justice]].\n")
 
-# --- a highlight made in a PDF viewer (stored inside the PDF, like Folio does)
+# --- a highlight made in a PDF viewer (stored inside the PDF, like Adobo does)
 lee_pdf = os.path.join(refs, "Lee_2019_remote_work.pdf")
 d = pymupdf.open(lee_pdf)
 pg = d[2]

@@ -18,7 +18,7 @@ from . import docio
 from .markdown import MarkdownHighlighter, render_for_export
 from .sources_ui import SourceDialog
 
-APP = "Verity Write"
+APP = "Adobo Write"
 
 
 def blank_out(text: str) -> str:
@@ -244,10 +244,10 @@ class ResearchMixin:
     def paraphrase_highlight(self, s: Source, h: sn.Highlight):
         from .app import Job
         if not self.assistant.model.count() or not self.assistant.b_crit.isEnabled():
-            QMessageBox.information(self, APP, "Paraphrasing uses the local AI (Ollama). Start it with "
-                                    "“ollama serve”, then press ↻ in the Assistant tab.")
+            QMessageBox.information(self, APP, "Paraphrasing uses Gisa, the local AI (Ollama). Start it with "
+                                    "“ollama serve”, then press ↻ in the Gisa tab.")
             return
-        self.statusBar().showMessage("Paraphrasing with the local AI…")
+        self.statusBar().showMessage("Gisa is paraphrasing…")
         cite = self.cite_text(s.meta, h.page)
         job = Job(llm.paraphrase, h.text or h.comment, model=self.assistant.model.currentText())
 
@@ -257,7 +257,7 @@ class ResearchMixin:
                 return
             out = out.rstrip(". ")
             self._insert_at_cursor(f"{out} {cite}.", select=True)
-            self.statusBar().showMessage("AI paraphrase inserted and selected. Check it matches the source; "
+            self.statusBar().showMessage("Gisa's paraphrase inserted and selected. Check it matches the source; "
                                          "Check document (F7) flags wording that's still too close.", 10000)
         job.done.connect(done)
         job.start()

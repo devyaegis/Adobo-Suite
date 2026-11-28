@@ -156,7 +156,7 @@ def main():
 
     port = int(os.environ.get("VERITY_PORT", 5055))
     url = f"http://127.0.0.1:{port}"
-    print(f"Verity running at {url}  (data: {DATA_DIR})")
+    print(f"Adobo Write (web checker) running at {url}  (data: {DATA_DIR})")
     if not os.environ.get("VERITY_NO_BROWSER"):
         threading.Timer(1.0, lambda: webbrowser.open(url)).start()
     app.run(host="127.0.0.1", port=port, threaded=True)

@@ -1,4 +1,4 @@
-"""Verity Write: a research word processor that checks citations, quotes and copied text."""
+"""Adobo Write: a research word processor that checks citations, quotes and copied text."""
 from __future__ import annotations
 
 import os
@@ -27,7 +27,7 @@ from .research import ResearchMixin, blank_out
 from .sources_ui import SourcesPanel
 from .viewer import SourcePane
 
-APP = "Verity Write"
+APP = "Adobo Write"
 WORD_BLUE = "#2b579a"
 
 
@@ -107,7 +107,7 @@ class MainWindow(ResearchMixin, QMainWindow):
         self.left.addTab(self.sources_panel, "Sources")
         self.right = QTabWidget(objectName="side")
         self.right.addTab(self.source, "Source")
-        self.right.addTab(self.assistant, "Assistant")
+        self.right.addTab(self.assistant, "Gisa")
         split = QSplitter(Qt.Horizontal)
         split.addWidget(self.left)
         split.addWidget(center)
@@ -336,7 +336,7 @@ class MainWindow(ResearchMixin, QMainWindow):
                    [self.a_addpdf, self.a_addfolder, self.a_notes])
         ai = bar([self.a_crit, self.a_aisup])
         for tb, name in ((home, "Home"), (insert, "Insert"), (review, "Review"), (refs, "References"),
-                         (ai, "Assistant")):
+                         (ai, "Gisa")):
             self.ribbon.addTab(tb, name)
         self.ribbon.setFixedHeight(76)
 
@@ -820,7 +820,7 @@ class MainWindow(ResearchMixin, QMainWindow):
         self.assistant.show_busy(title)
         job = Job(fn, *args, model=self.assistant.model.currentText() or llm.DEFAULT_MODEL)
         job.done.connect(lambda out, err: self.assistant.show_text(
-            f"**{title}**\n\n" + (out if not err else f"Couldn't reach Ollama: {err}")))
+            f"**{title}**\n\n" + (out if not err else f"Gisa couldn't reach Ollama: {err}")))
         job.start()
 
     def _selection_or_paragraph(self) -> str:
@@ -982,7 +982,7 @@ def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     app = QApplication.instance() or QApplication(sys.argv[:1])
     app.setApplicationName(APP)
-    app.setOrganizationName("Verity")
+    app.setOrganizationName("Adobo")
     app.setStyle("Fusion")
     from PySide6.QtGui import QPalette
     pal = app.palette()  # light, Word-like regardless of the OS theme

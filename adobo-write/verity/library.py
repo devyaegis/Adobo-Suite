@@ -118,7 +118,7 @@ def create_note(project, s: Source, folder: str) -> str:
     path = os.path.join(folder, sn.note_filename(s.meta))
     blocks = {}
     if s.highlights:
-        blocks["folio:highlights"] = ("Highlights", sn.format_highlights(s.highlights))
+        blocks[sn.HIGHLIGHTS_BLOCK] = ("Highlights", sn.format_highlights(s.highlights))
     sn.write_note(path, s.meta, blocks)
     s.note = path
     if s.meta.pdf in project.meta:

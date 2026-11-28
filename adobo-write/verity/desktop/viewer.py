@@ -1,4 +1,4 @@
-"""Reference PDF pane, built on Folio's DocView (github.com/devyaegis/better-adobe-acrobat)."""
+"""Reference PDF pane, built on Adobo's DocView (github.com/devyaegis/adobo; Python package `folio`)."""
 from __future__ import annotations
 
 import os
@@ -52,8 +52,8 @@ class SourcePane(QWidget):
         self.b_quote.setToolTip("Select text in the PDF, then insert it into your document as a quotation "
                                 "with the citation and correct page number.")
         self.b_ai = QPushButton("Check support")
-        self.b_ai.setToolTip("Ask the local AI (Ollama) whether this passage supports the sentence that cites it.")
-        self.b_folio = QToolButton(text="Folio ↗")
+        self.b_ai.setToolTip("Ask Gisa (local AI) whether this passage supports the sentence that cites it.")
+        self.b_folio = QToolButton(text="Adobo ↗")
         for w in (self.b_prev, self.b_next, self.page_lbl):
             row.addWidget(w)
         row.addStretch(1)
@@ -66,7 +66,7 @@ class SourcePane(QWidget):
         self.stack = QStackedWidget()
         self.empty = QLabel("Reference PDFs open here.\n\nAdd PDFs from the References tab, or put them in a "
                             "“references” folder next to your document." if HAVE_FOLIO else
-                            "Folio isn't installed, so PDFs can't be shown.\npip install -e ../folio",
+                            "Adobo isn't installed, so PDFs can't be shown.\npip install -e ../adobo",
                             alignment=Qt.AlignCenter, objectName="muted")
         self.empty.setWordWrap(True)
         self.stack.addWidget(self.empty)
@@ -76,7 +76,7 @@ class SourcePane(QWidget):
         self.b_next.clicked.connect(lambda: self._step(1))
         self.b_quote.clicked.connect(self._quote)
         self.b_ai.clicked.connect(self.ask_support)
-        self.b_folio.setToolTip("Open this PDF in Folio to annotate or edit it")
+        self.b_folio.setToolTip("Open this PDF in Adobo to annotate or edit it")
         self.b_folio.clicked.connect(self._open_folio)
         self._set_enabled(False)
 
@@ -161,6 +161,6 @@ class SourcePane(QWidget):
     def _open_folio(self):
         if not self.current:
             return
-        exe = shutil.which("folio")
+        exe = shutil.which("adobo") or shutil.which("folio")      # Adobo was called Folio
         cmd = [exe, self.current] if exe else [sys.executable, "-m", "folio", self.current]
         subprocess.Popen(cmd, close_fds=True)
