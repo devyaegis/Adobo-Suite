@@ -1,16 +1,18 @@
-"""Source notes: one Markdown file per source, shared by Folio, Verity Write and the research bot.
+"""Source notes: one Markdown file per source, shared by Adobo, Adobo Write and Gisa (Adobo Learn).
 
 This file is vendored (copied as-is) into each app so every app works on its own.
-Keep the copies in sync: verity/verity/sourcenote.py, folio/folio/sourcenote.py,
-lightweight-research-ai-bot/sourcenote.py.  Format spec: SOURCE_NOTES.md.
+Keep the copies in sync (in Adobo Learn: python sync_sourcenote.py): adobo-write/verity/sourcenote.py,
+adobo/folio/sourcenote.py, gisa/sourcenote.py.  Format spec: SOURCE_NOTES.md.
 
 Design rules
 - Plain Markdown with YAML frontmatter ("Properties" in Obsidian).
 - Frontmatter is edited surgically: only the keys we set are rewritten; every other line
   (your own properties, comments, order) is left exactly as it was.
 - Each tool owns one marked block and never touches anything outside it:
-      <!-- folio:highlights --> ... <!-- /folio:highlights -->
-      <!-- research-bot:analysis --> ... <!-- /research-bot:analysis -->
+      <!-- adobo:highlights --> ... <!-- /adobo:highlights -->
+      <!-- gisa:analysis --> ... <!-- /gisa:analysis -->
+  Notes written before the renames use folio:highlights / research-bot:analysis; those blocks are
+  still read, and updating one switches it to the new name.
 - No dependencies beyond the standard library and PyMuPDF (only for reading PDFs).
 """
 from __future__ import annotations
@@ -158,23 +160,40 @@ def _markers(name):
     return f"<!-- {name} -->", f"<!-- /{name} -->"
 
 
+HIGHLIGHTS_BLOCK = "adobo:highlights"
+ANALYSIS_BLOCK = "gisa:analysis"
+# names used before the apps were renamed (Folio -> Adobo, research bot -> Gisa)
+OLD_BLOCK_NAMES = {HIGHLIGHTS_BLOCK: ("folio:highlights",), ANALYSIS_BLOCK: ("research-bot:analysis",)}
+
+
+def _find_block(text: str, name: str):
+    """(start, end, opening-marker length) of the marked block: the current name, else an older one."""
+    for n in (name,) + OLD_BLOCK_NAMES.get(name, ()):
+        a, b = _markers(n)
+        i = text.find(a)
+        j = text.find(b, i + 1) if i != -1 else -1
+        if i != -1 and j != -1:
+            return i, j + len(b), len(a), len(b)
+    return None
+
+
 def get_block(text: str, name: str) -> str | None:
-    a, b = _markers(name)
-    i = text.find(a)
-    j = text.find(b, i + 1)
-    if i == -1 or j == -1:
+    found = _find_block(text, name)
+    if found is None:
         return None
-    return text[i + len(a): j].strip("\n")
+    i, end, la, lb = found
+    return text[i + la: end - lb].strip("\n")
 
 
 def set_block(text: str, name: str, content: str, heading: str | None = None) -> str:
-    """Replace the block's content, or append "## heading" + block at the end."""
+    """Replace the block's content (a block with an older name gets the new name), or append
+    "## heading" + block at the end."""
     a, b = _markers(name)
-    i = text.find(a)
-    j = text.find(b, i + 1) if i != -1 else -1
     inner = f"{a}\n{content.strip()}\n{b}"
-    if i != -1 and j != -1:
-        return text[:i] + inner + text[j + len(b):]
+    found = _find_block(text, name)
+    if found is not None:
+        i, end = found[0], found[1]
+        return text[:i] + inner + text[end:]
     tail = text.rstrip("\n")
     head = f"\n\n## {heading}\n" if heading else "\n\n"
     return tail + head + inner + "\n"
@@ -220,7 +239,7 @@ BQ_RE = re.compile(r"^>\s?(?P<text>.+?)\s*\((?:pp?\.|page)\s*(?P<page>[\w\-–]+
 
 
 def parse_highlights(text: str) -> list[Highlight]:
-    """Quotes with page numbers anywhere in a note: Folio's list format, or "> quote (p. 5)" lines."""
+    """Quotes with page numbers anywhere in a note: Adobo's list format, or "> quote (p. 5)" lines."""
     _, body = split_frontmatter(text)
     out: list[Highlight] = []
     lines = body.splitlines()

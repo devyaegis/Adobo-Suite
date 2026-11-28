@@ -72,6 +72,6 @@ assert dlg2.f["year"].text() == "2021"            # details come back from the n
 sn.write_note(dlg2.note_path(), dlg2.result_meta(), {ne.BLOCK: ("Highlights", sn.format_highlights(dlg2.hls))})
 text = open(path, encoding="utf-8").read()
 assert "My thoughts: compare with [[Lee 2019]]." in text and "status: read" in text
-assert text.count("<!-- folio:highlights -->") == 1 and "Jeepneys carry most commuters" in text
+assert text.count("<!-- adobo:highlights -->") == 1 and "folio:highlights" not in text and "Jeepneys carry most commuters" in text
 print("re-export keeps your notes ok")
 print("ALL NOTES TESTS PASSED")

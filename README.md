@@ -1,4 +1,6 @@
-# Folio
+# Adobo
+
+*Formerly Folio. The code still lives in the `folio` Python package.*
 
 A fast, free PDF reader and editor for Windows and Linux (Arch/CachyOS). It's built on MuPDF, which renders faster than Adobe and opens instantly. There are no accounts, no ads and no subscription.
 
@@ -38,7 +40,7 @@ A fast, free PDF reader and editor for Windows and Linux (Arch/CachyOS). It's bu
 **Notes & research**
 - **Export Highlights & Notes to Markdown** (File menu, Ctrl+Shift+M). Every highlight, underline and sticky note goes into a Markdown note, with the highlighted text and the printed page number. Point it at an Obsidian folder and it opens there. Re-exporting only replaces the Highlights section, so your own writing in the note is kept.
 - **Copy Highlights as Markdown** puts the same list on the clipboard, to paste anywhere.
-- The note's details (title, authors, year, journal, DOI) are pre-filled from the PDF, and **Look up online** fills them from Crossref. Notes follow [SOURCE_NOTES.md](SOURCE_NOTES.md), the format Verity Write uses to cite sources and build bibliographies, and that the research bot uses for its AI reading notes.
+- The note's details (title, authors, year, journal, DOI) are pre-filled from the PDF, and **Look up online** fills them from Crossref. Notes follow [SOURCE_NOTES.md](SOURCE_NOTES.md), the format Adobo Write uses to cite sources and build bibliographies, and that Gisa uses for its AI reading notes.
 
 ## Setup
 
@@ -51,11 +53,11 @@ winget install Python.Python.3.12
 ```
 Close PowerShell and open a new one, so it can find the newly installed programs.
 
-**2. Download Folio:**
+**2. Download Adobo:**
 ```powershell
 cd $HOME
-git clone https://github.com/devyaegis/better-adobe-acrobat.git
-cd better-adobe-acrobat
+git clone https://github.com/devyaegis/adobo.git
+cd adobo
 ```
 
 **3. Install it:**
@@ -63,15 +65,15 @@ cd better-adobe-acrobat
 powershell -ExecutionPolicy Bypass -File .\install-windows.ps1
 ```
 This takes about 3–5 minutes the first time. It:
-- builds `Folio.exe` and installs it to `%LOCALAPPDATA%\Programs\Folio` (no admin rights needed)
-- adds **Folio** to the Start Menu (add `-Desktop` for a desktop shortcut too)
-- adds Folio to **Open with** for PDF, XPS and EPUB files
+- builds `Adobo.exe` and installs it to `%LOCALAPPDATA%\Programs\Adobo` (no admin rights needed)
+- adds **Adobo** to the Start Menu (add `-Desktop` for a desktop shortcut too)
+- adds Adobo to **Open with** for PDF, XPS and EPUB files
 
-**4. Make it your default PDF app (optional):** right-click any PDF, choose **Open with**, then **Choose another app**, pick **Folio**, and click **Always**.
+**4. Make it your default PDF app (optional):** right-click any PDF, choose **Open with**, then **Choose another app**, pick **Adobo**, and click **Always**.
 
 **Update to the latest version:**
 ```powershell
-cd $HOME\better-adobe-acrobat
+cd $HOME\adobo
 git pull
 powershell -ExecutionPolicy Bypass -File .\install-windows.ps1
 ```
@@ -84,12 +86,12 @@ powershell -ExecutionPolicy Bypass -File .\install-windows.ps1
 
 ### Arch Linux / CachyOS (and other Arch-based distros)
 
-**1. Download Folio:**
+**1. Download Adobo:**
 ```zsh
 sudo pacman -S --needed git
 cd ~
-git clone https://github.com/devyaegis/better-adobe-acrobat.git
-cd better-adobe-acrobat
+git clone https://github.com/devyaegis/adobo.git
+cd adobo
 ```
 
 **2. Install it:**
@@ -97,17 +99,17 @@ cd better-adobe-acrobat
 ./install-arch.sh
 ```
 It asks for your password once to install `python-pymupdf` and `pyside6` from the official repos. Then it:
-- copies Folio to `~/.local/share/folio`
-- adds the `folio` command (`~/.local/bin/folio`)
-- adds **Folio** to your app menu, with PDF/EPUB/XPS file associations
+- copies Adobo to `~/.local/share/adobo`
+- adds the `adobo` command (`~/.local/bin/adobo`)
+- adds **Adobo** to your app menu, with PDF/EPUB/XPS file associations
 
 **3. Make it your default PDF app (optional):**
 ```zsh
 ./install-arch.sh --default
-# or by hand:  xdg-mime default folio.desktop application/pdf
+# or by hand:  xdg-mime default adobo.desktop application/pdf
 ```
 
-**4. Run it:** open Folio from the app menu, or run `folio file.pdf`.
+**4. Run it:** open Adobo from the app menu, or run `adobo file.pdf`.
 If the script says `~/.local/bin` isn't on your PATH, add this to `~/.zshrc`, then open a new terminal:
 ```zsh
 export PATH="$HOME/.local/bin:$PATH"
@@ -115,7 +117,7 @@ export PATH="$HOME/.local/bin:$PATH"
 
 **Update to the latest version:**
 ```zsh
-cd ~/better-adobe-acrobat && git pull && ./install-arch.sh
+cd ~/adobo && git pull && ./install-arch.sh
 ```
 
 **Uninstall:** `./install-arch.sh --uninstall`
@@ -131,11 +133,11 @@ python -m venv .venv
 ```
 
 ### Troubleshooting
-- **Folio won't start or crashes (Linux):** run `folio 2>&1 | tee ~/folio.log` in a terminal and look at `~/folio.log`.
-- **Blank or flickering window on Wayland:** try `QT_QPA_PLATFORM=xcb folio`.
+- **Adobo won't start or crashes (Linux):** run `adobo 2>&1 | tee ~/adobo.log` in a terminal and look at `~/adobo.log`.
+- **Blank or flickering window on Wayland:** try `QT_QPA_PLATFORM=xcb adobo`.
 - **Windows: "running scripts is disabled":** use the `powershell -ExecutionPolicy Bypass -File …` form shown above.
 - **Windows: `py` not found:** install Python with `winget install Python.Python.3.12`, then open a new PowerShell window.
-- **Settings** (theme, recent files, colours) are stored in `~/.config/Folio` on Linux and the registry (`HKCU\Software\Folio`) on Windows. Your saved signature is `signature.png` in the app's config folder.
+- **Settings** (theme, recent files, colours) are stored in `~/.config/Folio` on Linux and the registry (`HKCU\Software\Folio`) on Windows. They keep the old name, so your settings carry over from Folio. Your saved signature is `signature.png` in the app's config folder.
 
 ## Shortcuts
 | Key | Action |
@@ -161,8 +163,8 @@ Help → Keyboard Shortcuts lists them all.
 - **Redact** really deletes text and images under the box. **Whiteout** only covers them.
 - Digital (certificate) signatures aren't supported yet. Sign places a signature image.
 - No OCR yet. It's planned via Tesseract.
-- Background rendering needs Folio to run from Python (`python -m folio`, run.bat, the ecosystem launchers). The packaged `.exe` renders every page in the main window, so very heavy scans are slower there. Set `FOLIO_NO_WORKERS=1` to turn background rendering off.
+- Background rendering needs Adobo to run from Python (`python -m folio`, run.bat, the ecosystem launchers). The packaged `.exe` renders every page in the main window, so very heavy scans are slower there. Set `FOLIO_NO_WORKERS=1` to turn background rendering off.
 - Undo keeps whole-file copies (up to 30 steps or 250 MB). On big scanned books each edit takes about 0.2 s to record.
 
 ## License
-Folio uses PyMuPDF/MuPDF, which is AGPL-3.0. That's fine for personal use. Folio itself is under the same license.
+Adobo uses PyMuPDF/MuPDF, which is AGPL-3.0. That's fine for personal use. Adobo itself is under the same license.
