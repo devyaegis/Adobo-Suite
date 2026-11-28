@@ -36,14 +36,14 @@ class ReviewPanel(QWidget):
         super().__init__(parent)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(10, 10, 10, 10)
-        self.summary = QLabel("Open a document and run a check.", objectName="summary")
+        self.summary = QLabel("Write or open a document, then check it (F7).", objectName="summary")
         self.summary.setWordWrap(True)
         self.score = QLabel("", objectName="score")
         self.score.setWordWrap(True)
         self.b_check = QPushButton("Check document  (F7)", objectName="primary")
         self.c_web = QCheckBox("Search the web too")
         self.c_web.setToolTip("Sends a few short excerpts to DuckDuckGo/Bing to find online sources. Slower.")
-        self.c_lib = QCheckBox("Compare with my Adobo Write library")
+        self.c_lib = QCheckBox("Compare with my saved papers")
         self.c_lib.setToolTip("Past papers and readings saved by Adobo Write (~/.verity)")
         self.progress = QProgressBar()
         self.progress.setRange(0, 100)
@@ -85,7 +85,9 @@ class ReviewPanel(QWidget):
         self.text_of = text_of
         n = res.counts()
         cites = len({(c.start, c.end) for c in res.cites})
-        if not any(n.values()):
+        if getattr(res, "empty", False):
+            self.summary.setText("Write or open a document, then check it (F7).")
+        elif not any(n.values()):
             self.summary.setText(f"<b>No problems found.</b> {cites} citations, {len(res.entries)} references.")
         else:
             parts = [f"<span style='color:{SEV[k][0]}'>● {n[k]} {SEV[k][1].lower()}{'s' if n[k] != 1 else ''}</span>"
@@ -96,6 +98,8 @@ class ReviewPanel(QWidget):
             col = "#107c10" if res.score < 10 else "#e07b00" if res.score < 25 else "#d13438"
             self.score.setText(f"Text matching sources: <b style='color:{col}'>{res.score:.0f}%</b>"
                                f" <span style='color:#666'>(quotes and reference list not counted)</span>")
+        else:
+            self.score.setText("")
         for w in res.warnings:
             self.status.setText(w)
         self._fill()
@@ -220,11 +224,12 @@ class AssistantPanel(QWidget):
         self.model = QComboBox()
         self.model.setEditable(True)
         row.addWidget(self.model, 1)
-        self.b_refresh = QPushButton("↻")
-        self.b_refresh.setFixedWidth(30)
+        self.b_refresh = QPushButton("↻", objectName="iconBtn")
+        self.b_refresh.setFixedWidth(32)
+        self.b_refresh.setToolTip("Look for Ollama and its models again")
         row.addWidget(self.b_refresh)
         lay.addLayout(row)
-        self.state = QLabel("", objectName="muted")
+        self.state = QLabel("Looking for Ollama…", objectName="muted")
         self.state.setWordWrap(True)
         lay.addWidget(self.state)
         row2 = QHBoxLayout()

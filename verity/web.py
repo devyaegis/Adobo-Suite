@@ -98,7 +98,8 @@ def search(q: str, sess) -> list[str]:
 
 
 def fetch(url: str, store) -> SourceDoc | None:
-    cached = store.cache_get(url)
+    """Download a page; `store` (optional) caches it. The desktop app checks the web without a store."""
+    cached = store.cache_get(url) if store is not None else None
     if cached:
         title, text = cached
     else:
@@ -121,7 +122,8 @@ def fetch(url: str, store) -> SourceDoc | None:
                 return None
         except Exception:
             return None
-        store.cache_put(url, title, text)
+        if store is not None:
+            store.cache_put(url, title, text)
     if len(text.split()) < 30:
         return None
     return SourceDoc("web", title or url, text, url=url)

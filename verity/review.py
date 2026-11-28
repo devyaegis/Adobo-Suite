@@ -332,7 +332,7 @@ def run_review(text: str, pdfs: list[str], links: dict[str, str] | None = None, 
         if hit[2] < 1.0:
             issues.append(Issue(INFO, "quote", f"Quote differs slightly from the source ({rd.name}, {t.describe()}).",
                                 qs, qe, target=t, entry=c.entry))
-        if c.pages and t.label not in _page_range(c.pages):
+        if c.pages and t.label and t.label not in _page_range(c.pages):
             issues.append(Issue(ERROR, "quote", f"Wrong page: this quote is on p. {t.label} of the source, "
                                 f"but the citation says {c.locator}.", c.start, c.end, target=t, entry=c.entry))
 
@@ -429,8 +429,12 @@ def run_review(text: str, pdfs: list[str], links: dict[str, str] | None = None, 
 
 
 def _page_range(pages: list[str]) -> list[str]:
-    if len(pages) == 2 and pages[0].isdigit() and pages[1].isdigit() and 0 <= int(pages[1]) - int(pages[0]) < 100:
-        return [str(p) for p in range(int(pages[0]), int(pages[1]) + 1)]
+    if len(pages) == 2 and pages[0].isdigit() and pages[1].isdigit():
+        a, b = pages
+        if len(b) < len(a) and int(b) < int(a):   # abbreviated range: 201–2, 145–47
+            b = a[:len(a) - len(b)] + b
+        if 0 <= int(b) - int(a) < 100:
+            return [str(p) for p in range(int(a), int(b) + 1)]
     return pages
 
 

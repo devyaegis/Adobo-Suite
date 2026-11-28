@@ -29,6 +29,24 @@ def models() -> list[str]:
         return []
 
 
+def describe_error(err: Exception) -> str:
+    """A short, human message for a failed Ollama request."""
+    if isinstance(err, requests.ConnectionError):
+        return f"Ollama isn't running at {HOST}. Start it with “ollama serve”."
+    if isinstance(err, requests.Timeout):
+        return "Ollama took too long to answer. Try a smaller model or a shorter selection."
+    if isinstance(err, requests.HTTPError) and err.response is not None:
+        try:
+            detail = str(err.response.json().get("error", ""))
+        except ValueError:
+            detail = ""
+        if err.response.status_code == 404:
+            return (f"{detail or 'That model is not installed'}. Install it with “ollama pull” and the model's name, "
+                    "or pick another model in the Gisa tab.")
+        return f"Ollama returned an error ({err.response.status_code}){': ' + detail if detail else ''}."
+    return str(err) or err.__class__.__name__
+
+
 def chat(prompt: str, system: str = WRITER, model: str = DEFAULT_MODEL, timeout: int = 180) -> str:
     r = requests.post(f"{HOST}/api/chat", timeout=timeout, json={
         "model": model, "stream": False, "options": {"temperature": 0.3, "num_ctx": 8192},

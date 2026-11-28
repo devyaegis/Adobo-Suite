@@ -5,8 +5,8 @@ import os
 import re
 import urllib.parse
 
-from PySide6.QtCore import QUrl
-from PySide6.QtGui import QDesktopServices, QFont, QTextBlockFormat, QTextCharFormat, QTextCursor, QTextDocument
+from PySide6.QtCore import Qt, QUrl
+from PySide6.QtGui import QDesktopServices, QFont, QTextCharFormat, QTextCursor, QTextDocument
 from PySide6.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QLineEdit,
                                QListWidget, QListWidgetItem, QMessageBox, QVBoxLayout)
 
@@ -183,7 +183,7 @@ class ResearchMixin:
         self.editor.setFocus()
 
     def insert_citation_dialog(self, preselect: Source | None = None):
-        items = [(s.label + (f" — {s.meta.title[:60]}" if s.meta.title else ""), s.meta, s) for s in
+        items = [(s.label + (f" — {s.meta.title}" if s.meta.title else ""), s.meta, s) for s in
                  sorted(self.sources, key=lambda s: styles.sort_key(s.meta))]
         if self.result is not None:
             for e in self.result.entries:
@@ -197,6 +197,7 @@ class ResearchMixin:
         dlg.setWindowTitle(f"Insert citation · {self.style}")
         lay = QVBoxLayout(dlg)
         lst = QListWidget()
+        lst.setTextElideMode(Qt.ElideRight)    # long titles end in “…”
         for label, meta, s in items:
             it = QListWidgetItem(label)
             it.setData(0x0100, meta)
@@ -217,6 +218,7 @@ class ResearchMixin:
         lay.addWidget(lst)
         lay.addLayout(form)
         bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        bb.button(QDialogButtonBox.Ok).setText("Insert")
         lay.addWidget(bb)
         bb.accepted.connect(dlg.accept)
         bb.rejected.connect(dlg.reject)
@@ -253,7 +255,8 @@ class ResearchMixin:
 
         def done(out, err):
             if err or not out:
-                self.statusBar().showMessage(f"Paraphrase failed: {err}", 8000)
+                why = llm.describe_error(err) if err else "Gisa returned an empty answer. Try again."
+                self.statusBar().showMessage(f"Paraphrase failed: {why}", 8000)
                 return
             out = out.rstrip(". ")
             self._insert_at_cursor(f"{out} {cite}.", select=True)
@@ -342,7 +345,7 @@ class ResearchMixin:
             body = f"{level} {heading}\n\n" + "\n\n".join(lines) + "\n"
             c.insertText(body)
         else:
-            bf = QTextBlockFormat()
+            bf = docio.block_format()
             bf.setHeadingLevel(level)
             bf.setTopMargin(12)
             bf.setBottomMargin(4)
@@ -350,7 +353,7 @@ class ResearchMixin:
             c.setBlockCharFormat(docio.heading_char_format(level))
             c.insertText(heading, docio.heading_char_format(level))
             for line in lines:
-                ef = QTextBlockFormat()
+                ef = docio.block_format()
                 ef.setLeftMargin(48)
                 ef.setTextIndent(-48 if self.style != "IEEE" else 0)
                 ef.setBottomMargin(6)
@@ -491,4 +494,5 @@ class ResearchMixin:
         doc = QTextDocument()
         docio.setup_document(doc)
         doc.setMarkdown(md)
+        docio.set_line_height(doc)
         return doc
