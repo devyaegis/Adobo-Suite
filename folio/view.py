@@ -6,10 +6,13 @@ from the style bar. Text is typed straight onto the page, with no pop-up dialogs
 """
 from __future__ import annotations
 
+import os
+import time
+from bisect import bisect_right
 from collections import OrderedDict
 
 import pymupdf
-from PySide6.QtCore import QPointF, QRect, QRectF, QSizeF, Qt, QTimer, QUrl, Signal
+from PySide6.QtCore import QPointF, QRect, QRectF, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import (QColor, QDesktopServices, QFont, QGuiApplication, QImage, QKeySequence,
                            QPainter, QPainterPath, QPen, QPixmap, QTextCursor, QTextOption)
 from PySide6.QtWidgets import (QAbstractScrollArea, QFileDialog, QFrame, QMenu, QMessageBox,
@@ -20,7 +23,9 @@ from .dialogs import FormFieldDialog, SignatureDialog, load_signature
 
 GAP = 14
 BASE_DPI = 96
-CACHE_PAGES = 40
+CACHE_BYTES = 320 * 1024 * 1024   # rendered pages kept in memory
+# a page slower than this (ms) switches the document to background rendering (env override for tests)
+SLOW_MS = float(os.environ.get("FOLIO_SLOW_MS", "120"))
 HANDLE = 8
 ACCENT = QColor(10, 132, 255)
 
@@ -191,6 +196,10 @@ class PageCanvas(QWidget):
         self.v.on_context_menu(e)
 
 
+def _pm_bytes(pm: QPixmap) -> int:
+    return pm.width() * pm.height() * 4
+
+
 class DocView(QScrollArea):
     page_changed = Signal(int)
     zoom_changed = Signal(float)
@@ -217,7 +226,13 @@ class DocView(QScrollArea):
         self.style = {"stroke": (0.9, 0.1, 0.1), "fill": None, "width": 2.0, "opacity": 1.0,
                       "fontsize": 14.0, "text_color": (0, 0, 0), "highlight": (1.0, 0.85, 0.1),
                       "font": "Helvetica", "bold": False, "italic": False}
-        self._cache: OrderedDict = OrderedDict()
+        self._cache: OrderedDict = OrderedDict()   # page -> (key, QPixmap)
+        self._cache_bytes = 0
+        self._requested: dict = {}  # page -> key asked of the background renderer
+        self._failed: set = set()   # pages the background renderer couldn't do (render here)
+        self._last_render_ms = 0.0
+        self._sizes = None          # cached page geometry (reset on structural changes)
+        self._tops: list = []
         self._bg: dict = {}         # page -> pixmap override (page rendered without the object being edited)
         self._words: dict = {}
         self._links: dict = {}
@@ -232,6 +247,8 @@ class DocView(QScrollArea):
         self.editor: InlineEditor | None = None
         self.verticalScrollBar().valueChanged.connect(self._on_scroll)
         self.model.changed.connect(self._on_model_changed)
+        self.model.renderer.result.connect(self._on_rendered)
+        self.model.renderer.dropped.connect(self._on_dropped)
         self.relayout()
 
     # backwards-compatible names used by the app/tests
@@ -272,11 +289,13 @@ class DocView(QScrollArea):
         if self.editor:
             self.editor.finish()
         anchor = self._position() if keep_position and self._pages else None
-        doc = self.model.doc
-        sizes = []
-        for i in range(doc.page_count):
-            p = doc[i]
-            sizes.append((p.rect.width, p.rect.height, p.rotation_matrix, p.derotation_matrix))
+        if self._sizes is None or len(self._sizes) != self.model.page_count:
+            doc = self.model.doc
+            self._sizes = []
+            for i in range(doc.page_count):
+                p = doc[i]
+                self._sizes.append((p.rect.width, p.rect.height, p.rotation_matrix, p.derotation_matrix))
+        sizes = self._sizes
         self._apply_fit(sizes)
         s = self.scale
         maxw = max((w for w, *_ in sizes), default=600) * s
@@ -292,6 +311,7 @@ class DocView(QScrollArea):
             dx = (self.canvas.width() - width) / 2
             for p in self._pages:
                 p["rect"].translate(dx, 0)
+        self._tops = [p["rect"].top() for p in self._pages]
         if anchor:
             self._restore_position(anchor)
         self.canvas.update()
@@ -334,7 +354,7 @@ class DocView(QScrollArea):
         if fit is None:
             self.zoom = max(0.1, min(z, 8.0))
             self.zoom_changed.emit(self.zoom)
-        self._cache.clear()
+        self._failed.clear()
         self.relayout()
 
     def zoom_by(self, f):
@@ -411,30 +431,88 @@ class DocView(QScrollArea):
         return QPointF(min(max(pos.x(), r.left()), r.right()), min(max(pos.y(), r.top()), r.bottom()))
 
     # ================= rendering =================
+    # Pages are cached per page with a key (page content version, zoom, night mode, screen scale), so an
+    # edit only redraws the pages it touched. Fast pages render right here; when a page turns out slow
+    # (> SLOW_MS, e.g. scanned books), the document switches to background rendering (render.py) and
+    # pages arrive asynchronously, while the previous image (scaled if the zoom changed) stays on screen.
+    def _key(self, i):
+        return (self.model.page_version(i), round(self.zoom, 4), self.night, self.devicePixelRatioF())
+
     def _render(self, page):
         dpr = self.devicePixelRatioF()
         s = self.scale * dpr
+        t0 = time.perf_counter()
         pix = page.get_pixmap(matrix=pymupdf.Matrix(s, s), alpha=False, annots=True)
         img = QImage(pix.samples, pix.width, pix.height, pix.stride, QImage.Format_RGB888).copy()
+        self._last_render_ms = (time.perf_counter() - t0) * 1000
+        return self._to_pixmap(img, dpr)
+
+    def _to_pixmap(self, img: QImage, dpr: float) -> QPixmap:
         if self.night:
             img.invertPixels()
         qp = QPixmap.fromImage(img)
         qp.setDevicePixelRatio(dpr)
         return qp
 
-    def _stamp(self):
-        return (self.model.revision, round(self.zoom, 4), self.night, self.devicePixelRatioF())
+    def _store(self, i, key, qp):
+        old = self._cache.pop(i, None)
+        if old is not None:
+            self._cache_bytes -= _pm_bytes(old[1])
+        self._cache[i] = (key, qp)
+        self._cache_bytes += _pm_bytes(qp)
+        while self._cache_bytes > CACHE_BYTES and len(self._cache) > 1:
+            _, (_, gone) = self._cache.popitem(last=False)
+            self._cache_bytes -= _pm_bytes(gone)
+
+    def _clear_cache(self):
+        self._cache.clear()
+        self._cache_bytes = 0
+
+    def _maybe_go_async(self):
+        """A page took long to render: render the rest of this document in the background."""
+        if self._last_render_ms > SLOW_MS and self.model.page_count > 1 and not self.model.renderer.active:
+            self.model.renderer.activate()
 
     def _pixmap(self, i):
+        """Page i, rendered now if needed (used for painting and drag previews)."""
+        key = self._key(i)
         hit = self._cache.get(i)
-        if hit and hit[0] == self._stamp():
+        if hit and hit[0] == key:
             self._cache.move_to_end(i)
             return hit[1]
         qp = self._render(self.model.doc[i])
-        self._cache[i] = (self._stamp(), qp)
-        while len(self._cache) > CACHE_PAGES:
-            self._cache.popitem(last=False)
+        self._store(i, key, qp)
+        self._maybe_go_async()
         return qp
+
+    def _on_rendered(self, tag, i, key, img):
+        if tag != "view":
+            return
+        self._requested.pop(i, None)
+        if img is None:                       # the worker couldn't do it: render here next time
+            self._failed.add(i)
+            if 0 <= i < len(self._pages):
+                self.canvas.update(self._pages[i]["rect"].toAlignedRect())
+            return
+        if i >= len(self._pages) or key != self._key(i):
+            return                             # outdated (zoom or page changed meanwhile)
+        self._store(i, key, self._to_pixmap(img, key[3]))
+        self.canvas.update(self._pages[i]["rect"].toAlignedRect())
+
+    def _on_dropped(self, tag, i):
+        """The background renderer abandoned a request (document changed / no longer wanted)."""
+        if tag != "view":
+            return
+        self._requested.pop(i, None)
+        if 0 <= i < len(self._pages):
+            self.canvas.update(self._pages[i]["rect"].toAlignedRect())   # asks again if still in view
+
+    def _request(self, i, priority):
+        key = self._key(i)
+        if self._requested.get(i) == key:
+            return
+        self._requested[i] = key
+        self.model.renderer.request("view", i, self.scale * self.devicePixelRatioF(), key, priority)
 
     def _render_without(self, i, xref):
         """Page i rendered with one annotation hidden (used while dragging / editing it)."""
@@ -459,34 +537,79 @@ class DocView(QScrollArea):
         out.setDevicePixelRatio(dpr)
         return out
 
+    def _visible_pages(self, rect: QRectF) -> list[int]:
+        """Pages intersecting rect (page rects are sorted top to bottom, so binary search)."""
+        a = max(0, bisect_right(self._tops, rect.top()) - 1)
+        out = []
+        for i in range(a, len(self._pages)):
+            r = self._pages[i]["rect"]
+            if r.top() > rect.bottom():
+                break
+            if r.intersects(rect):
+                out.append(i)
+        return out
+
     def paint(self, w: QWidget, clip):
         painter = QPainter(w)
         painter.setRenderHint(QPainter.SmoothPixmapTransform)
         dark = self.palette().window().color().lightness() < 128
         painter.fillRect(clip, QColor("#1e1f22") if dark else QColor("#d9dbe0"))
+        renderer = self.model.renderer
         rendered, deferred = 0, False
-        stamp = self._stamp()
-        for i, p in enumerate(self._pages):
-            r = p["rect"]
-            if not r.intersects(QRectF(clip)):
-                continue
+        blank = QColor("#2a2a2a") if self.night else QColor(Qt.white)
+        view_rect = QRectF(self.horizontalScrollBar().value(), self.verticalScrollBar().value(),
+                           self.viewport().width(), self.viewport().height())
+        centre = view_rect.center().y()
+        for i in self._visible_pages(QRectF(clip)):
+            r = self._pages[i]["rect"]
             painter.fillRect(r.translated(2, 3), QColor(0, 0, 0, 50))
             cached = self._cache.get(i)
             if i in self._bg:
                 painter.drawPixmap(r.topLeft(), self._bg[i])
-            elif cached and cached[0] == stamp:
+            elif cached and cached[0] == self._key(i):
                 painter.drawPixmap(r.topLeft(), cached[1])
+            elif renderer.is_clean(i) and i not in self._failed:
+                # rendered in the background; meanwhile show what we have (scaled if the zoom changed)
+                if cached:
+                    painter.drawPixmap(r, cached[1], QRectF(cached[1].rect()))
+                else:
+                    painter.fillRect(r, blank)
+                self._request(i, abs(r.center().y() - centre))
             elif rendered < 3:
                 painter.drawPixmap(r.topLeft(), self._pixmap(i))
                 rendered += 1
+                self._failed.discard(i)
             else:
-                painter.fillRect(r, QColor("#2a2a2a") if self.night else Qt.white)
+                if cached:
+                    painter.drawPixmap(r, cached[1], QRectF(cached[1].rect()))
+                else:
+                    painter.fillRect(r, blank)
                 deferred = True
             self._paint_overlays(painter, i)
         self._paint_drag(painter)
         painter.end()
+        if renderer.active:
+            self._prefetch(view_rect)
         if deferred:
             QTimer.singleShot(0, w.update)
+
+    def _prefetch(self, view_rect: QRectF):
+        """Queue the pages just below/above the view; forget requests that scrolled far away."""
+        visible = self._visible_pages(view_rect)
+        if not visible:
+            return
+        renderer = self.model.renderer
+        a, b = visible[0], visible[-1]
+        wanted = set(visible)
+        for n, i in enumerate((b + 1, b + 2, a - 1, b + 3)):
+            if 0 <= i < len(self._pages):
+                wanted.add(i)
+                hit = self._cache.get(i)
+                if not (hit and hit[0] == self._key(i)) and renderer.is_clean(i) and i not in self._failed:
+                    self._request(i, 100_000 + n)
+        renderer.retain("view", wanted)
+        for i in [i for i in self._requested if i not in wanted]:
+            del self._requested[i]
 
     def _sel_wrect(self):
         if not self.sel:
@@ -566,11 +689,22 @@ class DocView(QScrollArea):
             self._draw_selection(painter, r, handles=True)
 
     def _on_model_changed(self, structural):
-        self._words.clear()
-        self._links.clear()
+        pages = self.model.last_pages          # pages this change touched (None = all / unknown)
         self._bg.clear()
+        if self.editor is not None and not structural:
+            self.relayout()                    # closes the on-page editor, as before (cheap: geometry is cached)
+        if structural or pages is None:
+            self._words.clear()
+            self._links.clear()
+            self._failed.clear()
+        else:
+            for p in pages:
+                self._words.pop(p, None)
+                self._links.pop(p, None)
         if structural:
-            self._cache.clear()
+            self._clear_cache()
+            self._sizes = None
+            self._requested.clear()
             self.hits = []
             self.sel = None
             self.annot_selected.emit(None)
@@ -673,14 +807,14 @@ class DocView(QScrollArea):
             if a is not None:
                 page.delete_annot(a)
         self.sel = None
-        self.model.edit(fn)
+        self.model.edit(fn, pages=[i])
         self.annot_selected.emit(None)
 
     def duplicate_selected(self):
         if not self.sel:
             return
         i, xref = self.sel["page"], self.sel["xref"]
-        new = self.model.edit(lambda d: annots.duplicate(d[i], xref))
+        new = self.model.edit(lambda d: annots.duplicate(d[i], xref), pages=[i])
         if new:
             self.select_annot(i, new)
         else:
@@ -695,7 +829,7 @@ class DocView(QScrollArea):
         def fn(d):
             nx = annots.restyle(d[i], xref, **kw)
             return nx or xref
-        new = self.model.edit(fn)
+        new = self.model.edit(fn, pages=[i])
         if new != xref:
             self.select_annot(i, new)
 
@@ -704,7 +838,7 @@ class DocView(QScrollArea):
         if not self.sel or not (self.sel.get("info") or {}).get("is_text"):
             return
         i, xref = self.sel["page"], self.sel["xref"]
-        new = self.model.edit(lambda d: annots.restyle_text(d[i], xref, **kw))
+        new = self.model.edit(lambda d: annots.restyle_text(d[i], xref, **kw), pages=[i])
         if new != xref:
             self.select_annot(i, new)
 
@@ -716,7 +850,7 @@ class DocView(QScrollArea):
         if not self.sel or not self.sel.get("info", {}).get("movable"):
             return
         i, xref = self.sel["page"], self.sel["xref"]
-        new = self.model.edit(lambda d: annots.move(d[i], xref, dx, dy))
+        new = self.model.edit(lambda d: annots.move(d[i], xref, dx, dy), pages=[i])
         self.select_annot(i, new)
 
     def set_tool(self, tool):
@@ -996,7 +1130,7 @@ class DocView(QScrollArea):
                 def fn(doc):
                     a = doc[i].add_ink_annot([pts])
                     annots_style(a, st, fill=False)
-                self.model.edit(fn)
+                self.model.edit(fn, pages=[i])
             self.canvas.update()
         elif k == "xform":
             self._bg.pop(d["page"], None)
@@ -1005,7 +1139,7 @@ class DocView(QScrollArea):
                 c = d["cur"]
                 rect = self.band_to_pdf_rect(i, c.topLeft(), c.bottomRight())
                 try:
-                    new = self.model.edit(lambda doc: annots.transform(doc[i], xref, rect))
+                    new = self.model.edit(lambda doc: annots.transform(doc[i], xref, rect), pages=[i])
                     self.select_annot(i, new)
                 except Exception as ex:  # noqa: BLE001
                     self.message.emit(f"Couldn't move that object ({ex})")
@@ -1079,7 +1213,7 @@ class DocView(QScrollArea):
                            if final.get(k) != original.get(k)}
                 if text == original["text"] and not changes:
                     return
-                new = self.model.edit(lambda d: annots.restyle_text(d[i], xref, text=text, **changes))
+                new = self.model.edit(lambda d: annots.restyle_text(d[i], xref, text=text, **changes), pages=[i])
                 self.select_annot(i, new)
             self._open_editor(wr, spec["text"], qfont_spec(spec, self.scale), spec["color"], spec.get("fill"),
                               True, done, spec=spec)
@@ -1091,7 +1225,7 @@ class DocView(QScrollArea):
 
             def done(text, _spec):
                 if text is not None:
-                    self.model.edit(lambda d: annots.set_text(d[i], xref, text))
+                    self.model.edit(lambda d: annots.set_text(d[i], xref, text), pages=[i])
             self._open_editor(card, inf["content"], font, (0.1, 0.1, 0.1), (1.0, 0.96, 0.7), True, done, 220)
             self.message.emit("Type your comment — click away or Ctrl+Enter to finish")
 
@@ -1115,7 +1249,7 @@ class DocView(QScrollArea):
                 return
             self.model.edit(lambda d: ops.replace_line(
                 d[i], line, text.replace("\n", " "), final["size"], final["color"],
-                font=final["font"], bold=final["bold"], italic=final["italic"]))
+                font=final["font"], bold=final["bold"], italic=final["italic"]), pages=[i])
             self.message.emit("Text updated (Ctrl+Z to undo)")
         self._open_editor(wr, line["text"], qfont_spec(spec, self.scale), shown, bg, False, done,
                           min_w=int(wr.width()) + 4, spec=spec)
@@ -1130,9 +1264,9 @@ class DocView(QScrollArea):
         st = dict(self.style)
         new = None
         if t == "rect":
-            new = self.model.edit(lambda doc: annots_style(doc[i].add_rect_annot(rect), st).xref)
+            new = self.model.edit(lambda doc: annots_style(doc[i].add_rect_annot(rect), st).xref, pages=[i])
         elif t == "ellipse":
-            new = self.model.edit(lambda doc: annots_style(doc[i].add_circle_annot(rect), st).xref)
+            new = self.model.edit(lambda doc: annots_style(doc[i].add_circle_annot(rect), st).xref, pages=[i])
         elif t in ("line", "arrow"):
             p0, p1 = self.to_pdf(i, d["start"]), self.to_pdf(i, d["pos"])
 
@@ -1147,14 +1281,14 @@ class DocView(QScrollArea):
                     a.update()
                     return a.xref
                 return annots_style(a, st, fill=False).xref
-            new = self.model.edit(fn)
+            new = self.model.edit(fn, pages=[i])
         elif t == "redact":
             if QMessageBox.question(self, "Redact", "Permanently remove everything inside this area?\n"
                                     "Text, images and graphics under it are deleted, not just covered.") \
                     == QMessageBox.Yes:
-                self.model.edit(lambda doc: ops.redact(doc[i], rect))
+                self.model.edit(lambda doc: ops.redact(doc[i], rect), pages=[i])
         elif t == "whiteout":
-            self.model.edit(lambda doc: ops.whiteout(doc[i], rect))
+            self.model.edit(lambda doc: ops.whiteout(doc[i], rect), pages=[i])
         if new:
             self.select_annot(i, new)
         self._finish_tool()
@@ -1205,7 +1339,7 @@ class DocView(QScrollArea):
         q = pymupdf.Point(pt) * self._pages[i]["rot"]
         rect = pymupdf.Rect(q.x - w / 2, q.y - h / 2, q.x + w / 2, q.y + h / 2) * self._pages[i]["derot"]
         rect.normalize()
-        new = self.model.edit(lambda doc: annots.add_image_stamp(doc[i], rect, png))
+        new = self.model.edit(lambda doc: annots.add_image_stamp(doc[i], rect, png), pages=[i])
         self.select_annot(i, new)
         self.message.emit("Drag to move, pull a corner to resize (Shift keeps proportions)")
         self._finish_tool()
@@ -1222,7 +1356,7 @@ class DocView(QScrollArea):
                 return
             tl = self.to_pdf(i, QPointF(wr.left(), wr.top()))
             final = dict(final, font=fonts.nearest_builtin(final.get("font")))
-            new = self.model.edit(lambda doc: annots.add_text_box(doc[i], tl, text, final, opacity=st["opacity"]))
+            new = self.model.edit(lambda doc: annots.add_text_box(doc[i], tl, text, final, opacity=st["opacity"]), pages=[i])
             self.select_annot(i, new)
         self._finish_tool()
         self._open_editor(wr, "", qfont_spec(spec, self.scale), spec["color"], spec["fill"], True, done,
@@ -1245,7 +1379,7 @@ class DocView(QScrollArea):
                 a.set_colors(stroke=color)
                 a.update()
                 return a.xref
-            self.select_annot(i, self.model.edit(fn))
+            self.select_annot(i, self.model.edit(fn, pages=[i]))
         self._finish_tool()
         self._open_editor(card, "", font, (0.1, 0.1, 0.1), (1.0, 0.96, 0.7), True, done, 220)
         self.message.emit("Type your note — click away or Ctrl+Enter to finish")
@@ -1255,7 +1389,7 @@ class DocView(QScrollArea):
             return
         i, rects = self.sel_page, ops.merge_line_rects(self.sel_words)
         color = self.style["highlight"] if kind == "highlight" else self.style["stroke"]
-        self.model.edit(lambda d: ops.add_markup(d[i], kind, rects, color))
+        self.model.edit(lambda d: ops.add_markup(d[i], kind, rects, color), pages=[i])
         self.sel_words, self.sel_page = [], None
         self.selection_changed.emit(False)
         self.canvas.update()

@@ -9,6 +9,7 @@ A fast, free PDF reader and editor for Windows and Linux (Arch/CachyOS). It's bu
 - Continuous scrolling, fit width/page, Ctrl+wheel zoom, middle-drag pan
 - Sidebar with page thumbnails, outline (bookmarks), and a list of all comments
 - Fast full-text search with highlighted matches (Enter / Shift+Enter to step)
+- Smooth on heavy files: when pages are slow to draw (e.g. scanned books), they're rendered in the background by two helper processes, so scrolling, zooming and editing never freeze. Pages near the view are prepared ahead of time, and only the pages an edit touches are redrawn.
 - Clickable links, text selection and copy, and double-click to select a line
 - Dark, light or system theme, plus **Night reading** (inverts pages)
 - Opens PDF, XPS, EPUB, CBZ, MOBI, FB2, SVG and images (non-PDFs are converted to PDF)
@@ -160,6 +161,8 @@ Help → Keyboard Shortcuts lists them all.
 - **Redact** really deletes text and images under the box. **Whiteout** only covers them.
 - Digital (certificate) signatures aren't supported yet. Sign places a signature image.
 - No OCR yet. It's planned via Tesseract.
+- Background rendering needs Folio to run from Python (`python -m folio`, run.bat, the ecosystem launchers). The packaged `.exe` renders every page in the main window, so very heavy scans are slower there. Set `FOLIO_NO_WORKERS=1` to turn background rendering off.
+- Undo keeps whole-file copies (up to 30 steps or 250 MB). On big scanned books each edit takes about 0.2 s to record.
 
 ## License
 Folio uses PyMuPDF/MuPDF, which is AGPL-3.0. That's fine for personal use. Folio itself is under the same license.

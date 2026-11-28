@@ -1,4 +1,14 @@
-"""Document model: wraps a PyMuPDF document with undo/redo and save logic."""
+"""Document model: wraps a PyMuPDF document with undo/redo and save logic.
+
+Undo keeps whole-document snapshots (MuPDF's journal can't be used: PyMuPDF changes documents
+internally while *reading* them, e.g. text extraction on rotated pages, which a journal rejects).
+Each snapshot remembers which pages its edit touched, so undo/redo only redraws those pages.
+The bytes of the current state are kept when known (after opening, undo and redo), so each edit
+serialises the document once, and undo/redo never have to.
+
+Listeners of `changed(structural)` can read `last_pages`: the pages the change touched
+(a frozenset), or None when unknown/all. `page_version(i)` changes whenever page i's content does.
+"""
 from __future__ import annotations
 
 import os
@@ -10,22 +20,29 @@ from PySide6.QtCore import QObject, Signal
 OPENABLE = {"pdf", "xps", "oxps", "epub", "cbz", "fb2", "mobi", "svg",
             "png", "jpg", "jpeg", "bmp", "gif", "tif", "tiff", "webp"}
 MAX_UNDO = 30
+MAX_UNDO_BYTES = 250 * 1024 * 1024   # big scanned books: keep fewer steps instead of using GBs
 
 
 class DocModel(QObject):
     """Holds one open document. Every change goes through `edit()` so it can be undone."""
 
-    changed = Signal(bool)      # structural: True if pages were added/removed/reordered
+    changed = Signal(bool)      # structural: True if pages were added/removed/reordered/resized
     dirty_changed = Signal(bool)
 
     def __init__(self, path: str | None = None, password: str | None = None, doc=None):
         super().__init__()
         self.path = path
-        self._undo: list[bytes] = []
-        self._redo: list[bytes] = []
+        self._undo: list[tuple[bytes, dict]] = []   # (state before the edit, what the edit changed)
+        self._redo: list[tuple[bytes, dict]] = []
         self._dirty = False
-        self.revision = 0           # bumps on every change; used to invalidate render caches
+        self.revision = 0           # bumps on every change
+        self.epoch = 0              # bumps when every page must be redrawn
+        self._page_rev: dict[int, int] = {}
+        self.last_pages: frozenset | None = None
+        self.last_structural = False
         self.password = password
+        self._state: bytes | None = None      # bytes of the current state, if known
+        self._renderer = None
         if doc is not None:
             self.doc = doc
         else:
@@ -46,15 +63,20 @@ class DocModel(QObject):
             data = f.read()
         ext = os.path.splitext(path)[1].lstrip(".").lower() or "pdf"
         doc = pymupdf.open(stream=data, filetype=ext)
-        if doc.needs_pass:
+        encrypted = bool(doc.needs_pass)
+        if encrypted:
             if not password or not doc.authenticate(password):
                 raise PermissionError("Wrong or missing password")
         if not doc.is_pdf:
             # Convert XPS/EPUB/images etc. to PDF so every edit tool works.
-            pdf_bytes = doc.convert_to_pdf()
-            doc = pymupdf.open("pdf", pdf_bytes)
+            data = doc.convert_to_pdf()
+            doc = pymupdf.open("pdf", data)
             self.path = os.path.splitext(path)[0] + ".pdf"
             self._dirty = True
+        # The file's bytes are the current state, so the first edit needn't serialise the document.
+        # Protected files are re-serialised (unencrypted, in memory) on first use instead, so undo never
+        # re-opens encrypted bytes.
+        self._state = None if encrypted else data
         return doc
 
     # ---------- properties ----------
@@ -75,32 +97,73 @@ class DocModel(QObject):
     def page_count(self) -> int:
         return self.doc.page_count
 
+    def page_version(self, i: int) -> tuple:
+        return self.epoch, self._page_rev.get(i, 0)
+
+    @property
+    def renderer(self):
+        """Background page renderer (created on first use, idle until a page renders slowly; see render.py)."""
+        if self._renderer is None:
+            from .render import RenderService
+            self._renderer = RenderService(self)
+        return self._renderer
+
+    def close(self):
+        if self._renderer is not None:
+            self._renderer.shutdown()
+
     # ---------- undo / redo ----------
     def _snapshot(self) -> bytes:
         return self.doc.tobytes(garbage=0, deflate=False)
 
     def _restore(self, data: bytes):
-        self.doc = pymupdf.open("pdf", data)
+        doc = pymupdf.open("pdf", data)
+        if doc.needs_pass and not doc.authenticate(self.password or ""):
+            raise PermissionError("Can't reopen the protected document")
+        self.doc = doc
+        self._state = data
 
-    def checkpoint(self):
-        self._undo.append(self._snapshot())
-        if len(self._undo) > MAX_UNDO:
-            self._undo.pop(0)
-        self._redo.clear()
+    def current_bytes(self) -> bytes:
+        """The document as it is now, serialised (cached until the next edit)."""
+        if self._state is None:
+            self._state = self._snapshot()
+        return self._state
 
-    def edit(self, fn, structural: bool = False):
-        """Run fn(doc) as one undoable step."""
-        self.checkpoint()
+    @staticmethod
+    def _trim(stack: list):
+        while len(stack) > MAX_UNDO or (len(stack) > 1 and sum(len(b) for b, _ in stack) > MAX_UNDO_BYTES):
+            stack.pop(0)
+
+    def edit(self, fn, structural: bool = False, pages=None):
+        """Run fn(doc) as one undoable step.
+
+        pages: the page indices fn changes, so views redraw only those; None = unknown/all.
+        """
+        pages = None if pages is None else frozenset(int(p) for p in pages)
+        meta = {"structural": structural, "pages": pages}
+        before = self.current_bytes()
         try:
             result = fn(self.doc)
         except Exception:
-            self._restore(self._undo.pop())
+            self._restore(before)
             raise
-        self._after_change(structural)
+        self._state = None
+        self._undo.append((before, meta))
+        self._trim(self._undo)
+        self._redo.clear()
+        self._after_change(structural, pages)
         return result
 
-    def _after_change(self, structural: bool):
+    def _after_change(self, structural: bool, pages):
         self.revision += 1
+        if structural or pages is None:
+            self.epoch += 1
+            self._page_rev.clear()
+        else:
+            for p in pages:
+                self._page_rev[p] = self._page_rev.get(p, 0) + 1
+        self.last_structural = structural
+        self.last_pages = None if structural else pages
         self._set_dirty(True)
         self.changed.emit(structural)
 
@@ -113,16 +176,18 @@ class DocModel(QObject):
     def undo(self):
         if not self._undo:
             return
-        self._redo.append(self._snapshot())
-        self._restore(self._undo.pop())
-        self._after_change(True)
+        data, meta = self._undo.pop()
+        self._redo.append((self.current_bytes(), meta))
+        self._restore(data)
+        self._after_change(meta["structural"], meta["pages"])
 
     def redo(self):
         if not self._redo:
             return
-        self._undo.append(self._snapshot())
-        self._restore(self._redo.pop())
-        self._after_change(True)
+        data, meta = self._redo.pop()
+        self._undo.append((self.current_bytes(), meta))
+        self._restore(data)
+        self._after_change(meta["structural"], meta["pages"])
 
     # ---------- saving ----------
     def save(self, path: str | None = None, compress: bool = False, encryption: dict | None = None):

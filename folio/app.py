@@ -628,6 +628,7 @@ class MainWindow(QMainWindow):
             if r == QMessageBox.Save and not self.save():
                 return False
         self.tabs.removeTab(idx)
+        t.model.close()          # stops its background renderer, if any
         t.deleteLater()
         if self.tabs.count() == 0:
             self.tabs.hide()
@@ -900,7 +901,7 @@ class MainWindow(QMainWindow):
         dlg = MetadataDialog(self, meta)
         if dlg.exec():
             vals = dlg.values()
-            m.edit(lambda d: d.set_metadata({**meta, **vals}))
+            m.edit(lambda d: d.set_metadata({**meta, **vals}), pages=[])
 
     # ================= view =================
     def _current_tool(self):

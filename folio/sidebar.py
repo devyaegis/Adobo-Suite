@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import time
 
 import pymupdf
 from PySide6.QtCore import QSize, Qt, QTimer, Signal
@@ -10,11 +11,16 @@ from PySide6.QtWidgets import (QAbstractItemView, QFileDialog, QListView, QListW
                                QMenu, QMessageBox, QTabWidget, QTreeWidget, QTreeWidgetItem)
 
 from . import ops
+from .view import SLOW_MS
 
 THUMB_W = 130
 
 
 class ThumbList(QListWidget):
+    """Page thumbnails. Only thumbnails in view are drawn, a few milliseconds' worth per tick, so the
+    window never stalls. After an edit only the changed pages are redrawn. For heavy documents
+    (see render.py) thumbnails come from the background renderer."""
+
     page_clicked = Signal(int)
 
     def __init__(self, model):
@@ -35,12 +41,12 @@ class ThumbList(QListWidget):
         self.customContextMenuRequested.connect(self._menu)
         self.itemClicked.connect(lambda it: self.page_clicked.emit(it.data(Qt.UserRole)))
         self._pending: list[int] = []
-        self._sigs: dict[int, tuple] = {}
-        self._slow = False          # pages are expensive to render (e.g. scanned books)
+        self._failed: set[int] = set()     # background renderer couldn't do these: draw them here
         self._timer = QTimer(self)
         self._timer.timeout.connect(self._render_some)
         self.model.changed.connect(self._on_changed)
-        # thumbnails are drawn as they scroll into view
+        self.model.renderer.result.connect(self._on_rendered)
+        self.model.renderer.dropped.connect(self._on_dropped)
         self.verticalScrollBar().valueChanged.connect(lambda *_: self._pending and self._timer.start(30))
         self.rebuild()
 
@@ -53,67 +59,91 @@ class ThumbList(QListWidget):
             it.setSizeHint(QSize(THUMB_W + 16, int(THUMB_W * 1.42) + 26))
             self.addItem(it)
         self._pending = list(range(self.model.page_count))
-        self._sigs = {}
+        self._failed.clear()
         self._timer.start(0)
-
-    def _sig(self, i):
-        """Cheap fingerprint of what a thumbnail shows: rotation, annotations, page content streams."""
-        try:
-            page = self.model.doc[i]
-            annots = tuple((a.xref, tuple(round(c, 1) for c in a.rect)) for a in page.annots())
-            content = tuple((x, len(self.model.doc.xref_stream_raw(x) or b"")) for x in page.get_contents())
-            return page.rotation, annots, content
-        except Exception:  # noqa: BLE001 - when unsure, re-render
-            return None
 
     def _on_changed(self, structural):
         if structural or self.count() != self.model.page_count:
             self.rebuild()
-        else:
-            # content edit: re-render only the pages that actually changed
-            changed = [i for i in range(self.model.page_count) if self._sigs.get(i) != self._sig(i)]
-            self._pending = changed + [i for i in self._pending if i not in changed]
-            if self._pending:
-                self._timer.start(0)
+            return
+        pages = self.model.last_pages
+        changed = list(range(self.count())) if pages is None else sorted(p for p in pages if p < self.count())
+        if changed:
+            fresh = set(changed)
+            self._pending = changed + [p for p in self._pending if p not in fresh]
+            self._timer.start(0)
 
     def _visible_rows(self) -> list[int]:
         r = self.viewport().rect().adjusted(0, -200, 0, 200)   # a little ahead of the scroll
         return [i for i in range(self.count()) if self.visualItemRect(self.item(i)).intersects(r)]
 
+    def _key(self, i):
+        return self.model.page_version(i), round(self.devicePixelRatioF(), 3)
+
+    def _zoom(self, i) -> float:
+        return THUMB_W * self.devicePixelRatioF() / self.model.doc[i].rect.width
+
     def _render_some(self):
-        import time
         start = time.perf_counter()
-        visible = set(self._visible_rows())
+        visible = self._visible_rows()
+        in_view = set(visible)
+        renderer = self.model.renderer
+        if renderer.active:
+            renderer.retain("thumb", in_view)
         while self._pending:
-            # pages in view first; when pages are slow to render, don't render off-screen ones at all
-            i = next((p for p in self._pending if p in visible), None)
+            # pages in view first; for heavy documents, off-screen thumbnails wait until scrolled to
+            i = next((p for p in self._pending if p in in_view), None)
             if i is None:
-                if self._slow:
+                if renderer.active:
                     self._timer.stop()
                     return
                 i = self._pending[0]
             self._pending.remove(i)
             if i >= self.count():
                 continue
-            t0 = time.perf_counter()
+            if renderer.is_clean(i) and i not in self._failed:
+                renderer.request("thumb", i, self._zoom(i), self._key(i), 1_000_000 + i)
+                continue
             self._render_thumb(i)
-            if time.perf_counter() - t0 > 0.15:
-                self._slow = True
             if time.perf_counter() - start > 0.04:   # keep the UI responsive: continue next tick
                 return
         self._timer.stop()
 
     def _render_thumb(self, i):
-        self._sigs[i] = self._sig(i)
-        page = self.model.doc[i]
-        z = THUMB_W * self.devicePixelRatioF() / page.rect.width
-        pix = page.get_pixmap(matrix=pymupdf.Matrix(z, z), alpha=False)
+        t0 = time.perf_counter()
+        pix = self.model.doc[i].get_pixmap(matrix=pymupdf.Matrix(self._zoom(i), self._zoom(i)), alpha=False)
         img = QImage(pix.samples, pix.width, pix.height, pix.stride, QImage.Format_RGB888).copy()
+        if (time.perf_counter() - t0) * 1000 > SLOW_MS and self.model.page_count > 1:
+            self.model.renderer.activate()            # heavy document: render the rest in the background
+        self._set_icon(i, img)
+
+    def _on_rendered(self, tag, i, key, img):
+        if tag != "thumb" or i >= self.count():
+            return
+        if img is None:
+            self._failed.add(i)
+            if i not in self._pending:
+                self._pending.insert(0, i)
+            self._timer.start(0)
+            return
+        if key == self._key(i):
+            self._set_icon(i, img)
+
+    def _on_dropped(self, tag, i):
+        """A background request was abandoned: queue the page again (drawn when in view)."""
+        if tag != "thumb" or i >= self.count():
+            return
+        if i not in self._pending:
+            self._pending.append(i)
+        self._timer.start(30)
+
+    def _set_icon(self, i, img: QImage):
+        dpr = self.devicePixelRatioF()
         qp = QPixmap.fromImage(img)
-        qp.setDevicePixelRatio(self.devicePixelRatioF())
+        qp.setDevicePixelRatio(dpr)
         it = self.item(i)
         it.setIcon(QIcon(qp))
-        h = int(pix.height / self.devicePixelRatioF())
+        h = int(img.height() / dpr)
         if h > self.iconSize().height():
             self.setIconSize(QSize(THUMB_W, h))
         it.setSizeHint(QSize(THUMB_W + 16, h + 26))
@@ -234,6 +264,8 @@ class OutlineTree(QTreeWidget):
 
 
 class AnnotList(QListWidget):
+    """All comments/markups. Only pages that changed are re-read, and only while the list is shown."""
+
     page_clicked = Signal(int)
 
     def __init__(self, model):
@@ -241,20 +273,63 @@ class AnnotList(QListWidget):
         self.model = model
         self.setWordWrap(True)
         self.itemClicked.connect(lambda it: self.page_clicked.emit(it.data(Qt.UserRole)))
-        model.changed.connect(lambda _: self.rebuild())
-        self.rebuild()
+        self._entries: dict[int, list[str]] = {}
+        self._stale: set[int] | None = None          # None = everything needs reading
+        self._timer = QTimer(self)
+        self._timer.setSingleShot(True)
+        self._timer.setInterval(150)
+        self._timer.timeout.connect(self._refresh)
+        model.changed.connect(self._on_changed)
+
+    def _on_changed(self, structural):
+        pages = self.model.last_pages
+        if structural or pages is None:
+            self._stale = None
+        elif self._stale is not None:
+            self._stale |= set(pages)
+        if self.isVisible():
+            self._timer.start()
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        if self._stale is None or self._stale:
+            self._refresh()
 
     def rebuild(self):
+        self._stale = None
+        self._refresh()
+
+    def _page_entries(self, i: int) -> list[str]:
+        page = self.model.doc[i]
+        out = []
+        for a in page.annots():
+            if a.type[0] in (pymupdf.PDF_ANNOT_LINK, pymupdf.PDF_ANNOT_WIDGET, pymupdf.PDF_ANNOT_POPUP):
+                continue
+            content = a.info.get("content") or ""
+            if not content and a.type[0] in (pymupdf.PDF_ANNOT_HIGHLIGHT, pymupdf.PDF_ANNOT_UNDERLINE,
+                                             pymupdf.PDF_ANNOT_STRIKE_OUT, pymupdf.PDF_ANNOT_SQUIGGLY):
+                content = page.get_textbox(a.rect).strip().replace("\n", " ")
+            out.append(f"p.{i + 1} · {a.type[1]}\n{content[:140]}")
+        return out
+
+    def _refresh(self):
+        n = self.model.page_count
+        if self._stale is None:
+            self._entries = {}
+            todo = range(n)
+        else:
+            todo = sorted(p for p in self._stale if p < n)
+        for i in todo:
+            items = self._page_entries(i)
+            if items:
+                self._entries[i] = items
+            else:
+                self._entries.pop(i, None)
+        self._stale = set()
         self.clear()
-        for i, page in enumerate(self.model.doc):
-            for a in page.annots():
-                if a.type[0] in (pymupdf.PDF_ANNOT_LINK, pymupdf.PDF_ANNOT_WIDGET, pymupdf.PDF_ANNOT_POPUP):
-                    continue
-                content = a.info.get("content") or ""
-                if not content and a.type[0] in (pymupdf.PDF_ANNOT_HIGHLIGHT, pymupdf.PDF_ANNOT_UNDERLINE,
-                                                 pymupdf.PDF_ANNOT_STRIKE_OUT, pymupdf.PDF_ANNOT_SQUIGGLY):
-                    content = page.get_textbox(a.rect).strip().replace("\n", " ")
-                it = QListWidgetItem(f"p.{i + 1} · {a.type[1]}\n{content[:140]}")
+        for i in sorted(self._entries):
+            for text in self._entries[i]:
+                it = QListWidgetItem(text)
                 it.setData(Qt.UserRole, i)
                 self.addItem(it)
 
