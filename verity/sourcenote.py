@@ -415,11 +415,16 @@ KIND = {"Highlight": "highlight", "Underline": "underline", "StrikeOut": "strike
         "Text": "note", "FreeText": "note"}
 
 
-def pdf_annotations(pdf_path: str) -> list[Highlight]:
-    """Highlights (with the text under them), underlines, strike-outs and notes, in page order."""
+def pdf_annotations(pdf) -> list[Highlight]:
+    """Highlights (with the text under them), underlines, strike-outs and notes, in page order.
+
+    `pdf` is a file path or an open pymupdf.Document (e.g. one with unsaved annotations).
+    """
+    import contextlib
     import pymupdf
     out = []
-    with pymupdf.open(pdf_path) as doc:
+    ctx = pymupdf.open(pdf) if isinstance(pdf, str) else contextlib.nullcontext(pdf)
+    with ctx as doc:
         labels = page_labels(doc)
         for pno, page in enumerate(doc):
             annots = list(page.annots() or [])
