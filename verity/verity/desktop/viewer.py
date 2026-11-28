@@ -144,7 +144,8 @@ class SourcePane(QWidget):
             i = v.current_page
             label = get_refdoc(self.current).label(i)
             extra = f" (PDF {i + 1})" if label != str(i + 1) else ""
-            self.page_lbl.setText(f"p. {label}{extra} of {v.model.page_count}")
+            shown = f"p. {label}{extra}" if label else f"PDF page {i + 1} (unnumbered)"
+            self.page_lbl.setText(f"{shown} of {v.model.page_count}")
 
     def _step(self, d):
         v = self.view()

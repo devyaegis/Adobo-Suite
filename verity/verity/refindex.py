@@ -267,7 +267,8 @@ def _detect_labels(doc, page_words) -> list[str]:
     n = doc.page_count
     try:
         labels = [doc[i].get_label() for i in range(n)]
-        if any(labels) and len(set(labels)) == n:
+        given = [x for x in labels if x]
+        if given and len(set(given)) == len(given):
             return labels
     except Exception:
         pass
@@ -287,7 +288,7 @@ def _detect_labels(doc, page_words) -> list[str]:
     if offsets:
         off, cnt = offsets.most_common(1)[0]
         if cnt >= max(2, 0.3 * n):
-            return [str(i + off) for i in range(n)]
+            return [str(i + off) if i + off >= 1 else "" for i in range(n)]
     return [str(i + 1) for i in range(n)]
 
 

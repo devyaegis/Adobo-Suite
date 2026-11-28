@@ -1,3 +1,3 @@
 #!/usr/bin/env sh
 ROOT="$(cd "$(dirname "$0")" && pwd)"
-exec "$ROOT/.venv/bin/python" -m folio "$@"
+cd "$ROOT/folio" && exec "$ROOT/.venv/bin/python" -m folio "$@"

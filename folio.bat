@@ -1,2 +1,4 @@
 @echo off
-start "" "%~dp0.venv\Scripts\pythonw.exe" -m folio %*
+set ROOT=%~dp0
+cd /d "%ROOT%folio"
+start "" "%ROOT%.venv\Scripts\pythonw.exe" -m folio %*

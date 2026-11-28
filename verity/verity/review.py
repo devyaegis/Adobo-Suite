@@ -27,6 +27,8 @@ class Target:
 
     def describe(self):
         pdfp = f"PDF page {self.page + 1}"
+        if not self.label:
+            return f"unnumbered page ({pdfp})"
         return f"p. {self.label}" + (f" ({pdfp})" if self.label != str(self.page + 1) else "")
 
 
