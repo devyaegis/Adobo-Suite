@@ -389,11 +389,15 @@ DOI_RE = re.compile(r"\b(10\.\d{4,9}/[^\s\"<>]+)", re.I)
 
 
 def page_labels(doc) -> list[str]:
-    """Printed page numbers: PDF page labels, else numbers in headers/footers, else 1..n."""
+    """Printed page numbers: PDF page labels, else numbers in headers/footers, else 1..n.
+
+    Unnumbered pages (e.g. a book's front matter) get "" rather than an invented number.
+    """
     n = doc.page_count
     try:
         labels = [doc[i].get_label() for i in range(n)]
-        if any(labels) and len(set(labels)) == n:
+        given = [x for x in labels if x]
+        if given and len(set(given)) == len(given):
             return labels
     except Exception:
         pass
@@ -407,7 +411,7 @@ def page_labels(doc) -> list[str]:
     if offsets:
         off, cnt = offsets.most_common(1)[0]
         if cnt >= max(2, 0.3 * min(n, 40)):
-            return [str(i + off) for i in range(n)]
+            return [str(i + off) if i + off >= 1 else "" for i in range(n)]
     return [str(i + 1) for i in range(n)]
 
 
@@ -486,15 +490,27 @@ def guess_from_pdf(pdf_path: str) -> SourceMeta:
             if spans:
                 big = max(sz for sz, _ in spans)
                 m.title = " ".join(t for sz, t in spans if sz == big)[:300]
+        m.title = re.sub(r"\s+([:;])", r"\1", " ".join(m.title.split()))   # catalogue style "Title : subtitle"
         a = (meta.get("author") or "").strip()
         if a:
+            a = re.sub(r",?\s*(?:\d{4}\s*-\s*(?:\d{4})?|b\.\s*\d{4}|d\.\s*\d{4})\.?", "", a)  # life dates "1962-"
             names = [x.strip() for x in re.split(r"\s*(?:;|,? and |&|,(?=\s*[A-Z][a-z]+ [A-Z]))\s*", a) if x.strip()]
-            m.authors = [_family_given(x) for x in names]
+            m.authors = [_family_given(x.strip(" ,.")) for x in names]
+        # Year: a copyright line in the front matter, else a year on page 1, else the file's creation date
+        # (skipped for scans, where it is the scanning date, not the publication date).
+        front = " ".join(doc[i].get_text() for i in range(min(doc.page_count, 12)))
+        cy = re.search(r"(?:©|\(c\)|copyright)\s*(?:©\s*)?(19[5-9]\d|20[0-4]\d)\b", front, re.I)
         y = re.search(r"\b(19[5-9]\d|20[0-4]\d)\b", first)
-        if y:
+        scanned = re.search(r"scan|internet archive|abbyy|scribe|capture", f"{meta.get('creator')} "
+                            f"{meta.get('producer')}", re.I)
+        if cy:
+            m.year = cy.group(1)
+        elif y:
             m.year = y.group(1)
-        elif meta.get("creationDate", "")[2:6].isdigit():
+        elif meta.get("creationDate", "")[2:6].isdigit() and not scanned:
             m.year = meta["creationDate"][2:6]
+        if doc.page_count >= 80 and not m.doi:
+            m.item_type = "book"
     m.citekey = make_citekey(m)
     return m
 
