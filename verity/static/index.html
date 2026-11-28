@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Adobo Write</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="#/check"><span class="logo">A</span> Adobo Write</a>
+  <nav>
+    <a href="#/check" data-nav="check">New check</a>
+    <a href="#/reports" data-nav="reports">Reports</a>
+    <a href="#/library" data-nav="library">Library</a>
+  </nav>
+</header>
+
+<main>
+  <!-- New check -->
+  <section id="view-check" class="view narrow">
+    <h1>Check a paper</h1>
+    <p class="muted">Upload one or more papers (PDF, DOCX, TXT, MD, HTML) or paste text. Each file gets its own report. A batch is also checked against itself.</p>
+    <form id="check-form">
+      <label class="drop" id="drop">
+        <input type="file" name="files" multiple accept=".pdf,.docx,.txt,.md,.html,.htm" hidden>
+        <strong>Drop files here</strong> or click to choose
+        <span id="file-list" class="muted"></span>
+      </label>
+      <details class="paste">
+        <summary>…or paste text</summary>
+        <input name="title" placeholder="Title (optional)">
+        <textarea name="text" rows="10" placeholder="Paste the paper here"></textarea>
+      </details>
+      <input name="author" placeholder="Student / author (optional)">
+
+      <fieldset>
+        <legend>Compare against</legend>
+        <label><input type="checkbox" name="check_library" checked> My library (past submissions and readings)</label>
+        <label><input type="checkbox" name="check_web" checked> The web <span class="muted">(sends short excerpts to DuckDuckGo/Bing)</span></label>
+      </fieldset>
+      <fieldset>
+        <legend>Options</legend>
+        <label><input type="checkbox" name="exclude_quotes" checked> Leave out quoted text</label>
+        <label><input type="checkbox" name="exclude_refs" checked> Leave out the bibliography</label>
+        <label><input type="checkbox" name="save" checked> Save to library after checking</label>
+        <div class="row">
+          <label>Shortest match <input type="number" name="min_words" value="8" min="3" max="50"> words</label>
+          <label>Web searches <input type="number" name="web_queries" value="8" min="1" max="30"></label>
+        </div>
+      </fieldset>
+      <button class="primary" type="submit">Run check</button>
+      <div id="job" class="job" hidden>
+        <div class="bar"><div></div></div>
+        <span id="job-msg"></span>
+      </div>
+      <p id="check-error" class="error" hidden></p>
+    </form>
+  </section>
+
+  <!-- Reports -->
+  <section id="view-reports" class="view">
+    <h1>Reports</h1>
+    <input id="report-filter" class="filter" placeholder="Filter by title or author">
+    <table class="list" id="reports-table">
+      <thead><tr><th>Title</th><th>Author</th><th>Date</th><th>Words</th><th>Similarity</th><th>Style signals</th><th></th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <p class="empty muted" hidden>No reports yet.</p>
+  </section>
+
+  <!-- Library -->
+  <section id="view-library" class="view">
+    <h1>Library</h1>
+    <p class="muted">Every paper here is a source for future checks. Add readings, model answers or past submissions.</p>
+    <form id="lib-form" class="inline">
+      <input type="file" name="files" multiple accept=".pdf,.docx,.txt,.md,.html,.htm">
+      <input name="author" placeholder="Author (optional)">
+      <select name="kind"><option value="reference">Reading / reference</option><option value="submission">Past submission</option></select>
+      <button class="primary" type="submit">Add</button>
+      <span id="lib-msg" class="muted"></span>
+    </form>
+    <input id="lib-filter" class="filter" placeholder="Filter">
+    <table class="list" id="lib-table">
+      <thead><tr><th>Title</th><th>Author</th><th>Type</th><th>Added</th><th>Words</th><th></th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <p class="empty muted" hidden>Library is empty.</p>
+  </section>
+
+  <!-- Report -->
+  <section id="view-report" class="view wide">
+    <div class="report-head">
+      <div>
+        <a href="#/reports" class="muted back">← Reports</a>
+        <h1 id="r-title"></h1>
+        <div id="r-meta" class="muted"></div>
+      </div>
+      <div class="head-right">
+        <div class="score" id="r-score"></div>
+        <button id="r-print">Print / PDF</button>
+      </div>
+    </div>
+    <div id="r-warnings"></div>
+    <div class="report-body">
+      <article id="r-text" class="doc"></article>
+      <aside class="side">
+        <div class="card">
+          <div class="card-head"><h2>Sources</h2><label class="muted small"><input type="checkbox" id="r-show-excl" checked> show excluded</label></div>
+          <ol id="r-sources" class="sources"></ol>
+          <p id="r-checked" class="muted small"></p>
+        </div>
+        <div class="card" id="r-detail" hidden></div>
+        <div class="card" id="r-style"></div>
+      </aside>
+    </div>
+  </section>
+</main>
+<script src="/static/app.js"></script>
+</body>
+</html>
