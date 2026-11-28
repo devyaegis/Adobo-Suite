@@ -14,6 +14,7 @@ from folio import annots as A, app as fapp, dialogs, ops, view as fview  # noqa:
 from folio.document import DocModel  # noqa: E402
 
 tmp = tempfile.mkdtemp()
+os.environ["ADOBO_SETTINGS"] = os.path.join(tmp, "settings.ini")   # leave your own settings alone
 src = os.path.join(tmp, "sample.pdf")
 d = pymupdf.open()
 for n in range(5):
@@ -314,6 +315,60 @@ assert pymupdf.open(lm.path).needs_pass
 ops.merge_files([src, out], os.path.join(tmp, "merged.pdf"))
 assert pymupdf.open(os.path.join(tmp, "merged.pdf")).page_count == 10
 assert len(ops.split_doc(m.doc, ops.parse_ranges("1-2,3-", 5), tmp, "s")) == 2
+
+# ---- saving never renumbers the open document (the selection's xref must stay valid)
+g = pymupdf.open()
+gp = g.new_page()
+ga = [gp.add_rect_annot(pymupdf.Rect(10 + 40 * k, 10, 40 + 40 * k, 40)) for k in range(3)]
+gp.delete_annot(ga[1])                      # leaves a gap that garbage collection would close
+gpath = os.path.join(tmp, "gap.pdf")
+g.save(gpath)
+gm = DocModel(gpath)
+xrefs = [a.xref for a in gm.doc[0].annots()]
+gm.edit(lambda doc: A.move(doc[0], xrefs[-1], 5, 5), pages=[0])
+gm.save()
+assert [a.xref for a in gm.doc[0].annots()] == xrefs, "save renumbered the open document"
+gm.save(os.path.join(tmp, "gap2.pdf"))
+assert [a.xref for a in gm.doc[0].annots()] == xrefs and pymupdf.open(gpath)[0].annot_xrefs()
+
+# ---- a failed save while closing keeps the window open (changes aren't lost)
+from PySide6.QtWidgets import QFileDialog, QInputDialog  # noqa: E402
+errors = []
+real_question, real_critical = QMessageBox.question, QMessageBox.critical
+QMessageBox.question = staticmethod(lambda *a, **k: QMessageBox.Save)
+QMessageBox.critical = staticmethod(lambda *a, **k: errors.append(a[2]))
+m._set_dirty(True)
+m.save = lambda path=None, **k: (_ for _ in ()).throw(PermissionError("file is open in another app"))
+assert not win.close() and win.isVisible() and win.tabs.count() >= 1 and errors, "close lost unsaved changes"
+del m.save
+QMessageBox.critical = real_critical
+
+# ---- converted documents (images, EPUB…) ask where to save instead of writing <name>.pdf silently
+png = os.path.join(tmp, "scan.png")
+QImage(200, 280, QImage.Format_RGB32).save(png)
+win.open_file(png)
+assert win.model().converted and win.model().dirty
+QFileDialog.getSaveFileName = staticmethod(lambda *a, **k: ("", ""))   # user cancels the dialog
+assert win.save() is False and not os.path.exists(os.path.join(tmp, "scan.pdf"))
+QMessageBox.question = staticmethod(lambda *a, **k: QMessageBox.Discard)
+win.close_tab(win.tabs.currentIndex())
+
+# ---- hidden sidebar stays hidden for documents opened later
+win.a_sidebar.setChecked(False)
+win.toggle_sidebar()
+asked = []
+answers = iter([("wrong", True), ("pw", True)])
+QInputDialog.getText = staticmethod(lambda *a, **k: (asked.append(a[2]), next(answers))[1])
+gm.save(os.path.join(tmp, "locked2.pdf"), encryption={"user": "pw"})
+win.open_file(os.path.join(tmp, "locked2.pdf"))   # ---- a wrong password asks again
+assert len(asked) == 2 and "Wrong password" in asked[1] and win.model().password == "pw"
+assert win.tab().sidebar.isHidden()
+win.close_tab(win.tabs.currentIndex())
+win.a_sidebar.setChecked(True)
+win.toggle_sidebar()
+QMessageBox.question = real_question
+assert dialogs._legacy_config_dir().replace("\\", "/").rstrip("/").endswith("Folio/Folio")
+assert win.tabs.currentWidget().model is m
 
 v.set_zoom(1.3)
 v.go_to_page(1)

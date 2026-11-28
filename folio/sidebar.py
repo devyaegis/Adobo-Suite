@@ -33,6 +33,7 @@ class ThumbList(QListWidget):
         self.setResizeMode(QListView.Adjust)
         self.setIconSize(QSize(THUMB_W, int(THUMB_W * 1.42)))
         self.setSpacing(6)
+        self.setObjectName("thumbs")
         self.setUniformItemSizes(False)
         self.setSelectionMode(QAbstractItemView.ExtendedSelection)
         self.setDragDropMode(QAbstractItemView.InternalMove)
@@ -144,7 +145,9 @@ class ThumbList(QListWidget):
         qp = QPixmap.fromImage(img)
         qp.setDevicePixelRatio(dpr)
         it = self.item(i)
-        it.setIcon(QIcon(qp))
+        icon = QIcon(qp)
+        icon.addPixmap(qp, QIcon.Selected)     # the current page isn't tinted blue, just framed
+        it.setIcon(icon)
         h = int(img.height() / dpr)
         if h > self.iconSize().height():
             self.setIconSize(QSize(THUMB_W, h))
@@ -155,6 +158,15 @@ class ThumbList(QListWidget):
         order = [self.item(r).data(Qt.UserRole) for r in range(self.count())]
         if order != list(range(len(order))):
             self.model.edit(lambda d: d.select(order), structural=True)
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        # keep the column of thumbnails centred, however wide the sidebar is
+        bar = self.verticalScrollBar()
+        free = self.width() - 2 * self.frameWidth() - (bar.width() if bar.isVisible() else 0)
+        left = max(0, (free - (THUMB_W + 16)) // 2 - self.spacing())
+        if self.viewportMargins().left() != left:
+            self.setViewportMargins(left, 0, 0, 0)
 
     def set_current(self, i):
         if 0 <= i < self.count():
@@ -273,7 +285,10 @@ class AnnotList(QListWidget):
     def __init__(self, model):
         super().__init__()
         self.model = model
+        self.setObjectName("annotList")
         self.setWordWrap(True)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)   # entries wrap to the sidebar width
+        self.setResizeMode(QListView.Adjust)
         self.itemClicked.connect(lambda it: self.page_clicked.emit(it.data(Qt.UserRole)))
         self._entries: dict[int, list[str]] = {}
         self._stale: set[int] | None = None          # None = everything needs reading
@@ -311,7 +326,7 @@ class AnnotList(QListWidget):
             if not content and a.type[0] in (pymupdf.PDF_ANNOT_HIGHLIGHT, pymupdf.PDF_ANNOT_UNDERLINE,
                                              pymupdf.PDF_ANNOT_STRIKE_OUT, pymupdf.PDF_ANNOT_SQUIGGLY):
                 content = page.get_textbox(a.rect).strip().replace("\n", " ")
-            out.append(f"p.{i + 1} · {a.type[1]}\n{content[:140]}")
+            out.append(f"p.{i + 1} · {a.type[1]}" + (f"\n{content[:140]}" if content else ""))
         return out
 
     def _refresh(self):
@@ -342,6 +357,9 @@ class Sidebar(QTabWidget):
     def __init__(self, model):
         super().__init__()
         self.setDocumentMode(True)
+        self.tabBar().setExpanding(True)            # Pages / Outline / Notes share the width evenly
+        self.tabBar().setUsesScrollButtons(False)
+        self.tabBar().setDrawBase(False)
         self.thumbs = ThumbList(model)
         self.outline = OutlineTree(model)
         self.annots = AnnotList(model)

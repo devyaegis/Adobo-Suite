@@ -170,7 +170,7 @@ class ExportDialog(QDialog):
 
 
 def export_note(parent, model, settings):
-    if not model.path:
+    if not model.path or getattr(model, "converted", False):   # the note links to the PDF file
         QMessageBox.information(parent, "Adobo", "Save the PDF first.")
         return None
     dlg = ExportDialog(model, settings, parent)

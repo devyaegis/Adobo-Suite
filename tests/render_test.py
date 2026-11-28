@@ -27,6 +27,7 @@ from folio.document import DocModel  # noqa: E402
 from folio.view import DocView  # noqa: E402
 
 tmp = tempfile.mkdtemp()
+os.environ["ADOBO_SETTINGS"] = os.path.join(tmp, "settings.ini")   # leave your own settings alone
 TEMP_BEFORE = {f for f in os.listdir(tempfile.gettempdir()) if f.startswith("folio-render-")}
 src = os.path.join(tmp, "doc.pdf")
 d = pymupdf.open()

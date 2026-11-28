@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 
 import pymupdf
 from PySide6.QtCore import QBuffer, QIODevice, QPointF, QStandardPaths, Qt, Signal
@@ -18,8 +19,30 @@ def config_dir() -> str:
     return d
 
 
+def _legacy_config_dir() -> str:
+    """Where the app kept its files when it was called Folio (organisation and app name "Folio")."""
+    from PySide6.QtCore import QCoreApplication
+    org, app = QCoreApplication.organizationName(), QCoreApplication.applicationName()
+    QCoreApplication.setOrganizationName("Folio")
+    QCoreApplication.setApplicationName("Folio")
+    try:
+        return QStandardPaths.writableLocation(QStandardPaths.AppConfigLocation)
+    finally:
+        QCoreApplication.setOrganizationName(org)
+        QCoreApplication.setApplicationName(app)
+
+
 def signature_path() -> str:
-    return os.path.join(config_dir(), "signature.png")
+    path = os.path.join(config_dir(), "signature.png")
+    if not os.path.exists(path):
+        # renamed Folio -> Adobo: bring over the signature drawn before the rename
+        old = os.path.join(_legacy_config_dir(), "signature.png")
+        if os.path.normcase(old) != os.path.normcase(path) and os.path.exists(old):
+            try:
+                shutil.copyfile(old, path)
+            except OSError:
+                return old
+    return path
 
 
 def load_signature():
@@ -275,6 +298,7 @@ class SecurityDialog(QDialog):
     def __init__(self, parent):
         super().__init__(parent)
         self.setWindowTitle("Password protect")
+        self.setMinimumWidth(400)
         f = QFormLayout(self)
         self.user = QLineEdit()
         self.user.setEchoMode(QLineEdit.Password)
@@ -324,6 +348,7 @@ class PageNumbersDialog(QDialog):
     def __init__(self, parent):
         super().__init__(parent)
         self.setWindowTitle("Add page numbers")
+        self.setMinimumWidth(360)
         f = QFormLayout(self)
         self.fmt = QLineEdit("{n} / {total}")
         self.pos = QComboBox()

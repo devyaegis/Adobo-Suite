@@ -26,6 +26,10 @@ COALESCE_S = 1.0                     # repeated edits with the same `coalesce` k
                                      # form one undo step (e.g. nudging an object with the arrow keys)
 
 
+class PasswordError(PermissionError):
+    """The document is protected and no (or a wrong) password was given."""
+
+
 class DocModel(QObject):
     """Holds one open document. Every change goes through `edit()` so it can be undone."""
 
@@ -44,6 +48,7 @@ class DocModel(QObject):
         self.last_pages: frozenset | None = None
         self.last_structural = False
         self.password = password
+        self.converted = False      # opened from XPS/EPUB/an image: `path` is a suggested .pdf name, not a file
         self._state: bytes | None = None      # bytes of the current state, if known
         self._renderer = None
         if doc is not None:
@@ -69,12 +74,13 @@ class DocModel(QObject):
         encrypted = bool(doc.needs_pass)
         if encrypted:
             if not password or not doc.authenticate(password):
-                raise PermissionError("Wrong or missing password")
+                raise PasswordError("Wrong or missing password")
         if not doc.is_pdf:
             # Convert XPS/EPUB/images etc. to PDF so every edit tool works.
             data = doc.convert_to_pdf()
             doc = pymupdf.open("pdf", data)
             self.path = os.path.splitext(path)[0] + ".pdf"
+            self.converted = True
             self._dirty = True
         # The file's bytes are the current state, so the first edit needn't serialise the document.
         # Protected files are re-serialised (unencrypted, in memory) on first use instead, so undo never
@@ -126,6 +132,15 @@ class DocModel(QObject):
             raise PermissionError("Can't reopen the protected document")
         self.doc = doc
         self._state = data
+
+    def detached_copy(self):
+        """A throwaway copy of the document as it is now, for writing files.
+
+        Saving with garbage collection (or tobytes with garbage/clean) renumbers and rewrites the
+        objects of the document it runs on, so annotation xrefs held by views (the selection) and the
+        cached bytes would no longer match. Writing from a copy leaves the open document untouched.
+        """
+        return pymupdf.open("pdf", self._snapshot())
 
     def has_current_bytes(self) -> bool:
         return self._state is not None
@@ -236,12 +251,17 @@ class DocModel(QObject):
         fd, tmp = tempfile.mkstemp(suffix=".pdf", dir=folder)
         os.close(fd)
         try:
-            self.doc.save(tmp, **kwargs)
+            copy = self.detached_copy()
+            try:
+                copy.save(tmp, **kwargs)
+            finally:
+                copy.close()
             os.replace(tmp, path)
         finally:
             if os.path.exists(tmp):
                 os.remove(tmp)
         self.path = path
+        self.converted = False
         if self._undo:
             self._undo[-1][1]["coalesce"] = None      # an edit after saving starts a new undo step
         self._set_dirty(False)

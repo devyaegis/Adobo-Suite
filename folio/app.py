@@ -9,18 +9,28 @@ from PySide6.QtCore import QSettings, QSize, Qt, QTimer
 from PySide6.QtGui import QAction, QActionGroup, QColor, QIcon, QImage, QKeySequence, QPainter, QPalette
 from PySide6.QtPrintSupport import QPrintDialog, QPrinter
 from PySide6.QtWidgets import (QApplication, QComboBox, QDoubleSpinBox, QFileDialog, QInputDialog, QLabel, QLineEdit,
-                               QMainWindow, QMessageBox, QSpinBox, QSplitter, QStyle, QTabWidget,
-                               QToolBar, QToolButton, QWidget, QHBoxLayout, QCheckBox, QProgressDialog)
+                               QMainWindow, QMessageBox, QPushButton, QSpinBox, QSplitter, QStyle, QTabBar,
+                               QTabWidget, QToolBar, QToolButton, QVBoxLayout, QWidget, QHBoxLayout,
+                               QProgressDialog)
 
 from . import __version__, fonts, ops
 from .dialogs import (ColorButton, MergeDialog, MetadataDialog, PageNumbersDialog, SecurityDialog,
                       SignatureDialog)
-from .document import DocModel, OPENABLE
+from .document import DocModel, OPENABLE, PasswordError
 from .sidebar import Sidebar
 from .view import DocView
 
 FILTER = "Documents (" + " ".join(f"*.{e}" for e in sorted(OPENABLE)) + ");;PDF (*.pdf);;All files (*)"
 ZOOMS = [25, 50, 75, 100, 125, 150, 200, 300, 400]
+
+
+def open_settings() -> QSettings:
+    """The app's settings. The old name is kept so settings from before the Folio -> Adobo rename carry
+    over. ADOBO_SETTINGS=<file.ini> uses a separate file instead (tests use it to leave yours alone)."""
+    path = os.environ.get("ADOBO_SETTINGS")
+    if path:
+        return QSettings(path, QSettings.IniFormat)
+    return QSettings("Folio", "Folio")
 
 
 class DocumentTab(QSplitter):
@@ -42,7 +52,7 @@ class DocumentTab(QSplitter):
 class MainWindow(QMainWindow):
     def __init__(self, files=()):
         super().__init__()
-        self.settings = QSettings("Folio", "Folio")   # old name kept: existing settings carry over
+        self.settings = open_settings()
         self.setWindowTitle("Adobo")
         self.setAcceptDrops(True)
         self.resize(self.settings.value("size", QSize(1280, 860)))
@@ -50,11 +60,11 @@ class MainWindow(QMainWindow):
         self.tabs.setTabsClosable(True)
         self.tabs.setMovable(True)
         self.tabs.setDocumentMode(True)
+        self.tabs.tabBar().setObjectName("docTabs")
+        self.tabs.tabBar().setDrawBase(False)          # the stylesheet draws one quiet line instead
         self.tabs.tabCloseRequested.connect(self.close_tab)
         self.tabs.currentChanged.connect(self._on_tab_changed)
-        self.empty = QLabel("Open a PDF  (Ctrl+O)  or drop files here")
-        self.empty.setAlignment(Qt.AlignCenter)
-        self.empty.setStyleSheet("color: gray; font-size: 16px")
+        self.empty = self._empty_state()
         self.tabs.hide()
         holder = QWidget()
         lay = QHBoxLayout(holder)
@@ -69,6 +79,27 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage("Ready")
         for f in files:
             self.open_file(f)
+
+    def _empty_state(self) -> QWidget:
+        """Shown when no document is open: what to do, and one button to do it."""
+        w = QWidget()
+        lay = QVBoxLayout(w)
+        lay.setSpacing(6)
+        lay.addStretch(1)
+        title = QLabel("No document open")
+        title.setObjectName("emptyTitle")
+        hint = QLabel("Open a PDF with Ctrl+O, or drop files here.")
+        hint.setObjectName("emptyHint")
+        button = QPushButton("Open…")
+        button.setMinimumWidth(110)
+        button.clicked.connect(lambda: self.a_open.trigger())
+        for x in (title, hint):
+            x.setAlignment(Qt.AlignCenter)
+            lay.addWidget(x)
+        lay.addSpacing(10)
+        lay.addWidget(button, 0, Qt.AlignHCenter)
+        lay.addStretch(1)
+        return w
 
     # ================= helpers =================
     def tab(self) -> DocumentTab | None:
@@ -146,7 +177,8 @@ class MainWindow(QMainWindow):
         self.a_sidebar.setChecked(True)
         self.a_night = self.act("Night Reading (invert pages)", self.toggle_night, "Ctrl+Shift+N", checkable=True)
         self.a_full = self.act("Full Screen", self.toggle_full, "F11", checkable=True)
-        for a, t in ((self.a_prev, "‹ Prev"), (self.a_next, "Next ›"), (self.a_zoom_out, " − "),
+        for a, t in ((self.a_open, "Open"), (self.a_save, "Save"),
+                     (self.a_prev, "‹ Prev"), (self.a_next, "Next ›"), (self.a_zoom_out, " − "),
                      (self.a_zoom_in, " + "), (self.a_night, "Night")):
             a.setIconText(t)
 
@@ -248,7 +280,7 @@ class MainWindow(QMainWindow):
         tb = QToolBar("Main")
         tb.setObjectName("main")
         tb.setMovable(False)
-        tb.setIconSize(QSize(18, 18))
+        tb.setToolButtonStyle(Qt.ToolButtonTextOnly)   # words, like the tool and style bars below
         self.addToolBar(tb)
         tb.addActions([self.a_open, self.a_save])
         tb.addSeparator()
@@ -258,6 +290,8 @@ class MainWindow(QMainWindow):
         self.page_spin = QSpinBox()
         self.page_spin.setMinimum(1)
         self.page_spin.setKeyboardTracking(False)
+        self.page_spin.setToolTip("Current page (Ctrl+G)")
+        self.page_spin.setAlignment(Qt.AlignRight)
         self.page_spin.valueChanged.connect(lambda v: self.view() and self.view().go_to_page(v - 1))
         tb.addWidget(self.page_spin)
         self.page_total = QLabel(" / 0 ")
@@ -269,6 +303,7 @@ class MainWindow(QMainWindow):
         self.zoom_box.setEditable(True)
         self.zoom_box.addItems(["Fit Width", "Fit Page"] + [f"{z}%" for z in ZOOMS])
         self.zoom_box.setMinimumContentsLength(7)
+        self.zoom_box.setToolTip("Zoom: pick a level or type one, e.g. 140%  (Ctrl+wheel)")
         self.zoom_box.activated.connect(lambda _: self._zoom_from_box())
         self.zoom_box.lineEdit().returnPressed.connect(self._zoom_from_box)
         tb.addWidget(self.zoom_box)
@@ -286,7 +321,9 @@ class MainWindow(QMainWindow):
         self.search.returnPressed.connect(self._do_search)
         self.search.textChanged.connect(lambda t: not t and self.view() and self.view().clear_search())
         tb.addWidget(self.search)
-        self.case_box = QCheckBox("Aa")
+        self.case_box = QToolButton()
+        self.case_box.setText("Aa")
+        self.case_box.setCheckable(True)
         self.case_box.setToolTip("Match case")
         tb.addWidget(self.case_box)
 
@@ -322,6 +359,7 @@ class MainWindow(QMainWindow):
         sb.setMovable(False)
         self.addToolBar(sb)
         self.style_label = QLabel()
+        self.style_label.setObjectName("styleLabel")
         self.style_label.setMinimumWidth(150)
         sb.addWidget(self.style_label)
         self.c_stroke = ColorButton(self._rgb_setting("pen", (0.9, 0.1, 0.1)), tip="Line / border colour")
@@ -381,7 +419,8 @@ class MainWindow(QMainWindow):
                 sb.addSeparator()
                 continue
             lab = QLabel(label)
-            sb.addWidget(lab)
+            if label:                 # B, I and the text colour sit right next to the font
+                sb.addWidget(lab)
             sb.addWidget(w)
             self.style_widgets[key] = (lab, w)
             if isinstance(w, ColorButton):
@@ -500,7 +539,7 @@ class MainWindow(QMainWindow):
                 self._set_font_combo(d["font"])
                 self.b_bold.setChecked(d["bold"])
                 self.b_italic.setChecked(d["italic"])
-                self.style_label.setText("  Style for new items:")
+                self.style_label.setText("Style for new items:")
                 enabled = {k: True for k in self.style_widgets}
                 self.a_dup.setEnabled(False)
                 self.a_del_obj.setEnabled(False)
@@ -511,7 +550,7 @@ class MainWindow(QMainWindow):
                 is_text = info["is_text"]
                 names = {"Square": "Rectangle", "Circle": "Ellipse", "FreeText": "Text box", "Text": "Note",
                          "Stamp": "Image", "Ink": "Drawing", "StrikeOut": "Strikethrough"}
-                self.style_label.setText(f"  {names.get(info['name'], info['name'])} selected:")
+                self.style_label.setText(f"{names.get(info['name'], info['name'])} selected:")
                 if info.get("stroke"):
                     (self.c_marker if markup else self.c_stroke).set_rgb(info["stroke"])
                 self.c_fill.set_rgb(info.get("fill"))
@@ -547,7 +586,7 @@ class MainWindow(QMainWindow):
             self.b_italic.setChecked(bool(spec.get("italic")))
             self.s_size.setValue(int(round(spec.get("size") or 12)))
             self.c_text.set_rgb(spec.get("color") or (0, 0, 0))
-            self.style_label.setText("  Editing page text:" if "base14" in spec else "  Typing:")
+            self.style_label.setText("Editing page text:" if "base14" in spec else "Typing:")
             for k, (lab, w) in self.style_widgets.items():
                 on = k in ("font", "bold", "italic", "size", "text")
                 lab.setEnabled(on)
@@ -576,20 +615,20 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, "Open", f"File not found:\n{path}")
             self._remove_recent(path)
             return
-        password = None
-        try:
-            if DocModel.needs_password(path):
-                password, ok = QInputDialog.getText(self, "Password", f"{os.path.basename(path)} is protected.\nPassword:",
-                                                    QLineEdit.Password)
+        name = os.path.basename(path)
+        password, prompt = None, f"{name} is protected.\nPassword:"
+        while True:
+            try:
+                model = DocModel(path, password)   # raises PasswordError if a password is needed
+                break
+            except PasswordError:
+                password, ok = QInputDialog.getText(self, "Password", prompt, QLineEdit.Password)
                 if not ok:
                     return
-            model = DocModel(path, password)
-        except PermissionError:
-            QMessageBox.warning(self, "Open", "Wrong password.")
-            return
-        except Exception as ex:  # noqa: BLE001
-            QMessageBox.critical(self, "Open", f"Couldn't open {os.path.basename(path)}:\n{ex}")
-            return
+                prompt = f"Wrong password for {name}. Try again:"
+            except Exception as ex:  # noqa: BLE001
+                QMessageBox.critical(self, "Open", f"Couldn't open {name}:\n{ex}")
+                return
         self._add_tab(model)
         self._add_recent(path)
         self.settings.setValue("last_dir", os.path.dirname(path))
@@ -604,6 +643,14 @@ class MainWindow(QMainWindow):
         model.dirty_changed.connect(lambda _: self._update_titles())
         idx = self.tabs.addTab(tab, model.title)
         self.tabs.setTabToolTip(idx, model.path or "")
+        close = QToolButton()           # a quiet × instead of the style's red close icon
+        close.setObjectName("tabClose")
+        close.setText("×")
+        close.setToolTip("Close (Ctrl+W)")
+        close.setFocusPolicy(Qt.NoFocus)
+        close.setCursor(Qt.ArrowCursor)
+        close.clicked.connect(lambda: self.close_tab(self.tabs.indexOf(tab)))
+        self.tabs.tabBar().setTabButton(idx, QTabBar.RightSide, close)
         self.tabs.setCurrentIndex(idx)
         self.tabs.show()
         self.empty.hide()
@@ -613,6 +660,7 @@ class MainWindow(QMainWindow):
         v.editor_opened.connect(lambda spec, v=v: v is self.view() and self._show_editor_style(spec))
         v.set_tool(self._current_tool())
         v.set_night(self.a_night.isChecked())
+        tab.sidebar.setVisible(self.a_sidebar.isChecked())   # F4 applies to every tab, new ones too
         QTimer.singleShot(0, v.relayout)
 
     def close_tab(self, idx):
@@ -721,13 +769,26 @@ class MainWindow(QMainWindow):
             self.recent_menu.addAction("(none)").setEnabled(False)
 
     # ================= saving =================
+    def _write(self, m, path=None) -> bool:
+        """Save m; on failure (file open in another app, read-only folder…) say so and return False,
+        so closing a tab or the window never discards changes that weren't written."""
+        try:
+            m.save(path)
+        except Exception as ex:  # noqa: BLE001
+            QMessageBox.critical(self, "Couldn't save",
+                                 f"{os.path.basename(path or m.path or m.title)} wasn't saved:\n{ex}")
+            return False
+        return True
+
     def save(self):
         m = self.model()
         if not m:
             return False
-        if not m.path or not m.path.lower().endswith(".pdf"):
+        # converted documents (EPUB, images…) ask where to save, instead of writing next to the original
+        if not m.path or not m.path.lower().endswith(".pdf") or m.converted:
             return self.save_as()
-        m.save()
+        if not self._write(m):
+            return False
         self.statusBar().showMessage(f"Saved {m.path}", 5000)
         self._update_titles()
         return True
@@ -739,10 +800,12 @@ class MainWindow(QMainWindow):
         path, _ = QFileDialog.getSaveFileName(self, "Save As", m.path or "Untitled.pdf", "PDF (*.pdf)")
         if not path:
             return False
-        m.save(path)
+        if not self._write(m, path):
+            return False
         idx = self.tabs.currentIndex()
         self.tabs.setTabToolTip(idx, path)
         self._add_recent(path)
+        self.statusBar().showMessage(f"Saved {path}", 5000)
         self._update_titles()
         return True
 
@@ -752,12 +815,16 @@ class MainWindow(QMainWindow):
         path, _ = QFileDialog.getSaveFileName(self, "Save Compressed Copy", base + "_small.pdf", "PDF (*.pdf)")
         if not path:
             return
-        before = len(m.doc.tobytes())
-        opts = dict(garbage=4, deflate=True, deflate_images=True, deflate_fonts=True, clean=True)
+        copy = m.detached_copy()     # garbage collection and clean rewrite the document they run on
         try:
-            data = m.doc.tobytes(use_objstms=1, **opts)
-        except TypeError:
-            data = m.doc.tobytes(**opts)
+            before = len(copy.tobytes(no_new_id=True))
+            opts = dict(garbage=4, deflate=True, deflate_images=True, deflate_fonts=True, clean=True)
+            try:
+                data = copy.tobytes(use_objstms=1, **opts)
+            except TypeError:
+                data = copy.tobytes(**opts)
+        finally:
+            copy.close()
         with open(path, "wb") as f:
             f.write(data)
         QMessageBox.information(self, "Compressed", f"{before / 1e6:.2f} MB → {len(data) / 1e6:.2f} MB\n\n"
@@ -882,8 +949,12 @@ class MainWindow(QMainWindow):
                                                   os.path.splitext(m.path or "Untitled")[0] + "_protected.pdf", "PDF (*.pdf)")
             if path:
                 data = dlg.values()
-                m.doc.save(path, garbage=3, deflate=True, encryption=pymupdf.PDF_ENCRYPT_AES_256,
-                           user_pw=data["user"], owner_pw=data["owner"], permissions=data["permissions"])
+                copy = m.detached_copy()
+                try:
+                    copy.save(path, garbage=3, deflate=True, encryption=pymupdf.PDF_ENCRYPT_AES_256,
+                              user_pw=data["user"], owner_pw=data["owner"], permissions=data["permissions"])
+                finally:
+                    copy.close()
                 self.statusBar().showMessage(f"Saved protected copy: {path}", 6000)
 
     def unprotect(self):
@@ -950,7 +1021,13 @@ class MainWindow(QMainWindow):
             self.tabs.widget(i).view.set_night(self.a_night.isChecked())
 
     def toggle_full(self):
-        self.showFullScreen() if self.a_full.isChecked() else self.showNormal()
+        if self.a_full.isChecked():
+            self._was_maximized = self.isMaximized()
+            self.showFullScreen()
+        elif getattr(self, "_was_maximized", False):
+            self.showMaximized()
+        else:
+            self.showNormal()
 
     def set_theme(self, name):
         self.settings.setValue("theme", name)
@@ -985,7 +1062,10 @@ class MainWindow(QMainWindow):
             if not self.close_tab(self.tabs.count() - 1):
                 e.ignore()
                 return
-        self.settings.setValue("size", self.size())
+        full = self.isMaximized() or self.isFullScreen()
+        size = self.normalGeometry().size() if full else self.size()
+        if not size.isEmpty():
+            self.settings.setValue("size", size)
         e.accept()
 
 
@@ -1013,17 +1093,71 @@ def apply_theme(app: QApplication, name: str):
         p.setColor(QPalette.HighlightedText, Qt.white)
         p.setColor(QPalette.Link, QColor("#6aa3ff"))
         p.setColor(QPalette.PlaceholderText, QColor("#8a8a8a"))
+        # bevel/frame colours: left at their defaults, Fusion draws white lines on the dark window
+        for role, c in ((QPalette.Light, "#3a3d43"), (QPalette.Midlight, "#33363b"), (QPalette.Mid, "#26282c"),
+                        (QPalette.Dark, "#18191c"), (QPalette.Shadow, "#0e0f10")):
+            p.setColor(role, QColor(c))
         for role in (QPalette.WindowText, QPalette.Text, QPalette.ButtonText):
             p.setColor(QPalette.Disabled, role, QColor("#6b6b6b"))
         app.setPalette(p)
     else:
-        app.setPalette(app.style().standardPalette())
-    app.setStyleSheet("""
-        QToolBar { spacing: 3px; padding: 3px; border: none; }
-        QToolBar QToolButton { padding: 3px 7px; border-radius: 5px; }
-        QToolBar QToolButton:checked { background: palette(highlight); color: palette(highlighted-text); }
-        QTabBar::tab { padding: 6px 14px; }
-    """)
+        p = app.style().standardPalette()
+        p.setColor(QPalette.Highlight, QColor(THEMES["light"]["accent"]))   # one accent everywhere
+        app.setPalette(p)
+    t = THEMES["dark" if dark else "light"]
+    qss = STYLESHEET
+    for k, v in t.items():
+        qss = qss.replace("@" + k, v)
+    app.setStyleSheet(qss)
+
+
+# One small set of colours per theme; the stylesheet below only uses these (and the palette).
+THEMES = {
+    "light": {"accent": "#2a6fdb", "on_soft": "#1a56b8", "soft": "rgba(42, 111, 219, 0.14)",
+              "hover": "rgba(0, 0, 0, 0.06)", "pressed": "rgba(0, 0, 0, 0.11)", "line": "#d3d6dc",
+              "muted": "#6b7078", "canvas": "#d9dbe0"},
+    "dark": {"accent": "#3d7eff", "on_soft": "#9dbcff", "soft": "rgba(61, 126, 255, 0.24)",
+             "hover": "rgba(255, 255, 255, 0.07)", "pressed": "rgba(255, 255, 255, 0.12)", "line": "#3a3d43",
+             "muted": "#9a9ea6", "canvas": "#1e1f22"},
+}
+
+STYLESHEET = """
+QToolBar { spacing: 2px; padding: 3px 6px; border: none; }
+QToolBar#style { border-bottom: 1px solid @line; padding-bottom: 4px; }
+QToolBar::separator { width: 1px; background: @line; margin: 5px 6px; }
+QToolBar QToolButton { padding: 3px 8px; border: 1px solid transparent; border-radius: 6px; }
+QToolBar QToolButton:hover { background: @hover; }
+QToolBar QToolButton:pressed { background: @pressed; }
+QToolBar QToolButton:checked { background: @soft; color: @on_soft; }
+QToolBar QToolButton:focus { border-color: @accent; }
+QToolBar QLabel { color: @muted; }
+QLabel#styleLabel { color: palette(window-text); font-weight: 600; padding: 0 6px 0 2px; }
+
+QTabWidget::pane { border: none; }
+QTabBar::tab { padding: 6px 12px; border: none; border-bottom: 2px solid transparent;
+               background: transparent; color: @muted; }
+QTabBar::tab:hover:!selected { color: palette(window-text); background: @hover; }
+QTabBar::tab:selected { color: palette(window-text); border-bottom-color: @accent; }
+QTabBar#docTabs { border-bottom: 1px solid @line; }
+QTabBar#docTabs::tab { padding: 6px 4px 6px 12px; max-width: 260px; }
+QToolButton#tabClose { border: none; border-radius: 4px; padding: 0 0 1px 0; margin-left: 4px; font-size: 15px;
+                       min-width: 18px; max-width: 18px; min-height: 18px; max-height: 18px; color: @muted; }
+QToolButton#tabClose:hover { background: @pressed; color: palette(window-text); }
+
+QListWidget, QTreeWidget { border: none; outline: none; }
+QListWidget#thumbs { background: @canvas; }   /* same grey as behind the pages */
+QListWidget#thumbs::item { border-radius: 6px; padding: 4px; color: palette(window-text); }
+QListWidget#thumbs::item:selected { background: @soft; }
+QListWidget#annotList { padding: 0 8px; background: palette(base); }
+QListWidget#annotList::item { padding: 6px 0; border-bottom: 1px solid @line; }
+QTreeWidget::item { padding: 3px 2px; }
+QListWidget#annotList::item:selected, QTreeWidget::item:selected { background: @soft; color: palette(window-text); }
+
+QLabel#emptyTitle { font-size: 17px; font-weight: 600; }
+QLabel#emptyHint { color: @muted; }
+QStatusBar { color: @muted; border-top: 1px solid @line; }
+QStatusBar::item { border: none; }
+"""
 
 
 def main():
@@ -1036,7 +1170,7 @@ def main():
     icon_path = os.path.join(os.path.dirname(__file__), "icon.svg")
     if os.path.exists(icon_path):
         app.setWindowIcon(QIcon(icon_path))
-    settings = QSettings("Folio", "Folio")
+    settings = open_settings()
     apply_theme(app, settings.value("theme", "system"))
     w = MainWindow([a for a in sys.argv[1:] if not a.startswith("-")])
     w.show()
