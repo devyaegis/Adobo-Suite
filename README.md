@@ -34,6 +34,11 @@ A fast, free PDF reader and editor for Windows and Linux (Arch/CachyOS). It's bu
 - Save a compressed copy, downsample images, export text or page images, print
 - Edit document properties (title, author…)
 
+**Notes & research**
+- **Export Highlights & Notes to Markdown** (File menu, Ctrl+Shift+M). Every highlight, underline and sticky note goes into a Markdown note, with the highlighted text and the printed page number. Point it at an Obsidian folder and it opens there. Re-exporting only replaces the Highlights section, so your own writing in the note is kept.
+- **Copy Highlights as Markdown** puts the same list on the clipboard, to paste anywhere.
+- The note's details (title, authors, year, journal, DOI) are pre-filled from the PDF, and **Look up online** fills them from Crossref. Notes follow [SOURCE_NOTES.md](SOURCE_NOTES.md), the format Verity Write uses to cite sources and build bibliographies, and that the research bot uses for its AI reading notes.
+
 ## Setup
 
 ### Windows 10 / 11

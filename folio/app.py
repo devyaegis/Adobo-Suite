@@ -117,6 +117,10 @@ class MainWindow(QMainWindow):
         self.a_props = self.act("Document Properties…", g(self.properties), "Ctrl+I")
         self.a_export_text = self.act("Export Text…", g(self.export_text))
         self.a_export_img = self.act("Export Pages as Images…", g(self.export_images))
+        self.a_export_notes = self.act("Export Highlights && Notes to Markdown…", g(self.export_notes),
+                                       "Ctrl+Shift+M", "Write your highlights and notes (with page numbers) to a "
+                                       "Markdown note, e.g. in Obsidian")
+        self.a_copy_notes = self.act("Copy Highlights as Markdown", g(self.copy_notes))
         self.a_quit = self.act("&Quit", self.close, QKeySequence.Quit)
 
         self.a_undo = self.act("Undo", g(lambda: self.model().undo()), QKeySequence.Undo)
@@ -212,6 +216,7 @@ class MainWindow(QMainWindow):
         f.addActions([self.a_save, self.a_save_as, self.a_optimize])
         f.addSeparator()
         f.addActions([self.a_export_text, self.a_export_img, self.a_print])
+        f.addActions([self.a_export_notes, self.a_copy_notes])
         f.addSeparator()
         f.addActions([self.a_props, self.a_close, self.a_quit])
         e = mb.addMenu("&Edit")
@@ -766,6 +771,17 @@ class MainWindow(QMainWindow):
                 QMessageBox.information(self, "Downsample", "Needs a newer PyMuPDF (1.24+).")
             else:
                 self.statusBar().showMessage("Images downsampled. Save to keep.", 6000)
+
+    def export_notes(self):
+        from .notes_export import export_note
+        path = export_note(self, self.model(), self.settings)
+        if path:
+            self.statusBar().showMessage(f"Wrote {path}", 6000)
+
+    def copy_notes(self):
+        from .notes_export import copy_highlights
+        n = copy_highlights(self, self.model())
+        self.statusBar().showMessage(f"Copied {n} highlight(s) and note(s) as Markdown", 5000)
 
     def export_text(self):
         m = self.model()
