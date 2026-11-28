@@ -85,11 +85,22 @@ def ollama(prompt: str, system: str, model: str, timeout=600) -> str:
 
 
 def ollama_ok() -> bool:
+    return ollama_models() is not None
+
+
+def ollama_models() -> list[str] | None:
+    """Installed model names, or None if Ollama can't be reached."""
     try:
-        with urllib.request.urlopen(f"{HOST}/api/tags", timeout=3):
-            return True
+        with urllib.request.urlopen(f"{HOST}/api/tags", timeout=3) as r:
+            return [m.get("name", "") for m in json.load(r).get("models", [])]
     except Exception:
-        return False
+        return None
+
+
+def has_model(installed: list[str], model: str) -> bool:
+    """'llama3.2' matches 'llama3.2:latest', as Ollama itself does."""
+    want = model if ":" in model else model + ":latest"
+    return any(name in (model, want) for name in installed)
 
 
 def page_texts(pdf: str) -> list[tuple[str, str]]:
@@ -191,44 +202,111 @@ def process(pdf: str, notes: str, model: str, use_ai: bool, online: bool, fullte
     return path
 
 
+def describe_error(e: Exception, model: str) -> str:
+    """A short, human reason for a failed PDF."""
+    import urllib.error
+    if isinstance(e, urllib.error.HTTPError) and e.code == 404:
+        return f"the model “{model}” isn't installed. Run: ollama pull {model}"
+    if isinstance(e, urllib.error.URLError):
+        return f"lost the connection to Ollama at {HOST} ({e.reason})"
+    if isinstance(e, TimeoutError):
+        return "Ollama took too long to answer. Try a smaller --chunk-words or a smaller model"
+    return str(e) or e.__class__.__name__
+
+
+def positive_int(s: str) -> int:
+    try:
+        n = int(s)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"expected a whole number, got “{s}”") from None
+    if n < 100:
+        raise argparse.ArgumentTypeError("use at least 100 words per step")
+    return n
+
+
+EXAMPLES = """examples:
+  gisa paper.pdf                                  one PDF, notes go to the remembered folder (or ./notes)
+  gisa papers/ --notes "D:/Vault/Sources"         every PDF in a folder, into your Obsidian vault
+  gisa paper.pdf --online --fulltext              fill details from Crossref, also save the full text
+  gisa paper.pdf --no-ai                          details and links only; Ollama not needed
+
+Ollama is read from $OLLAMA_HOST (default http://127.0.0.1:11434). The notes folder and model are remembered
+in ~/.gisa.json."""
+
+
 def main(argv=None):
+    for stream in (sys.stdout, sys.stderr):      # “•” and “→” must not crash a redirected Windows console
+        try:
+            stream.reconfigure(errors="replace")
+        except (AttributeError, ValueError):
+            pass
     cfg = load_config()
-    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("pdfs", nargs="+", help="PDF files (or folders of PDFs)")
-    ap.add_argument("--notes", default=os.environ.get("RESEARCH_NOTES_DIR") or cfg.get("notes"),
+    ap = argparse.ArgumentParser(prog="gisa", description=__doc__.split("\n\n")[0], epilog=EXAMPLES,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("pdfs", nargs="+", metavar="PDF", help="PDF files, or folders of PDFs")
+    ap.add_argument("--notes", metavar="DIR", default=os.environ.get("RESEARCH_NOTES_DIR") or cfg.get("notes"),
                     help="folder for the notes, e.g. your Obsidian vault's Sources folder (remembered)")
-    ap.add_argument("--model", default=os.environ.get("RESEARCH_MODEL") or cfg.get("model") or "llama3.2")
+    ap.add_argument("--model", default=os.environ.get("RESEARCH_MODEL") or cfg.get("model") or "llama3.2",
+                    help="Ollama model for the analysis (remembered; default %(default)s)")
     ap.add_argument("--no-ai", action="store_true", help="only details + links, no AI analysis")
     ap.add_argument("--online", action="store_true", help="fill details from Crossref (sends DOI/title only)")
     ap.add_argument("--fulltext", action="store_true", help="also write <citekey>.fulltext.md with page sections")
-    ap.add_argument("--chunk-words", type=int, default=1500, help="words per AI reading step (smaller = slower, "
-                                                                   "fits small models)")
+    ap.add_argument("--chunk-words", type=positive_int, default=1500, metavar="N",
+                    help="words per AI reading step; smaller fits small models but is slower (default %(default)s)")
     a = ap.parse_args(argv)
-    notes = os.path.abspath(a.notes or os.path.join(os.getcwd(), "notes"))
-    os.makedirs(notes, exist_ok=True)
-    cfg.update({"notes": notes, "model": a.model})
-    save_config(cfg)
     files = []
     for p in a.pdfs:
         if os.path.isdir(p):
-            files += [os.path.join(p, f) for f in sorted(os.listdir(p)) if f.lower().endswith(".pdf")]
-        elif p.lower().endswith(".pdf") and os.path.exists(p):
+            found = [os.path.join(p, f) for f in sorted(os.listdir(p)) if f.lower().endswith(".pdf")]
+            if not found:
+                print(f"skip {p}: no PDFs in this folder", file=sys.stderr)
+            files += found
+        elif not os.path.exists(p):
+            print(f"skip {p}: file not found", file=sys.stderr)
+        elif p.lower().endswith(".pdf"):
             files.append(p)
         else:
-            print(f"skip {p}: not a PDF")
+            print(f"skip {p}: not a PDF", file=sys.stderr)
+    if not files:
+        print("Nothing to do: give one or more PDF files or folders (see gisa --help).", file=sys.stderr)
+        return 2
     use_ai = not a.no_ai
-    if use_ai and not ollama_ok():
-        print(f"Ollama isn't reachable at {HOST}. Start it (ollama serve / docker compose up -d) or use --no-ai.")
+    if use_ai:
+        installed = ollama_models()
+        if installed is None:
+            print(f"Ollama isn't reachable at {HOST}. Start it (ollama serve, or docker compose up -d), "
+                  "or run with --no-ai for details and links only.", file=sys.stderr)
+            return 1
+        if not has_model(installed, a.model):
+            have = ", ".join(installed) or "none"
+            print(f"The model “{a.model}” isn't installed in Ollama (installed: {have}).\n"
+                  f"Run: ollama pull {a.model}   or choose one with --model.", file=sys.stderr)
+            return 1
+    notes = os.path.abspath(a.notes or os.path.join(os.getcwd(), "notes"))
+    try:
+        os.makedirs(notes, exist_ok=True)
+    except OSError as e:
+        print(f"Can't use the notes folder {notes}: {e.strerror or e}", file=sys.stderr)
         return 1
+    cfg.update({"notes": notes, "model": a.model})
+    save_config(cfg)
     print(f"Notes folder: {notes}")
-    for f in files:
-        print(f"• {os.path.basename(f)}")
-        try:
-            out = process(f, notes, a.model, use_ai, a.online, a.fulltext, a.chunk_words, print)
-            print(f"  → {out}")
-        except Exception as e:  # noqa: BLE001 - keep going with the other PDFs
-            print(f"  ! failed: {e}")
-    return 0
+    failed = 0
+    try:
+        for f in files:
+            print(f"• {os.path.basename(f)}")
+            try:
+                out = process(f, notes, a.model, use_ai, a.online, a.fulltext, a.chunk_words, print)
+                print(f"  → {out}")
+            except Exception as e:  # noqa: BLE001 - keep going with the other PDFs
+                failed += 1
+                print(f"  ! failed: {describe_error(e, a.model)}")
+    except KeyboardInterrupt:
+        print("\nStopped. Notes written so far are kept.")
+        return 130
+    if failed:
+        print(f"{failed} of {len(files)} PDF(s) failed.")
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":
