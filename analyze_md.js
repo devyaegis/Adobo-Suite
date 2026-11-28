@@ -62,7 +62,7 @@ function promptUser() {
         const timeoutId = setTimeout(() => controller.abort(), 1800000);
 
         try {
-            const response = await fetch('http://ollama-backend:11434/api/chat', {
+            const response = await fetch((process.env.OLLAMA_HOST || 'http://ollama-backend:11434').replace(/\/$/, '') + '/api/chat', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ model: modelName, messages: executionPayload, stream: false }),

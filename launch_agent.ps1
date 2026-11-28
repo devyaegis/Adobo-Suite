@@ -48,6 +48,13 @@ switch ($Mode) {
         $Choice = Read-Host "`nEnter name of the markdown file to load (include .md)"
         docker compose exec -it workspace node analyze_md.js "./2-research-writer/$Choice"
     }
+    "note" {
+        # Runs on the host (no container needed); uses Ollama on localhost:11434 (Docker or native).
+        $Host.UI.RawUI.WindowTitle = "Pipeline: PDF to research note"
+        $File = Read-Host "`nPDF file or folder of PDFs"
+        python "$PSScriptRoot\research_note.py" $File.Trim('"')
+        Read-Host "`nPress Enter to exit pipeline"
+    }
     Default {
         Write-Host "No parameter specified. Exiting workspace." -ForegroundColor Red
         Start-Sleep -Seconds 2

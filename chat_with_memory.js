@@ -40,7 +40,7 @@ function askQuestion() {
 
         try {
             // Send the entire tracked history array straight down into the Ollama container endpoint
-            const response = await fetch('http://ollama-backend:11434/api/chat', {
+            const response = await fetch((process.env.OLLAMA_HOST || 'http://ollama-backend:11434').replace(/\/$/, '') + '/api/chat', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ model: modelName, messages: conversationHistory, stream: false })
