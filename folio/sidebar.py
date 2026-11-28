@@ -101,6 +101,8 @@ class ThumbList(QListWidget):
             self._pending.remove(i)
             if i >= self.count():
                 continue
+            if renderer.is_held(i):
+                continue        # edited: redrawn when the workers have the new version (they say "dropped")
             if renderer.is_clean(i) and i not in self._failed:
                 renderer.request("thumb", i, self._zoom(i), self._key(i), 1_000_000 + i)
                 continue

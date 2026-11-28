@@ -8,6 +8,10 @@ How it stays correct:
 - Each change makes a new document version: the model's current bytes (kept for undo anyway). A worker
   gets the bytes through its pipe with its first job for that version, so nothing is written to disk
   (no temp files to leak, no decrypted copies of protected PDFs).
+- Serialising a big file takes ~150 ms, so after a page edit the new version is made once the user
+  pauses (SYNC_DELAY_MS, never while a mouse button is down). Until then the edited pages are "held":
+  workers never render them (they would show the old content); views show a preview of the edit.
+  When the bytes are already known (undo/redo, structural changes), the version is made at once.
 - Results carry the version and the caller's key; outdated ones are discarded.
 - Every request is answered exactly once: `result` (image, or None = failed: render it yourself) or
   `dropped` (abandoned because the document changed or it's no longer wanted: ask again if needed).
@@ -27,12 +31,14 @@ import tempfile
 import threading
 import time
 
-from PySide6.QtCore import QObject, QTimer, Signal
+from PySide6.QtCore import QObject, Qt, QTimer, Signal
 from PySide6.QtGui import QImage
+from PySide6.QtWidgets import QApplication
 
 IDLE_STOP_S = 90        # stop worker processes after this long without work
 JOB_TIMEOUT_S = 30      # a render that takes longer is treated as hung
 MAX_FAILURES = 6        # net failures (each success pays one back) before giving up on workers
+SYNC_DELAY_MS = 400     # after a page edit, wait for a pause this long before re-serialising the file
 _LIVE_PROCS: set = set()
 _ids = itertools.count(1)
 
@@ -155,6 +161,7 @@ class RenderService(QObject):
         self.version = 0
         self._data: bytes | None = None             # the current version's document bytes
         self.dirty: set[int] = set()                 # pages workers can't render correctly (fallback only)
+        self.held: set[int] = set()                  # pages edited since the version workers have
         self.failures = 0
         self._last_use = time.monotonic()
         self._arrived.connect(self._on_arrived)
@@ -162,6 +169,9 @@ class RenderService(QObject):
         self._timer = QTimer(self)
         self._timer.setInterval(2000)
         self._timer.timeout.connect(self._housekeeping)
+        self._sync_timer = QTimer(self)
+        self._sync_timer.setSingleShot(True)
+        self._sync_timer.timeout.connect(self._sync_now)
 
     # ---------- state ----------
     def activate(self) -> bool:
@@ -178,7 +188,11 @@ class RenderService(QObject):
         return True
 
     def is_clean(self, page: int) -> bool:
-        return self.active and page not in self.dirty
+        return self.active and page not in self.dirty and page not in self.held
+
+    def is_held(self, page: int) -> bool:
+        """Edited, and the workers don't have the new version yet: show a preview, don't render."""
+        return self.active and page in self.held
 
     def _drop_pending(self, keys=None):
         keys = list(self.pending) if keys is None else [k for k in keys if k in self.pending]
@@ -191,10 +205,34 @@ class RenderService(QObject):
         self._data = self.model.current_bytes()
         self.version += 1
         self.dirty.clear()
+        released = sorted(self.held)
+        self.held.clear()
+        self._sync_timer.stop()
         self._drop_pending()
+        for p in released:                 # callers waiting on these pages can ask now
+            self.dropped.emit("view", p)
+            self.dropped.emit("thumb", p)
+
+    def _sync_now(self):
+        if not self.active or not self.held:
+            return
+        if QApplication.mouseButtons() != Qt.NoButton:   # mid-drag: try again shortly
+            self._sync_timer.start(150)
+            return
+        try:
+            self._new_version()
+        except Exception:  # noqa: BLE001
+            self._disable()
 
     def _on_change(self, structural):
         if not self.active:
+            return
+        pages = self.model.last_pages
+        if pages is not None and not structural and not self.model.has_current_bytes():
+            # page edit: serialising now would freeze the UI, so hold these pages until the user pauses
+            self.held |= set(pages)
+            self._drop_pending([k for k in self.pending if k[1] in pages])
+            self._sync_timer.start(SYNC_DELAY_MS)
             return
         try:
             self._new_version()
@@ -207,9 +245,12 @@ class RenderService(QObject):
             self._drop_pending([k for k in self.pending if k[1] in pages])
 
     # ---------- requests ----------
-    def request(self, tag: str, page: int, scale: float, key, priority: float):
-        """Ask for page `page` rendered at `scale`. Duplicate requests just update the priority."""
-        if not self.active or page in self.dirty:
+    def request(self, tag: str, page: int, scale: float, key, priority: float, annots=True):
+        """Ask for page `page` rendered at `scale` (annots=False: the page content without any
+        annotations). Duplicate requests just update the priority."""
+        # "base" (content without annotations) is allowed while a page is held: annotation edits don't
+        # change the content, and views check for content edits themselves
+        if not self.active or page in self.dirty or (page in self.held and tag != "base"):
             self.dropped.emit(tag, page)
             return
         self._last_use = time.monotonic()
@@ -218,7 +259,7 @@ class RenderService(QObject):
             if j and j["tag"] == tag and j["page"] == page and j["key"] == key and j["version"] == self.version:
                 return
         self.pending[(tag, page)] = {"tag": tag, "page": page, "scale": scale, "key": key, "prio": priority,
-                                     "version": self.version}
+                                     "version": self.version, "annots": bool(annots)}
         self._pump()
 
     def retain(self, tag: str, pages):
@@ -243,7 +284,7 @@ class RenderService(QObject):
             job = self.pending.pop(k)
             job["id"] = next(_ids)
             msg = {"op": "render", "id": job["id"], "version": job["version"], "page": job["page"],
-                   "scale": job["scale"], "password": self.model.password}
+                   "scale": job["scale"], "password": self.model.password, "annots": job["annots"]}
             if w.version != job["version"]:
                 msg["data"] = self._data
             w.job = job
@@ -287,7 +328,8 @@ class RenderService(QObject):
         else:
             worker.ok = True
             self.failures = max(0, self.failures - 1)
-            if job["version"] == self.version and job["page"] not in self.dirty:
+            ok_page = job["page"] not in self.dirty and (job["page"] not in self.held or job["tag"] == "base")
+            if job["version"] == self.version and ok_page:
                 img = QImage(msg["samples"], msg["w"], msg["h"], msg["stride"], QImage.Format_RGB888).copy()
                 self.result.emit(job["tag"], job["page"], job["key"], img)
             else:
@@ -295,7 +337,7 @@ class RenderService(QObject):
         self._pump()
 
     def _answer_failed(self, job):
-        if job["version"] == self.version and self.active:
+        if job["version"] == self.version and self.active and (job["page"] not in self.held or job["tag"] == "base"):
             self.result.emit(job["tag"], job["page"], job["key"], None)
         else:
             self.dropped.emit(job["tag"], job["page"])
@@ -329,6 +371,12 @@ class RenderService(QObject):
         self.broken = True
         self.active = False
         self._timer.stop()
+        self._sync_timer.stop()
+        released = sorted(self.held)
+        self.held.clear()
+        for p in released:                 # views/thumbnails render these themselves now
+            self.dropped.emit("view", p)
+            self.dropped.emit("thumb", p)
         jobs = list(self.pending.values())
         self.pending.clear()
         for w in self.workers:
@@ -342,6 +390,8 @@ class RenderService(QObject):
 
     def shutdown(self):
         self._timer.stop()
+        self._sync_timer.stop()
+        self.held.clear()
         self.active = False
         self.pending.clear()
         for w in self.workers:

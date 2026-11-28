@@ -55,7 +55,8 @@ def serve():
                 raise RuntimeError("document version not loaded")
             page = doc[msg["page"]]
             s = msg["scale"]
-            pix = page.get_pixmap(matrix=pymupdf.Matrix(s, s), alpha=False, annots=True)
+            # annots=False: the page content alone (used under previews); never changes the document
+            pix = page.get_pixmap(matrix=pymupdf.Matrix(s, s), alpha=False, annots=bool(msg.get("annots", True)))
             res = {"id": msg["id"], "w": pix.width, "h": pix.height, "stride": pix.stride, "samples": pix.samples}
         except Exception as e:  # noqa: BLE001 - report, keep serving
             res = {"id": msg["id"], "error": f"{type(e).__name__}: {e}"}

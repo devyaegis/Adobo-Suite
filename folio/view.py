@@ -154,6 +154,7 @@ class InlineEditor(QPlainTextEdit):
             return
         self._done = True
         text = self.toPlainText()
+        self.snapshot = None if cancel else (self.grab(), QRectF(self.geometry()))
         self.hide()
         self.deleteLater()
         self._on_done(None if cancel else text, self.spec)
@@ -200,6 +201,31 @@ def _pm_bytes(pm: QPixmap) -> int:
     return pm.width() * pm.height() * 4
 
 
+_ICC_ON = None
+
+
+def _icc_on() -> bool:
+    """Is MuPDF's ICC colour management on? (PyMuPDF can set it but not read it, so test once.)
+
+    With ICC on, an annotation drawn on its own (with transparency) gets a colour conversion that the
+    whole-page render doesn't; drawing such overlays with ICC off matches the page render (<= 5/255).
+    """
+    global _ICC_ON
+    if _ICC_ON is None:
+        try:
+            d = pymupdf.open()
+            page = d.new_page(width=20, height=20)
+            a = page.add_rect_annot(pymupdf.Rect(2, 2, 18, 18))
+            a.set_colors(stroke=(1, 0, 0), fill=(1, 0, 0))
+            a.update()
+            pix = page.load_annot(a.xref).get_pixmap(alpha=True)
+            _ICC_ON = tuple(pix.pixel(pix.width // 2, pix.height // 2)[:3]) != (255, 0, 0)
+            d.close()
+        except Exception:  # noqa: BLE001
+            _ICC_ON = False
+    return _ICC_ON
+
+
 class DocView(QScrollArea):
     page_changed = Signal(int)
     zoom_changed = Signal(float)
@@ -234,6 +260,14 @@ class DocView(QScrollArea):
         self._sizes = None          # cached page geometry (reset on structural changes)
         self._tops: list = []
         self._bg: dict = {}         # page -> pixmap override (page rendered without the object being edited)
+        # Heavy documents: an edit shows at once as a preview (what the drag/editor showed), until the
+        # exact render arrives. A preview is only valid for the page version it was made for.
+        self._preview: dict = {}    # page -> {"pv", "pm", "look", "early"}, see _edit_page
+        self._bases: dict = {}      # page -> (key, QPixmap): page content without annotations (workers)
+        self._ovcache: dict = {}    # (page, xref) -> (object source, look, overlay): objects drawn alone
+        self._content_edit_v: dict = {}   # page -> renderer version made stale by a content edit
+        self._bg_wait: dict = {}    # page -> xref whose drag/edit background is still being rendered
+        self._editor_shot = None    # (QPixmap, QRectF) of the inline editor that just closed
         self._words: dict = {}
         self._links: dict = {}
         self._pages = []
@@ -438,11 +472,11 @@ class DocView(QScrollArea):
     def _key(self, i):
         return (self.model.page_version(i), round(self.zoom, 4), self.night, self.devicePixelRatioF())
 
-    def _render(self, page):
+    def _render(self, page, annots=True):
         dpr = self.devicePixelRatioF()
         s = self.scale * dpr
         t0 = time.perf_counter()
-        pix = page.get_pixmap(matrix=pymupdf.Matrix(s, s), alpha=False, annots=True)
+        pix = page.get_pixmap(matrix=pymupdf.Matrix(s, s), alpha=False, annots=annots)
         img = QImage(pix.samples, pix.width, pix.height, pix.stride, QImage.Format_RGB888).copy()
         self._last_render_ms = (time.perf_counter() - t0) * 1000
         return self._to_pixmap(img, dpr)
@@ -486,6 +520,27 @@ class DocView(QScrollArea):
         return qp
 
     def _on_rendered(self, tag, i, key, img):
+        if tag == "base":
+            if img is None or i >= len(self._pages) or key != self._base_key(i) or not self._base_ok(i):
+                return
+            self._bases[i] = (key, self._to_pixmap(img, key[1][2]))
+            while len(self._bases) > 3:
+                self._bases.pop(next(iter(self._bases)))
+            xref = self._bg_wait.get(i)
+            if xref is not None and i in self._bg:            # a drag/edit is using a stand-in
+                bg = self._without(i, xref)
+                if bg is not None:
+                    self._bg[i] = bg
+                    del self._bg_wait[i]
+                    self.canvas.update(self._pages[i]["rect"].toAlignedRect())
+            c = self._preview.get(i)
+            if c and not c.get("early") and not c.get("exact") and c["pv"] == self.model.page_version(i) \
+                    and c["look"] == self._look(i) and not self._has_widgets(i):
+                pm = self._with_objects(i, self._base(i))       # e.g. a drop made on a stand-in
+                if pm is not None:
+                    self._preview[i] = dict(c, pm=pm, exact=True)
+                    self.canvas.update(self._pages[i]["rect"].toAlignedRect())
+            return
         if tag != "view":
             return
         self._requested.pop(i, None)
@@ -501,11 +556,19 @@ class DocView(QScrollArea):
 
     def _on_dropped(self, tag, i):
         """The background renderer abandoned a request (document changed / no longer wanted)."""
+        if tag == "base":
+            # still needed (an object is selected or being dragged/edited)? ask again; _want_base only
+            # asks when the renderer can do it, so this can't loop
+            if 0 <= i < len(self._pages) and (i in self._bg_wait or (self.sel and self.sel["page"] == i)):
+                self._want_base(i)
+            return
         if tag != "view":
             return
         self._requested.pop(i, None)
         if 0 <= i < len(self._pages):
             self.canvas.update(self._pages[i]["rect"].toAlignedRect())   # asks again if still in view
+            if self.sel and self.sel["page"] == i and self.model.renderer.active:
+                self._prefetch_without(i, self.sel["xref"])                # e.g. the page was held by an edit
 
     def _request(self, i, priority):
         key = self._key(i)
@@ -515,27 +578,296 @@ class DocView(QScrollArea):
         self.model.renderer.request("view", i, self.scale * self.devicePixelRatioF(), key, priority)
 
     def _render_without(self, i, xref):
-        """Page i rendered with one annotation hidden (used while dragging / editing it)."""
-        page = self.model.doc[i]
-        a = annots.get(page, xref)
-        if a is None:
+        """Page i without one annotation (background while dragging / editing it), rendered here.
+
+        The object is hidden in a throwaway copy of the document, so the document is never touched.
+        (Hiding it in the document itself made MuPDF regenerate its appearance, losing custom
+        appearances such as stamps from other apps, and that change could be saved.)
+        """
+        if xref not in [a.xref for a in self.model.doc[i].annots()]:
             return self._pixmap(i)
-        flags = a.flags
-        a.set_flags(flags | pymupdf.PDF_ANNOT_IS_HIDDEN)
+        # A throwaway copy made from the document's bytes (kept for undo anyway), so object numbers
+        # match. (Copying the page with insert_pdf would strip /P from the original's annotations.)
+        tmp = pymupdf.open("pdf", self.model.current_bytes())
         try:
+            if tmp.needs_pass:
+                tmp.authenticate(self.model.password or "")
+            page = tmp[i]
+            a = page.load_annot(xref)
+            if a is None:
+                return self._pixmap(i)
+            a.set_flags(a.flags | pymupdf.PDF_ANNOT_IS_HIDDEN)   # changes the copy, never the document
             return self._render(page)
         finally:
-            a.set_flags(flags)
+            tmp.close()
 
-    def _crop(self, i, wrect: QRectF) -> QPixmap:
-        pm = self._pixmap(i)
-        dpr = pm.devicePixelRatio()
+    def _crop(self, i, wrect: QRectF) -> QPixmap | None:
+        pm = self._display_pixmap(i) if self.model.renderer.active else self._pixmap(i)
+        if pm is None:
+            return None
         pr = self._pages[i]["rect"]
-        r = QRect(int((wrect.left() - pr.left()) * dpr), int((wrect.top() - pr.top()) * dpr),
-                  int(wrect.width() * dpr), int(wrect.height() * dpr))
+        sx, sy = pm.width() / max(pr.width(), 1), pm.height() / max(pr.height(), 1)   # pixels per widget px
+        r = QRect(int((wrect.left() - pr.left()) * sx), int((wrect.top() - pr.top()) * sy),
+                  int(wrect.width() * sx), int(wrect.height() * sy))
         out = pm.copy(r)
-        out.setDevicePixelRatio(dpr)
+        out.setDevicePixelRatio(sx)
         return out
+
+    # ---------- previews (heavy documents) ----------
+    # After an edit of page i, a preview is shown until the exact page arrives (pixel-identical in
+    # tests, so swapping is invisible). It never decodes the page here and never modifies the document:
+    #  - objects only added: the current exact image + the new objects drawn on top (they're topmost);
+    #  - objects changed/removed: the page content without annotations (a worker renders it with
+    #    annotations off) + every object drawn alone by MuPDF, in page order (overlaps stay right);
+    #  - content edits (Edit Text, whiteout, redact): the editor/drag picture ("early") only.
+    # A preview is valid for one page version and look. "early" ones are shown while an edit is being
+    # recorded (they belong to the version before it).
+    def _look(self, i):
+        return self._key(i)[1:]                       # zoom, night, screen scale
+
+    def _display_pixmap(self, i):
+        """What is on screen for page i: the exact render, a valid preview, or the last render."""
+        hit = self._cache.get(i)
+        if hit and hit[0] == self._key(i):
+            return hit[1]
+        c = self._preview.get(i)
+        if c and c["pv"] == self.model.page_version(i):
+            return c["pm"]
+        return hit[1] if hit else None
+
+    def _valid_preview(self, i, fresh: bool):
+        c = self._preview.get(i)
+        if c is None:
+            return None
+        if c["pv"] != self.model.page_version(i) or (fresh and not c.get("early")) or c["look"][1] != self.night:
+            del self._preview[i]          # the page changed again, the exact page is here, or night mode toggled
+            return None
+        return c["pm"]
+
+    def _exact_now(self, i):
+        """The current page as an exact image at the current look (exact render or exact preview)."""
+        hit = self._cache.get(i)
+        if hit and hit[0] == self._key(i):
+            return hit[1]
+        c = self._preview.get(i)
+        if c and not c.get("early") and c.get("exact") and c["pv"] == self.model.page_version(i) \
+                and c["look"] == self._look(i):
+            return c["pm"]
+        return None
+
+    def _has_widgets(self, i) -> bool:
+        return self.model.doc[i].first_widget is not None
+
+    def _compose_w(self, i, base, overlays=()):
+        """Page-sized pixmap: base, with (pixmap, widget rect[, mode]) overlays drawn on top."""
+        r = self._pages[i]["rect"]
+        local = [(o[0], o[1].translated(-r.left(), -r.top())) + tuple(o[2:]) for o in overlays]
+        return self._compose_local(i, base, local)
+
+    def _compose_local(self, i, base, overlays=()):
+        """Page-sized pixmap: base, with (pixmap, page-local rect[, mode]) overlays drawn on top."""
+        if base is None:
+            return None
+        # Same pixel grid as the base (a page render): never resample it. Overlay rects are in page
+        # units at the current zoom; k maps them onto the base if it was rendered at another zoom.
+        r = self._pages[i]["rect"]
+        out = QPixmap(base.size())
+        out.setDevicePixelRatio(base.devicePixelRatio())
+        out.fill(Qt.white)
+        k = (base.width() / base.devicePixelRatio()) / max(r.width(), 1)
+        painter = QPainter(out)
+        painter.setRenderHint(QPainter.SmoothPixmapTransform)
+        painter.drawPixmap(QPointF(0, 0), base)
+        for item in overlays:
+            pm, wr = item[0], item[1]
+            if pm is None:
+                continue
+            painter.setCompositionMode(item[2] if len(item) > 2 else QPainter.CompositionMode_SourceOver)
+            target = QRectF(wr.left() * k, wr.top() * k, wr.width() * k, wr.height() * k)
+            painter.drawPixmap(target, pm, QRectF(pm.rect()))
+        painter.end()
+        return out
+
+    def _annot_objs(self, i) -> dict:
+        """xref -> object source, in page (drawing) order."""
+        doc = self.model.doc
+        return {a.xref: doc.xref_object(a.xref) for a in doc[i].annots()}
+
+    def _annot_overlay(self, i, xref):
+        """One object drawn alone by MuPDF (no page decoding), or None if it isn't visible."""
+        page = self.model.doc[i]
+        a = page.load_annot(xref)
+        if a is None or a.type[0] in (pymupdf.PDF_ANNOT_POPUP, pymupdf.PDF_ANNOT_LINK, pymupdf.PDF_ANNOT_WIDGET) \
+                or a.flags & (pymupdf.PDF_ANNOT_IS_HIDDEN | pymupdf.PDF_ANNOT_IS_NO_VIEW):
+            return None
+        dpr = self.devicePixelRatioF()
+        s = self.scale * dpr
+        icc = _icc_on()
+        if icc:
+            pymupdf.TOOLS.set_icc(False)
+        try:
+            pix = a.get_pixmap(matrix=pymupdf.Matrix(s, s), alpha=True)
+        finally:
+            if icc:
+                pymupdf.TOOLS.set_icc(True)
+        # MuPDF's transparent pixmaps are premultiplied
+        fmt = QImage.Format_RGBA8888_Premultiplied if pix.n == 4 else QImage.Format_RGB888
+        img = QImage(pix.samples, pix.width, pix.height, pix.stride, fmt).copy()
+        highlight = a.type[0] == pymupdf.PDF_ANNOT_HIGHLIGHT
+        mode = QPainter.CompositionMode_Multiply if highlight else QPainter.CompositionMode_SourceOver
+        if self.night:                     # inverted page: multiply becomes screen
+            img.invertPixels(QImage.InvertRgb)
+            if highlight:
+                mode = QPainter.CompositionMode_Screen
+        pm = QPixmap.fromImage(img)
+        pm.setDevicePixelRatio(dpr)
+        return pm, (pix.x, pix.y), mode          # device-pixel position on the page render
+
+    def _overlay(self, i, xref, src):
+        """_annot_overlay, cached while the object and the look stay the same."""
+        look = self._look(i)
+        hit = self._ovcache.get((i, xref))
+        if hit and hit[0] == src and hit[1] == look:
+            return hit[2]
+        ov = self._annot_overlay(i, xref)
+        if len(self._ovcache) > 500:
+            self._ovcache = {k: v for k, v in self._ovcache.items() if k[0] == i}
+        self._ovcache[(i, xref)] = (src, look, ov)
+        return ov
+
+    def _overlay_items(self, i, xrefs_srcs):
+        dpr = self.devicePixelRatioF()
+        items = []
+        for xref, src in xrefs_srcs:
+            ov = self._overlay(i, xref, src)
+            if ov is not None:
+                pm, (x, y), mode = ov
+                items.append((pm, QRectF(x / dpr, y / dpr, pm.width() / dpr, pm.height() / dpr), mode))
+        return items
+
+    def _with_objects(self, i, base, exclude=frozenset()):
+        """base (page content without annotations) + every visible object except `exclude`."""
+        if base is None or self.model.doc[i].rotation:
+            return None
+        objs = self._annot_objs(i)
+        return self._compose_local(i, base, self._overlay_items(i, [(x, src) for x, src in objs.items()
+                                                                     if x not in exclude]))
+
+    # ---- the page content without annotations, from a worker
+    def _base_key(self, i):
+        return (self.model.renderer.version, self._look(i))
+
+    def _base_ok(self, i) -> bool:
+        """Is the workers' version's content of page i the current content? (Content edits since then
+        make it stale until the workers get the new version.)"""
+        r = self.model.renderer
+        return r.active and i not in r.dirty and r.version > self._content_edit_v.get(i, -1)
+
+    def _base(self, i):
+        hit = self._bases.get(i)
+        return hit[1] if hit and hit[0] == self._base_key(i) and self._base_ok(i) else None
+
+    def _want_base(self, i):
+        """Have a worker render page i without annotations (for drags/edits/deletes of its objects)."""
+        if not self._base_ok(i) or self._base(i) is not None or self.model.doc[i].rotation \
+                or self._has_widgets(i):
+            return
+        self.model.renderer.request("base", i, self.scale * self.devicePixelRatioF(), self._base_key(i), -1,
+                                    annots=False)
+
+    def _without(self, i, xref):
+        """Heavy documents: page i as it is now, minus object xref, if it can be built right now."""
+        return self._with_objects(i, self._base(i), exclude={xref})
+
+    def _prefetch_without(self, i, xref):
+        if self.model.renderer.active and xref is not None:
+            self._want_base(i)
+
+    def _cached_without(self, i, xref):
+        return self._without(i, xref) if self.model.renderer.active else None
+
+    def _background_without(self, i, xref):
+        """Page i without object xref, for drags and editing. Never decodes a heavy page here: until the
+        worker's base arrives, the current image is used (the object then also shows at its place)."""
+        if not self.model.renderer.active:
+            return self._render_without(i, xref)
+        bg = self._without(i, xref)
+        if bg is None:
+            self._want_base(i)
+            self._bg_wait[i] = xref
+            bg = self._display_pixmap(i)
+        return bg
+
+    # ---- edits
+    def _after_edit_image(self, i, shown, before, allow_inexact=False):
+        """Exact image of page i after an object edit, built without decoding the page; or None.
+        allow_inexact: only draw new topmost objects over `shown` (no base needed)."""
+        if self.model.doc[i].rotation or self._has_widgets(i):
+            return None
+        after = self._annot_objs(i)
+        order = list(after)
+        removed = set(before) - set(after)
+        modified = {x for x in after if x in before and before[x] != after[x]}
+        added = [x for x in order if x not in before]
+        if not removed and not modified and shown is not None and \
+                all(order.index(x) >= len(order) - len(added) for x in added):
+            # only new objects, all on top: draw them over the current image
+            return self._compose_local(i, shown, self._overlay_items(i, [(x, after[x]) for x in added]))
+        if allow_inexact:
+            return None
+        base = self._base(i)
+        if base is None:
+            self._want_base(i)
+            return None
+        return self._compose_local(i, base, self._overlay_items(i, list(after.items())))
+
+    def _edit_page(self, i, fn, early=None, content=False, coalesce=None):
+        """model.edit(fn, pages=[i]). On heavy documents the result shows at once: `early` (a picture
+        shown while the edit is recorded), then for object edits an exact image of the result."""
+        r = self.model.renderer
+        if not r.active:
+            return self.model.edit(fn, pages=[i], coalesce=coalesce)
+        shown = None if content else self._exact_now(i)
+        before = None if content else self._annot_objs(i)
+        prev = self._preview.get(i)                          # e.g. the picture of an Edit Text
+        prev = prev["pm"] if prev and prev["pv"] == self.model.page_version(i) and \
+            prev["look"] == self._look(i) and not prev.get("early") else None
+        if early is not None:
+            self._preview[i] = {"pv": self.model.page_version(i), "pm": early, "look": self._look(i),
+                                "early": True}
+            self.canvas.repaint()
+        try:
+            result = self.model.edit(fn, pages=[i], coalesce=coalesce)
+        except Exception:
+            self._preview.pop(i, None)
+            raise
+        pm, exact = None, False
+        if content:
+            self._content_edit_v[i] = r.version
+        else:
+            try:
+                pm = self._after_edit_image(i, shown, before)
+                exact = pm is not None
+            except Exception:  # noqa: BLE001 - a preview is optional; the exact page still comes
+                pm = None
+        if pm is None and early is None and prev is not None and not content:
+            # no exact image yet (e.g. the base is stale after Edit Text): keep the previous picture,
+            # with any new topmost objects drawn on it, rather than showing the page before both edits
+            try:
+                pm = self._after_edit_image(i, prev, before, allow_inexact=True)
+            except Exception:  # noqa: BLE001
+                pm = None
+            pm = pm if pm is not None else prev
+        if pm is None:
+            pm = early
+        if pm is not None:
+            self._preview[i] = {"pv": self.model.page_version(i), "pm": pm, "look": self._look(i),
+                                "early": False, "exact": exact}
+        else:
+            self._preview.pop(i, None)
+        if 0 <= i < len(self._pages):
+            self.canvas.update(self._pages[i]["rect"].toAlignedRect())
+        return result
 
     def _visible_pages(self, rect: QRectF) -> list[int]:
         """Pages intersecting rect (page rects are sorted top to bottom, so binary search)."""
@@ -564,10 +896,26 @@ class DocView(QScrollArea):
             r = self._pages[i]["rect"]
             painter.fillRect(r.translated(2, 3), QColor(0, 0, 0, 50))
             cached = self._cache.get(i)
+            fresh = bool(cached and cached[0] == self._key(i))
+            preview = self._valid_preview(i, fresh)
+            can_wait = renderer.is_held(i) or (renderer.is_clean(i) and i not in self._failed)
+            early = preview is not None and self._preview[i].get("early")
             if i in self._bg:
-                painter.drawPixmap(r.topLeft(), self._bg[i])
-            elif cached and cached[0] == self._key(i):
+                bg = self._bg[i]
+                painter.drawPixmap(r, bg, QRectF(bg.rect()))
+            elif preview is not None and (can_wait or early):
+                # the edit is shown right away; the exact page replaces it when it arrives
+                painter.drawPixmap(r, preview, QRectF(preview.rect()))
+                if not fresh and renderer.is_clean(i) and i not in self._failed:
+                    self._request(i, abs(r.center().y() - centre))
+            elif fresh:
                 painter.drawPixmap(r.topLeft(), cached[1])
+            elif renderer.is_held(i):
+                # edited; workers get the new version once the user pauses. Never decode it here.
+                if cached:
+                    painter.drawPixmap(r, cached[1], QRectF(cached[1].rect()))
+                else:
+                    painter.fillRect(r, blank)
             elif renderer.is_clean(i) and i not in self._failed:
                 # rendered in the background; meanwhile show what we have (scaled if the zoom changed)
                 if cached:
@@ -579,6 +927,7 @@ class DocView(QScrollArea):
                 painter.drawPixmap(r.topLeft(), self._pixmap(i))
                 rendered += 1
                 self._failed.discard(i)
+                self._preview.pop(i, None)          # rendered exactly here: a preview isn't needed
             else:
                 if cached:
                     painter.drawPixmap(r, cached[1], QRectF(cached[1].rect()))
@@ -691,6 +1040,12 @@ class DocView(QScrollArea):
     def _on_model_changed(self, structural):
         pages = self.model.last_pages          # pages this change touched (None = all / unknown)
         self._bg.clear()
+        self._bg_wait.clear()
+        if structural or pages is None:
+            self._preview.clear()
+            self._bases.clear()
+            self._ovcache.clear()
+            self._content_edit_v.clear()
         if self.editor is not None and not structural:
             self.relayout()                    # closes the on-page editor, as before (cheap: geometry is cached)
         if structural or pages is None:
@@ -785,6 +1140,8 @@ class DocView(QScrollArea):
             self.sel = {"page": i, "xref": xref}
             self.sel_words, self.sel_page = [], None
             self._refresh_sel()
+            if self.model.renderer.active:
+                self._prefetch_without(i, xref)
         self.canvas.update()
 
     def _refresh_sel(self):
@@ -807,14 +1164,14 @@ class DocView(QScrollArea):
             if a is not None:
                 page.delete_annot(a)
         self.sel = None
-        self.model.edit(fn, pages=[i])
+        self._edit_page(i, fn, early=self._cached_without(i, xref) if self.model.renderer.active else None)
         self.annot_selected.emit(None)
 
     def duplicate_selected(self):
         if not self.sel:
             return
         i, xref = self.sel["page"], self.sel["xref"]
-        new = self.model.edit(lambda d: annots.duplicate(d[i], xref), pages=[i])
+        new = self._edit_page(i, lambda d: annots.duplicate(d[i], xref))
         if new:
             self.select_annot(i, new)
         else:
@@ -829,7 +1186,7 @@ class DocView(QScrollArea):
         def fn(d):
             nx = annots.restyle(d[i], xref, **kw)
             return nx or xref
-        new = self.model.edit(fn, pages=[i])
+        new = self._edit_page(i, fn)
         if new != xref:
             self.select_annot(i, new)
 
@@ -838,7 +1195,7 @@ class DocView(QScrollArea):
         if not self.sel or not (self.sel.get("info") or {}).get("is_text"):
             return
         i, xref = self.sel["page"], self.sel["xref"]
-        new = self.model.edit(lambda d: annots.restyle_text(d[i], xref, **kw), pages=[i])
+        new = self._edit_page(i, lambda d: annots.restyle_text(d[i], xref, **kw))
         if new != xref:
             self.select_annot(i, new)
 
@@ -850,7 +1207,7 @@ class DocView(QScrollArea):
         if not self.sel or not self.sel.get("info", {}).get("movable"):
             return
         i, xref = self.sel["page"], self.sel["xref"]
-        new = self.model.edit(lambda d: annots.move(d[i], xref, dx, dy), pages=[i])
+        new = self._edit_page(i, lambda d: annots.move(d[i], xref, dx, dy), coalesce=("nudge", i))
         self.select_annot(i, new)
 
     def set_tool(self, tool):
@@ -988,6 +1345,8 @@ class DocView(QScrollArea):
             self._drag = {"kind": "click", "page": i, "start": pos}
 
     def _start_xform(self, i, xref, pos, handle):
+        if self.model.renderer.active:
+            self._prefetch_without(i, xref)       # no-op if already prepared
         wr = self.to_widget_rect(i, self._annot_rect(i, xref))
         self._drag = {"kind": "xform", "page": i, "xref": xref, "start": pos, "handle": handle,
                       "orig": QRectF(wr), "cur": QRectF(wr), "moved": False, "img": None}
@@ -995,7 +1354,9 @@ class DocView(QScrollArea):
     def _begin_live_preview(self, d):
         """First real movement of a drag: snapshot the object's look and the page without it."""
         d["img"] = self._crop(d["page"], d["orig"])
-        self._bg[d["page"]] = self._render_without(d["page"], d["xref"])
+        bg = self._background_without(d["page"], d["xref"])
+        if bg is not None:
+            self._bg[d["page"]] = bg
 
     def on_move(self, e):
         pos = e.position()
@@ -1130,16 +1491,20 @@ class DocView(QScrollArea):
                 def fn(doc):
                     a = doc[i].add_ink_annot([pts])
                     annots_style(a, st, fill=False)
-                self.model.edit(fn, pages=[i])
+                self._edit_page(i, fn)
             self.canvas.update()
         elif k == "xform":
-            self._bg.pop(d["page"], None)
+            i = d["page"]
+            bg = self._bg.pop(i, None)
+            self._bg_wait.pop(i, None)
             if d["moved"]:
-                i, xref = d["page"], d["xref"]
+                xref = d["xref"]
                 c = d["cur"]
                 rect = self.band_to_pdf_rect(i, c.topLeft(), c.bottomRight())
+                # shown where it was dropped right away (the drag picture, then the exact object)
+                early = self._compose_w(i, bg, [(d.get("img"), c)]) if self.model.renderer.active else None
                 try:
-                    new = self.model.edit(lambda doc: annots.transform(doc[i], xref, rect), pages=[i])
+                    new = self._edit_page(i, lambda doc: annots.transform(doc[i], xref, rect), early=early)
                     self.select_annot(i, new)
                 except Exception as ex:  # noqa: BLE001
                     self.message.emit(f"Couldn't move that object ({ex})")
@@ -1176,16 +1541,28 @@ class DocView(QScrollArea):
             self.editor.finish()
 
         def done(result, final_spec):
+            self._editor_shot = getattr(holder.get("editor"), "snapshot", None)
             self.editor = None
             self.canvas.setFocus()
             on_done(result, final_spec)
+            self._editor_shot = None
             self.canvas.update()
             self.annot_selected.emit(self.sel.get("info") if self.sel else None)
+        holder = {}
         self.editor = InlineEditor(self.canvas, wrect, text, font, color, bg, multiline, done, min_w,
                                    spec=spec, scale=self.scale)
+        holder["editor"] = self.editor
         if spec is not None:
             self.editor_opened.emit(dict(spec))
         self.canvas.update()
+
+    def _edit_with_editor_preview(self, i, base, shot, fn, content=False):
+        """An edit made in the inline editor: the typed text stays on screen (the editor's picture)
+        while the edit is recorded, then the exact object (or page) follows."""
+        early = None
+        if self.model.renderer.active and shot is not None:
+            early = self._compose_w(i, base, [shot])
+        return self._edit_page(i, fn, early=early, content=content)
 
     def edit_selected_text(self):
         """Type into the selected text box or note."""
@@ -1197,12 +1574,16 @@ class DocView(QScrollArea):
             return
         wr = self.to_widget_rect(i, inf["rect"])
         if inf["is_text"]:
-            self._bg[i] = self._render_without(i, xref)
+            bg = self._background_without(i, xref)
+            if bg is not None:
+                self._bg[i] = bg
             spec = dict(inf["spec"])
             original = dict(spec)
 
             def done(text, final):
-                self._bg.pop(i, None)
+                shot = self._editor_shot
+                bg = self._bg.pop(i, None)
+                self._bg_wait.pop(i, None)
                 if text is None:
                     self.canvas.update()
                     return
@@ -1213,7 +1594,8 @@ class DocView(QScrollArea):
                            if final.get(k) != original.get(k)}
                 if text == original["text"] and not changes:
                     return
-                new = self.model.edit(lambda d: annots.restyle_text(d[i], xref, text=text, **changes), pages=[i])
+                new = self._edit_with_editor_preview(
+                    i, bg, shot, lambda d: annots.restyle_text(d[i], xref, text=text, **changes))
                 self.select_annot(i, new)
             self._open_editor(wr, spec["text"], qfont_spec(spec, self.scale), spec["color"], spec.get("fill"),
                               True, done, spec=spec)
@@ -1225,7 +1607,7 @@ class DocView(QScrollArea):
 
             def done(text, _spec):
                 if text is not None:
-                    self.model.edit(lambda d: annots.set_text(d[i], xref, text), pages=[i])
+                    self._edit_page(i, lambda d: annots.set_text(d[i], xref, text))
             self._open_editor(card, inf["content"], font, (0.1, 0.1, 0.1), (1.0, 0.96, 0.7), True, done, 220)
             self.message.emit("Type your comment — click away or Ctrl+Enter to finish")
 
@@ -1247,9 +1629,9 @@ class DocView(QScrollArea):
             same_style = all(final.get(k) == original.get(k) for k in ("font", "bold", "italic", "size", "color"))
             if text == original["text"] and same_style:
                 return
-            self.model.edit(lambda d: ops.replace_line(
+            self._edit_with_editor_preview(i, self._display_pixmap(i), self._editor_shot, lambda d: ops.replace_line(
                 d[i], line, text.replace("\n", " "), final["size"], final["color"],
-                font=final["font"], bold=final["bold"], italic=final["italic"]), pages=[i])
+                font=final["font"], bold=final["bold"], italic=final["italic"]), content=True)
             self.message.emit("Text updated (Ctrl+Z to undo)")
         self._open_editor(wr, line["text"], qfont_spec(spec, self.scale), shown, bg, False, done,
                           min_w=int(wr.width()) + 4, spec=spec)
@@ -1264,9 +1646,9 @@ class DocView(QScrollArea):
         st = dict(self.style)
         new = None
         if t == "rect":
-            new = self.model.edit(lambda doc: annots_style(doc[i].add_rect_annot(rect), st).xref, pages=[i])
+            new = self._edit_page(i, lambda doc: annots_style(doc[i].add_rect_annot(rect), st).xref)
         elif t == "ellipse":
-            new = self.model.edit(lambda doc: annots_style(doc[i].add_circle_annot(rect), st).xref, pages=[i])
+            new = self._edit_page(i, lambda doc: annots_style(doc[i].add_circle_annot(rect), st).xref)
         elif t in ("line", "arrow"):
             p0, p1 = self.to_pdf(i, d["start"]), self.to_pdf(i, d["pos"])
 
@@ -1281,14 +1663,14 @@ class DocView(QScrollArea):
                     a.update()
                     return a.xref
                 return annots_style(a, st, fill=False).xref
-            new = self.model.edit(fn, pages=[i])
+            new = self._edit_page(i, fn)
         elif t == "redact":
             if QMessageBox.question(self, "Redact", "Permanently remove everything inside this area?\n"
                                     "Text, images and graphics under it are deleted, not just covered.") \
                     == QMessageBox.Yes:
-                self.model.edit(lambda doc: ops.redact(doc[i], rect), pages=[i])
+                self._edit_page(i, lambda doc: ops.redact(doc[i], rect), content=True)
         elif t == "whiteout":
-            self.model.edit(lambda doc: ops.whiteout(doc[i], rect), pages=[i])
+            self._edit_page(i, lambda doc: ops.whiteout(doc[i], rect), content=True)
         if new:
             self.select_annot(i, new)
         self._finish_tool()
@@ -1339,7 +1721,7 @@ class DocView(QScrollArea):
         q = pymupdf.Point(pt) * self._pages[i]["rot"]
         rect = pymupdf.Rect(q.x - w / 2, q.y - h / 2, q.x + w / 2, q.y + h / 2) * self._pages[i]["derot"]
         rect.normalize()
-        new = self.model.edit(lambda doc: annots.add_image_stamp(doc[i], rect, png), pages=[i])
+        new = self._edit_page(i, lambda doc: annots.add_image_stamp(doc[i], rect, png))
         self.select_annot(i, new)
         self.message.emit("Drag to move, pull a corner to resize (Shift keeps proportions)")
         self._finish_tool()
@@ -1356,7 +1738,9 @@ class DocView(QScrollArea):
                 return
             tl = self.to_pdf(i, QPointF(wr.left(), wr.top()))
             final = dict(final, font=fonts.nearest_builtin(final.get("font")))
-            new = self.model.edit(lambda doc: annots.add_text_box(doc[i], tl, text, final, opacity=st["opacity"]), pages=[i])
+            new = self._edit_with_editor_preview(
+                i, self._display_pixmap(i), self._editor_shot,
+                lambda doc: annots.add_text_box(doc[i], tl, text, final, opacity=st["opacity"]))
             self.select_annot(i, new)
         self._finish_tool()
         self._open_editor(wr, "", qfont_spec(spec, self.scale), spec["color"], spec["fill"], True, done,
@@ -1379,7 +1763,7 @@ class DocView(QScrollArea):
                 a.set_colors(stroke=color)
                 a.update()
                 return a.xref
-            self.select_annot(i, self.model.edit(fn, pages=[i]))
+            self.select_annot(i, self._edit_page(i, fn))
         self._finish_tool()
         self._open_editor(card, "", font, (0.1, 0.1, 0.1), (1.0, 0.96, 0.7), True, done, 220)
         self.message.emit("Type your note — click away or Ctrl+Enter to finish")
@@ -1389,7 +1773,7 @@ class DocView(QScrollArea):
             return
         i, rects = self.sel_page, ops.merge_line_rects(self.sel_words)
         color = self.style["highlight"] if kind == "highlight" else self.style["stroke"]
-        self.model.edit(lambda d: ops.add_markup(d[i], kind, rects, color), pages=[i])
+        self._edit_page(i, lambda d: ops.add_markup(d[i], kind, rects, color))
         self.sel_words, self.sel_page = [], None
         self.selection_changed.emit(False)
         self.canvas.update()

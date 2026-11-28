@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import os
 import tempfile
+import time
 
 import pymupdf
 from PySide6.QtCore import QObject, Signal
@@ -21,6 +22,8 @@ OPENABLE = {"pdf", "xps", "oxps", "epub", "cbz", "fb2", "mobi", "svg",
             "png", "jpg", "jpeg", "bmp", "gif", "tif", "tiff", "webp"}
 MAX_UNDO = 30
 MAX_UNDO_BYTES = 250 * 1024 * 1024   # big scanned books: keep fewer steps instead of using GBs
+COALESCE_S = 1.0                     # repeated edits with the same `coalesce` key within this many seconds
+                                     # form one undo step (e.g. nudging an object with the arrow keys)
 
 
 class DocModel(QObject):
@@ -114,7 +117,8 @@ class DocModel(QObject):
 
     # ---------- undo / redo ----------
     def _snapshot(self) -> bytes:
-        return self.doc.tobytes(garbage=0, deflate=False)
+        # no_new_id: don't touch the document while copying it (a plain tobytes() rewrites its file ID)
+        return self.doc.tobytes(garbage=0, deflate=False, no_new_id=True)
 
     def _restore(self, data: bytes):
         doc = pymupdf.open("pdf", data)
@@ -122,6 +126,9 @@ class DocModel(QObject):
             raise PermissionError("Can't reopen the protected document")
         self.doc = doc
         self._state = data
+
+    def has_current_bytes(self) -> bool:
+        return self._state is not None
 
     def current_bytes(self) -> bytes:
         """The document as it is now, serialised (cached until the next edit)."""
@@ -134,13 +141,32 @@ class DocModel(QObject):
         while len(stack) > MAX_UNDO or (len(stack) > 1 and sum(len(b) for b, _ in stack) > MAX_UNDO_BYTES):
             stack.pop(0)
 
-    def edit(self, fn, structural: bool = False, pages=None):
+    def edit(self, fn, structural: bool = False, pages=None, coalesce=None):
         """Run fn(doc) as one undoable step.
 
         pages: the page indices fn changes, so views redraw only those; None = unknown/all.
+        coalesce: a key; an edit with the same key right after the previous one joins its undo step.
+        That also skips serialising the document (~150 ms for a big scanned book) between them.
         """
         pages = None if pages is None else frozenset(int(p) for p in pages)
-        meta = {"structural": structural, "pages": pages}
+        now = time.monotonic()
+        last = self._undo[-1][1] if self._undo else None
+        if (coalesce is not None and last is not None and last.get("coalesce") == coalesce
+                and now - last.get("t", 0.0) < COALESCE_S and not structural and pages is not None
+                and last.get("pages") is not None and self._state is None and not self._redo):
+            before, meta = self._undo[-1]
+            try:
+                result = fn(self.doc)
+            except Exception:
+                # back to the state before the whole burst (its undo step goes away with it)
+                self._undo.pop()
+                self._restore(before)
+                self._after_change(False, meta["pages"] | pages)
+                raise
+            self._undo[-1] = (before, dict(meta, pages=meta["pages"] | pages, t=now))
+            self._after_change(structural, pages)
+            return result
+        meta = {"structural": structural, "pages": pages, "coalesce": coalesce, "t": now}
         before = self.current_bytes()
         try:
             result = fn(self.doc)
@@ -216,4 +242,6 @@ class DocModel(QObject):
             if os.path.exists(tmp):
                 os.remove(tmp)
         self.path = path
+        if self._undo:
+            self._undo[-1][1]["coalesce"] = None      # an edit after saving starts a new undo step
         self._set_dirty(False)
