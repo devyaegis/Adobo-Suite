@@ -1,4 +1,4 @@
-from folio.app import main
+from pagbabasa.app import main
 
 if __name__ == "__main__":
     main()

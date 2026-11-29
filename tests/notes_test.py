@@ -9,8 +9,8 @@ import pymupdf  # noqa: E402
 from PySide6.QtCore import QSettings  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
-from folio import notes_export as ne, sourcenote as sn  # noqa: E402
-from folio.document import DocModel  # noqa: E402
+from pagbabasa import notes_export as ne, sourcenote as sn  # noqa: E402
+from pagbabasa.document import DocModel  # noqa: E402
 
 tmp = tempfile.mkdtemp()
 pdf = os.path.join(tmp, "Garcia 2021 transport.pdf")
@@ -72,6 +72,6 @@ assert dlg2.f["year"].text() == "2021"            # details come back from the n
 sn.write_note(dlg2.note_path(), dlg2.result_meta(), {ne.BLOCK: ("Highlights", sn.format_highlights(dlg2.hls))})
 text = open(path, encoding="utf-8").read()
 assert "My thoughts: compare with [[Lee 2019]]." in text and "status: read" in text
-assert text.count("<!-- adobo:highlights -->") == 1 and "folio:highlights" not in text and "Jeepneys carry most commuters" in text
+assert text.count("<!-- pagbabasa:highlights -->") == 1 and "folio:highlights" not in text and "Jeepneys carry most commuters" in text
 print("re-export keeps your notes ok")
 print("ALL NOTES TESTS PASSED")

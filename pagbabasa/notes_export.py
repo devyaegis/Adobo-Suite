@@ -2,7 +2,7 @@
 
 Works on its own (any PDF → a readable Markdown summary of your annotations), and writes the shared
 "source note" format used by Verity Write, the research bot and Obsidian (see SOURCE_NOTES.md).
-Only the <!-- adobo:highlights --> block of an existing note is replaced (older notes: folio:highlights);
+Only the <!-- pagbabasa:highlights --> block of an existing note is replaced (older notes: adobo:highlights, folio:highlights);
 everything else is kept.
 """
 from __future__ import annotations
@@ -171,7 +171,7 @@ class ExportDialog(QDialog):
 
 def export_note(parent, model, settings):
     if not model.path or getattr(model, "converted", False):   # the note links to the PDF file
-        QMessageBox.information(parent, "Adobo", "Save the PDF first.")
+        QMessageBox.information(parent, "Pagbabasa", "Save the PDF first.")
         return None
     dlg = ExportDialog(model, settings, parent)
     if not dlg.exec():

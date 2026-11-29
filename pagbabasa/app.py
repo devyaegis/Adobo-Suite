@@ -25,9 +25,9 @@ ZOOMS = [25, 50, 75, 100, 125, 150, 200, 300, 400]
 
 
 def open_settings() -> QSettings:
-    """The app's settings. The old name is kept so settings from before the Folio -> Adobo rename carry
-    over. ADOBO_SETTINGS=<file.ini> uses a separate file instead (tests use it to leave yours alone)."""
-    path = os.environ.get("ADOBO_SETTINGS")
+    """The app's settings. The first name (Folio) is kept so settings carry over through the renames
+    (Folio -> Adobo -> Pagbabasa). PAGBABASA_SETTINGS=<file.ini> uses a separate file instead (tests use it to leave yours alone)."""
+    path = os.environ.get("PAGBABASA_SETTINGS")
     if path:
         return QSettings(path, QSettings.IniFormat)
     return QSettings("Folio", "Folio")
@@ -53,7 +53,7 @@ class MainWindow(QMainWindow):
     def __init__(self, files=()):
         super().__init__()
         self.settings = open_settings()
-        self.setWindowTitle("Adobo")
+        self.setWindowTitle("Pagbabasa")
         self.setAcceptDrops(True)
         self.resize(self.settings.value("size", QSize(1280, 860)))
         self.tabs = QTabWidget()
@@ -132,7 +132,7 @@ class MainWindow(QMainWindow):
             try:
                 fn()
             except Exception as ex:  # noqa: BLE001
-                QMessageBox.critical(self, "Adobo", f"{type(ex).__name__}: {ex}")
+                QMessageBox.critical(self, "Pagbabasa", f"{type(ex).__name__}: {ex}")
         return run
 
     # ================= actions =================
@@ -205,7 +205,7 @@ class MainWindow(QMainWindow):
         self.a_compress_imgs = self.act("Downsample Images (smaller file)", g(self.downsample))
         self.a_signature = self.act("Change My Signature…", lambda: SignatureDialog(self).exec())
 
-        self.a_about = self.act("About Adobo", self.about)
+        self.a_about = self.act("About Pagbabasa", self.about)
         self.a_keys = self.act("Keyboard Shortcuts", self.shortcuts, "F1")
 
         # editing tools (exclusive)
@@ -698,7 +698,7 @@ class MainWindow(QMainWindow):
             m = self.tabs.widget(i).model
             self.tabs.setTabText(i, ("● " if m.dirty else "") + m.title)
         m = self.model()
-        self.setWindowTitle(f"{('● ' if m.dirty else '')}{m.title} — Adobo" if m else "Adobo")
+        self.setWindowTitle(f"{('● ' if m.dirty else '')}{m.title} — Pagbabasa" if m else "Pagbabasa")
 
     def _update_actions(self):
         m = self.model()
@@ -1035,8 +1035,8 @@ class MainWindow(QMainWindow):
 
     # ================= misc =================
     def about(self):
-        QMessageBox.about(self, "About Adobo",
-                          f"<b>Adobo {__version__}</b><br>A fast PDF reader & editor for Windows and Linux.<br><br>"
+        QMessageBox.about(self, "About Pagbabasa",
+                          f"<b>Pagbabasa {__version__}</b><br>A fast PDF reader & editor for Windows and Linux.<br><br>"
                           f"PyMuPDF {pymupdf.VersionBind} · MuPDF {pymupdf.VersionFitz}")
 
     def shortcuts(self):
@@ -1164,9 +1164,9 @@ def main():
     if sys.platform.startswith("linux"):
         os.environ.setdefault("QT_QPA_PLATFORM", "wayland;xcb")
     app = QApplication(sys.argv)
-    app.setApplicationName("Adobo")
-    app.setOrganizationName("Adobo")
-    app.setDesktopFileName("adobo")
+    app.setApplicationName("Pagbabasa")
+    app.setOrganizationName("Adobo")       # the suite
+    app.setDesktopFileName("pagbabasa")
     icon_path = os.path.join(os.path.dirname(__file__), "icon.svg")
     if os.path.exists(icon_path):
         app.setWindowIcon(QIcon(icon_path))

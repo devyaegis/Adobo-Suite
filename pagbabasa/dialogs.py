@@ -19,12 +19,12 @@ def config_dir() -> str:
     return d
 
 
-def _legacy_config_dir() -> str:
-    """Where the app kept its files when it was called Folio (organisation and app name "Folio")."""
+def _legacy_config_dir(name: str = "Folio") -> str:
+    """Where the app kept its files under an older name (organisation and app both "Folio", later "Adobo")."""
     from PySide6.QtCore import QCoreApplication
     org, app = QCoreApplication.organizationName(), QCoreApplication.applicationName()
-    QCoreApplication.setOrganizationName("Folio")
-    QCoreApplication.setApplicationName("Folio")
+    QCoreApplication.setOrganizationName(name)
+    QCoreApplication.setApplicationName(name)
     try:
         return QStandardPaths.writableLocation(QStandardPaths.AppConfigLocation)
     finally:
@@ -35,13 +35,15 @@ def _legacy_config_dir() -> str:
 def signature_path() -> str:
     path = os.path.join(config_dir(), "signature.png")
     if not os.path.exists(path):
-        # renamed Folio -> Adobo: bring over the signature drawn before the rename
-        old = os.path.join(_legacy_config_dir(), "signature.png")
-        if os.path.normcase(old) != os.path.normcase(path) and os.path.exists(old):
-            try:
-                shutil.copyfile(old, path)
-            except OSError:
-                return old
+        # renamed Folio -> Adobo -> Pagbabasa: bring over the signature drawn before the rename
+        for name in ("Adobo", "Folio"):
+            old = os.path.join(_legacy_config_dir(name), "signature.png")
+            if os.path.normcase(old) != os.path.normcase(path) and os.path.exists(old):
+                try:
+                    shutil.copyfile(old, path)
+                except OSError:
+                    return old
+                break
     return path
 
 
