@@ -19,6 +19,7 @@ import os
 import re
 import sys
 import time
+import urllib.error
 import urllib.request
 from datetime import date
 
@@ -27,9 +28,6 @@ import sourcenote as sn
 
 CONFIG = os.path.join(os.path.expanduser("~"), ".gisa.json")
 OLD_CONFIG = os.path.join(os.path.expanduser("~"), ".research-bot.json")   # before the rename to Gisa
-HOST = os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434").rstrip("/")
-if not HOST.startswith("http"):
-    HOST = "http://" + HOST
 BLOCK = sn.ANALYSIS_BLOCK
 
 MAP_PROMPT = """You are reading part of a research source. The text is split by page markers like [p. 12].
@@ -76,13 +74,31 @@ def save_config(cfg: dict):
         pass
 
 
-def ollama(prompt: str, system: str, model: str, timeout=600) -> str:
-    body = json.dumps({"model": model, "stream": False, "options": {"temperature": 0.2, "num_ctx": 8192},
-                       "messages": [{"role": "system", "content": system},
-                                    {"role": "user", "content": prompt}]}).encode()
-    req = urllib.request.Request(f"{HOST}/api/chat", body, {"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.load(r)["message"]["content"].strip()
+def _host() -> str:
+    h = os.environ.get("OLLAMA_HOST") or load_config().get("host") or "http://127.0.0.1:11434"
+    h = h.rstrip("/")
+    return h if h.startswith("http") else "http://" + h
+
+
+HOST = _host()
+# Use the same context size as any other app sharing the model (Jarvis: 12288): Ollama reloads the model
+# whenever num_ctx changes, which on a 6 GB GPU costs seconds per switch.
+NUM_CTX = int(os.environ.get("GISA_NUM_CTX") or load_config().get("num_ctx") or 8192)
+
+
+def ollama(prompt: str, system: str, model: str, timeout=600, _think=True) -> str:
+    body = {"model": model, "stream": False, "options": {"temperature": 0.2, "num_ctx": NUM_CTX},
+            "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}]}
+    if _think:
+        body["think"] = False          # thinking models (qwen3…) answer much faster without it
+    req = urllib.request.Request(f"{HOST}/api/chat", json.dumps(body).encode(), {"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.load(r)["message"]["content"].strip()
+    except urllib.error.HTTPError as e:
+        if e.code == 400 and _think and "think" in e.read().decode(errors="replace"):
+            return ollama(prompt, system, model, timeout, _think=False)   # model has no thinking switch
+        raise
 
 
 def ollama_ok() -> bool:
@@ -215,7 +231,6 @@ def process(pdf: str, notes: str, model: str, use_ai: bool, online: bool, fullte
 
 def describe_error(e: Exception, model: str) -> str:
     """A short, human reason for a failed PDF."""
-    import urllib.error
     if isinstance(e, urllib.error.HTTPError) and e.code == 404:
         return f"the model “{model}” isn't installed. Run: ollama pull {model}"
     if isinstance(e, urllib.error.URLError):
@@ -241,8 +256,8 @@ EXAMPLES = """examples:
   gisa paper.pdf --online --fulltext              fill details from Crossref, also save the full text
   gisa paper.pdf --no-ai                          details and links only; Ollama not needed
 
-Ollama is read from $OLLAMA_HOST (default http://127.0.0.1:11434). The notes folder and model are remembered
-in ~/.gisa.json."""
+Ollama is read from $OLLAMA_HOST, else "host" in ~/.gisa.json (default http://127.0.0.1:11434). The notes
+folder and model are remembered there too; "num_ctx" sets the context size (default 8192)."""
 
 
 def main(argv=None):

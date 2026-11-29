@@ -1,62 +1,39 @@
-# Parameters to capture which engine to launch
+# Gisa launcher for Windows. Runs on the host; uses Ollama on localhost:11434 (or $env:OLLAMA_HOST).
+#   launch_agent.ps1 -Mode note | find | ask | pdf2md
 param (
-    [string]$Mode = "menu"
+    [string]$Mode = "note"
 )
 
-Clear-Host
-$WorkspacePath = "C:\Users\gabri\Desktop\llama_workspace"
+$Python = if (Test-Path "$PSScriptRoot\..\.venv\Scripts\python.exe") { "$PSScriptRoot\..\.venv\Scripts\python.exe" }
+          elseif (Test-Path "$PSScriptRoot\.venv\Scripts\python.exe") { "$PSScriptRoot\.venv\Scripts\python.exe" }
+          else { "python" }
+$Gisa = "$PSScriptRoot\gisa.py"
 
-# 1. Ensure Docker Desktop is active
-if (!(Get-Process -Name "Docker Desktop" -ErrorAction SilentlyContinue)) {
-    Write-Host "[!] Docker Desktop is closed. Initializing engine..." -ForegroundColor Yellow
-    Start-Process "C:\Program Files\Docker\Docker\Docker Desktop.exe"
-    Start-Sleep -Seconds 25
-}
-
-# 2. Sync to folder and ensure containers are running
-cd $WorkspacePath
-$null = docker compose up -d
-
-# 3. Direct Route using the persistent memory terminal engine
 switch ($Mode) {
-    "coder" {
-        $Host.UI.RawUI.WindowTitle = "AI Agent: Llama-Coder"
-        docker compose exec -it workspace node chat_with_memory.js Llama-Coder
-    }
-    "writer" {
-        $Host.UI.RawUI.WindowTitle = "AI Agent: Llama-Writer"
-        docker compose exec -it workspace node chat_with_memory.js Llama-Writer
-    }
-    "organizer" {
-        $Host.UI.RawUI.WindowTitle = "AI Agent: Llama-Organizer"
-        docker compose exec -it workspace node chat_with_memory.js Llama-Organizer
-    }
-    "pdf2md" {
-        $Host.UI.RawUI.WindowTitle = "Pipeline: PDF to Markdown"
-        Write-Host "`nMake sure your PDF is copied inside your 'PDF' workspace folder first." -ForegroundColor Yellow
-        $File = Read-Host "`nEnter the exact filename of the PDF (e.g., paper.pdf)"
-        
-        # Execute the advanced Python extraction inside the container
-        docker compose exec -it workspace python3 convert_pdf_advanced.py "$File"
-        Read-Host "`nPress Enter to exit pipeline"
-    }
-    "analyze" {
-        $Host.UI.RawUI.WindowTitle = "Pipeline: Document Research Terminal"
-        Write-Host "`nAvailable converted Markdown files:" -ForegroundColor Gray
-        Get-ChildItem -Path .\2-research-writer\*.md | Select-Object Name
-        
-        $Choice = Read-Host "`nEnter name of the markdown file to load (include .md)"
-        docker compose exec -it workspace node analyze_md.js "./2-research-writer/$Choice"
-    }
     "note" {
-        # Runs on the host (no container needed); uses Ollama on localhost:11434 (Docker or native).
         $Host.UI.RawUI.WindowTitle = "Gisa: PDF to research note"
         $File = Read-Host "`nPDF file or folder of PDFs"
-        python "$PSScriptRoot\research_note.py" $File.Trim('"')
-        Read-Host "`nPress Enter to exit pipeline"
+        & $Python $Gisa note $File.Trim('"')
+    }
+    "find" {
+        $Host.UI.RawUI.WindowTitle = "Gisa: search source notes"
+        $Query = Read-Host "`nSearch for"
+        & $Python $Gisa find $Query
+    }
+    "ask" {
+        $Host.UI.RawUI.WindowTitle = "Gisa: ask a source"
+        $Key = Read-Host "`nSource (citekey from find, or a note's .md path)"
+        $Question = Read-Host "Question"
+        & $Python $Gisa ask $Key.Trim('"') $Question
+    }
+    "pdf2md" {
+        $Host.UI.RawUI.WindowTitle = "Gisa: PDF to Markdown"
+        $File = Read-Host "`nPDF file"
+        & $Python "$PSScriptRoot\convert_pdf_advanced.py" $File.Trim('"')
     }
     Default {
-        Write-Host "No parameter specified. Exiting workspace." -ForegroundColor Red
-        Start-Sleep -Seconds 2
+        Write-Host "Modes: note, find, ask, pdf2md" -ForegroundColor Red
+        exit 1
     }
 }
+Read-Host "`nPress Enter to close"

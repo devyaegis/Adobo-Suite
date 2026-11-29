@@ -2,8 +2,8 @@
 
 *Your local research AI. Part of [Adobo](https://github.com/devyaegis/Adobo). Formerly the Lightweight Research AI Bot.*
 
-Gisa is a local AI workspace on Ollama (`llama3.2`): chat agents with memory, PDF → Markdown conversion, document analysis,
-and **research source notes**. Nothing leaves your computer.
+Gisa is a local research AI on Ollama (`llama3.2` by default): **research source notes**, a search across them,
+questions answered from one source with page numbers, and PDF → Markdown conversion. Nothing leaves your computer.
 
 ## Install
 
@@ -74,7 +74,19 @@ The notes follow [SOURCE_NOTES.md](SOURCE_NOTES.md), the format shared with
 [Pagbabasa](https://github.com/devyaegis/Pagbabasa), which adds your PDF highlights, and Sulat,
 which cites the sources, checks quotes and pages, and builds the bibliography.
 
-## Chat agents & pipelines
-`launch_agent.ps1 -Mode coder|writer|organizer|pdf2md|analyze|note`. The models are defined in the
-`*/Modelfile.txt` files. The Node scripts use `$OLLAMA_HOST` (default `http://ollama-backend:11434`, the Docker
-network name) so they also run outside Docker.
+## Search and ask
+```
+python gisa.py find "transit frequency"                   # which of my sources mention this? (no AI, instant)
+python gisa.py ask smith2020transit "what did they measure?"
+```
+`find` searches the notes folder (titles, authors, tags, highlights, analysis, your own notes). `ask` answers from
+one source: its note plus the PDF pages that match your question, and every claim ends with its page. Pages the model
+makes up are marked `(p. ?)`. `gisa.py paper.pdf` (or `gisa.py note paper.pdf`) makes notes as above.
+
+## Sharing a model with other apps
+On a small GPU, run one model for everything. In `~/.gisa.json`, set the same model and context size as the other
+app (e.g. Jarvis: `{"model": "qwen3.5:4b", "num_ctx": 12288, "host": "http://127.0.0.1:11434"}`); Ollama reloads the
+model whenever either changes. `$OLLAMA_HOST`, `$RESEARCH_MODEL` and `$GISA_NUM_CTX` override the file.
+
+## Launcher (Windows)
+`launch_agent.ps1 -Mode note|find|ask|pdf2md`. PDF → Markdown (`convert_pdf_advanced.py`) writes to `2-research-writer/`.
