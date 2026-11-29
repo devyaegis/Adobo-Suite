@@ -285,7 +285,8 @@ def ago(day: str, ref: dt.date) -> str:
     return "today" if n <= 0 else "yesterday" if n == 1 else f"{n} days ago" if n < 30 else f"on {day}"
 
 
-app.jinja_env.globals.update(ago=ago, user_name=user_name, raw_curriculum=store.read_curriculum, MOODS=MOODS, DIAL=DIAL)
+app.jinja_env.globals.update(ago=ago, user_name=user_name, raw_curriculum=lambda s: store.strip_ids(store.read_curriculum(s)),
+                             MOODS=MOODS, DIAL=DIAL)
 
 
 TRACK_WEEKS = 26
@@ -572,8 +573,28 @@ def curriculum_save(slug):
         body = "\n".join(line for line in text.splitlines() if not line.startswith("# "))
         text = old + "\n\n" + body.strip() + "\n"
     if text.strip():
-        store.save_curriculum(s, text)
+        store.save_curriculum_text(s, text)          # lessons keep their progress by title; no ids to manage
     return redirect(url_for("skill_page", slug=slug, tab="curriculum"))
+
+
+@app.post("/s/<slug>/curriculum/edit")
+def curriculum_edit(slug):
+    """Edit the curriculum on the page: lessons are found by their (hidden) id, so progress always carries over."""
+    s = get_skill(_cached_state(), slug)
+    f = request.form
+    action, lid, module, title = f.get("action", ""), f.get("lesson", ""), f.get("module", ""), f.get("title", "")
+    minutes = f.get("minutes", type=int)
+    ok = {
+        "edit": lambda: store.edit_lesson(s, lid, title, minutes),
+        "delete": lambda: store.delete_lesson(s, lid),
+        "up": lambda: store.move_lesson(s, lid, -1),
+        "down": lambda: store.move_lesson(s, lid, 1),
+        "add": lambda: store.add_lesson(s, module, title, minutes),
+        "add_module": lambda: store.add_module(s, title),
+        "rename_module": lambda: store.rename_module(s, module, title),
+        "delete_module": lambda: store.delete_module(s, module),
+    }.get(action, lambda: False)()
+    return redirect(url_for("skill_page", slug=slug, tab="curriculum", **({} if ok else {"error": "Couldn't make that change"})))
 
 
 def source_titles(st: State, s) -> list[str]:

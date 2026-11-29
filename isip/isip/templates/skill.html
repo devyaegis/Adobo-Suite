@@ -71,6 +71,7 @@
 {% include "workspace.html" %}
 
 {% elif tab == 'curriculum' %}
+{% if request.args.error %}<p class="notice" role="alert">{{ request.args.error }}.</p>{% endif %}
 <div class="cur-head">
   <div class="cur-prog">{{ progressbar(done, total) }}<span class="num small">{{ done }} of {{ total }} lessons</span></div>
   <form method="post" action="/s/{{ s.slug }}/curriculum/draft" class="inline-form" data-busy="Gisa is drafting… (about a minute)">
@@ -99,7 +100,17 @@
 
 {% for m in mods %}
 <section class="module">
-  <h2 class="module-head"><span>{{ m.title }}</span><span class="small muted num">{{ m.done }}/{{ m.lessons|length }}</span></h2>
+  <h2 class="module-head"><span>{{ m.title }}</span>
+    <span class="mod-side"><span class="small muted num">{{ m.done }}/{{ m.lessons|length }}</span>
+      <button class="icon-sm" type="button" data-edit-toggle aria-expanded="false" aria-label="Edit module {{ m.title }}" title="Rename or remove this module">{{ icon('pencil', 14) }}</button></span></h2>
+  <form method="post" action="/s/{{ s.slug }}/curriculum/edit" class="edit-panel mod-edit" hidden>
+    <input type="hidden" name="module" value="{{ m.title }}">
+    <label class="sr" for="mod-{{ loop.index }}">Module name</label>
+    <input id="mod-{{ loop.index }}" name="title" value="{{ m.title }}" maxlength="120" required>
+    <button class="btn btn-sm btn-primary" name="action" value="rename_module">Rename</button>
+    <button class="btn btn-sm btn-danger" name="action" value="delete_module" formnovalidate
+            data-confirm="Remove the module “{{ m.title }}”{{ ' and its ' ~ m.lessons|length ~ ' lesson' ~ ('s' if m.lessons|length != 1) if m.lessons }}? Your logged time stays.">Remove module</button>
+  </form>
   <ul class="lessons">
     {% for l in m.lessons %}
     <li class="{{ 'done' if l.done }}">
@@ -110,21 +121,51 @@
       <span class="l-title">{{ l.title }}</span>
       <span class="small muted num">{{ l.minutes|minutes if l.minutes else '' }}</span>
       {% if not l.done %}{{ play_btn(s, l, l.minutes) }}{% else %}<span></span>{% endif %}
-      <form method="post" action="/s/{{ s.slug }}/quiz" data-busy="Gisa is writing questions…"><input type="hidden" name="lesson" value="{{ l.id }}"><button class="link small">Quiz me</button></form>
+      <span class="l-actions">
+        <form method="post" action="/s/{{ s.slug }}/quiz" data-busy="Gisa is writing questions…"><input type="hidden" name="lesson" value="{{ l.id }}"><button class="link small">Quiz me</button></form>
+        <button class="icon-sm" type="button" data-edit-toggle aria-expanded="false" aria-label="Edit lesson {{ l.title }}" title="Edit">{{ icon('pencil', 14) }}</button>
+      </span>
+      <form method="post" action="/s/{{ s.slug }}/curriculum/edit" class="edit-panel lesson-edit" hidden>
+        <input type="hidden" name="lesson" value="{{ l.id }}">
+        <label class="sr" for="t-{{ l.id }}">Lesson</label>
+        <input id="t-{{ l.id }}" name="title" value="{{ l.title }}" maxlength="200" required>
+        <label class="inline small">min <input type="number" name="minutes" value="{{ l.minutes or '' }}" min="0" max="600" class="w-num"></label>
+        <button class="btn btn-sm btn-primary" name="action" value="edit">Save</button>
+        <button class="btn btn-sm" name="action" value="up" formnovalidate {% if loop.first %}disabled{% endif %} aria-label="Move up">↑</button>
+        <button class="btn btn-sm" name="action" value="down" formnovalidate {% if loop.last %}disabled{% endif %} aria-label="Move down">↓</button>
+        <button class="btn btn-sm btn-danger" name="action" value="delete" formnovalidate data-confirm="Delete the lesson “{{ l.title }}”? Your logged time stays.">Delete</button>
+      </form>
     </li>
     {% endfor %}
+    <li class="add-lesson">
+      <form method="post" action="/s/{{ s.slug }}/curriculum/edit" class="add-form">
+        <input type="hidden" name="module" value="{{ m.title }}">
+        <span class="add-mark" aria-hidden="true">{{ icon('plus', 14) }}</span>
+        <label class="sr" for="add-{{ loop.index }}">New lesson in {{ m.title }}</label>
+        <input id="add-{{ loop.index }}" name="title" placeholder="Add a lesson…" maxlength="200" required>
+        <label class="inline small">min <input type="number" name="minutes" value="45" min="0" max="600" class="w-num"></label>
+        <button class="btn btn-sm" name="action" value="add">Add</button>
+      </form>
+    </li>
   </ul>
 </section>
 {% else %}
-<p class="empty muted">No lessons yet. Draft a curriculum with Gisa, or write one below.</p>
+<p class="empty muted">No lessons yet. Draft a curriculum with Gisa, or add a module below.</p>
 {% endfor %}
+
+<form method="post" action="/s/{{ s.slug }}/curriculum/edit" class="box add-module">
+  <label for="new-mod" class="label">New module</label>
+  <div class="add-form"><input id="new-mod" name="title" placeholder="e.g. Practice project" maxlength="120" required>
+    <button class="btn btn-sm btn-primary" name="action" value="add_module">Add module</button></div>
+</form>
 
 <details class="box raw">
   <summary>Edit as Markdown</summary>
   <form method="post" action="/s/{{ s.slug }}/curriculum" class="stack">
-    <p class="small muted"><code>## Module</code> headings, <code>- [ ] Lesson (~45m)</code> lines. The <code>^l-…</code> ids keep your progress; leave them.</p>
+    <p class="small muted"><code>## Module</code> headings and <code>- [ ] Lesson (~45m)</code> lines, the same file Obsidian shows.
+      Isip keeps your progress by itself: a lesson whose title you keep keeps its history, new lines become new lessons.</p>
     <textarea name="text" rows="16" class="mono">{{ raw_curriculum(s) }}</textarea>
-    <div class="row-end"><button class="btn btn-primary" name="mode" value="replace">Save</button></div>
+    <div class="row-end"><button class="btn btn-primary" name="mode" value="text">Save</button></div>
   </form>
 </details>
 

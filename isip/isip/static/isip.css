@@ -519,3 +519,24 @@ dialog.session::backdrop { background: rgba(30, 28, 90, .55); }
 .graph-list summary { cursor: pointer; font-weight: 700; }
 .graph-list ul { margin-top: 12px; columns: 2; }
 @media (max-width: 760px) { .graph { height: 420px; } .graph-legend { margin-left: 0; } .graph-list ul { columns: 1; } .graph-help { display: none; } }
+
+/* ---------- curriculum editing ---------- */
+.mod-side { display: inline-flex; align-items: center; gap: 8px; }
+.icon-sm { width: 28px; height: 28px; border-radius: 8px; border: 0; background: none; color: var(--muted); cursor: pointer; display: inline-grid; place-items: center; padding: 0; }
+.icon-sm:hover, .icon-sm[aria-expanded="true"] { background: var(--sunken); color: var(--indigo); }
+.icon-sm .ico { color: inherit; }
+.l-actions { display: inline-flex; align-items: center; gap: 6px; }
+.lessons li { grid-template-columns: 24px minmax(0, 1fr) auto auto auto; }
+.edit-panel { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 10px 12px; margin: 2px 0 6px; border-radius: var(--r-sm); background: var(--surface); border: 1px solid var(--line-2); }
+.edit-panel[hidden] { display: none; }
+.lesson-edit { grid-column: 1 / -1; }
+.edit-panel input:not([type=number]):not([type=hidden]) { flex: 1; min-width: 180px; min-height: 34px; }
+.mod-edit { margin: 0 22px 8px; }
+.btn-danger { color: #c4455a; border-color: transparent; background: transparent; }
+.btn-danger:hover { background: rgba(196, 69, 90, .1); color: #c4455a; }
+.add-lesson { grid-template-columns: 1fr !important; }
+.add-form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.add-form input:not([type=number]):not([type=hidden]) { flex: 1; min-width: 160px; min-height: 34px; border-style: dashed; }
+.add-mark { width: 24px; display: inline-grid; place-items: center; color: var(--peri); }
+.add-mark .ico { color: inherit; }
+.add-module .label { display: block; }

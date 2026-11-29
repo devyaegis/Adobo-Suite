@@ -146,6 +146,15 @@
 
   // ---- small conveniences
   $$(".tracker-scroll").forEach(el => { el.scrollLeft = el.scrollWidth; });   // phones: open on this week
+  $$("[data-edit-toggle]").forEach(b => b.addEventListener("click", () => {
+    const scope = b.closest("li") || b.closest(".module");
+    const panel = scope && scope.querySelector(":scope > .edit-panel");
+    if (!panel) return;
+    panel.hidden = !panel.hidden;
+    b.setAttribute("aria-expanded", String(!panel.hidden));
+    if (!panel.hidden) { const i = panel.querySelector("input:not([type=hidden])"); if (i) { i.focus(); i.select(); } }
+  }));
+  $$("[data-confirm]").forEach(b => b.addEventListener("click", e => { if (!confirm(b.dataset.confirm)) e.preventDefault(); }));
   $$("[data-autosubmit]").forEach(s => s.addEventListener("change", () => s.form.submit()));
   $$("[data-drop]").forEach(z => {
     const input = $("[data-autoupload]", z);

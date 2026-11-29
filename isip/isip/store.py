@@ -344,3 +344,163 @@ def find_lesson(s: Skill, lesson_id: str) -> Lesson | None:
             if lsn.id == lesson_id:
                 return lsn
     return None
+
+
+# ------------------------------------------------------------------ editing without ids
+# You never have to see or type a lesson id: the page edits lessons by id for you, and Markdown you edit by hand is
+# shown without ids; when you save it, each lesson gets its old id back by matching its title.
+
+def strip_ids(text: str) -> str:
+    """The curriculum as you'd write it: no ^l-… ids."""
+    return "\n".join(LESSON_ID.sub("", line.rstrip("\r")) if LESSON.match(line.rstrip("\r")) else line.rstrip("\r")
+                     for line in text.split("\n"))
+
+
+def _norm_title(t: str) -> str:
+    return re.sub(r"\s+", " ", MINUTES.sub("", t)).strip().lower()
+
+
+def save_curriculum_text(s: Skill, text: str):
+    """Save Markdown typed by hand. Lessons keep their id (and so their history) when their title still matches."""
+    old: dict[str, list[str]] = {}
+    for mod in parse_curriculum(read_curriculum(s)):
+        for lsn in mod.lessons:
+            old.setdefault(_norm_title(lsn.title), []).append(lsn.id)
+    out = []
+    for line in text.replace("\r\n", "\n").split("\n"):
+        m = LESSON.match(line)
+        if m and not m.group(1) and not LESSON_ID.search(" " + m.group(3)):
+            ids = old.get(_norm_title(m.group(3)))
+            if ids:
+                line = line.rstrip() + " ^" + ids.pop(0)
+        out.append(line)
+    save_curriculum(s, "\n".join(out))
+
+
+def _lines(s: Skill) -> list[str]:
+    return ensure_ids(s).replace("\r\n", "\n").split("\n")
+
+
+def _write_lines(s: Skill, lines: list[str]):
+    with open(s.curriculum_path, "w", encoding="utf-8", newline="") as f:
+        f.write("\n".join(lines))
+    ensure_ids(s)
+
+
+def _lesson_block(lines: list[str], lesson_id: str) -> tuple[int, int] | None:
+    """[start, end) of a lesson line and the indented lines under it."""
+    for i, line in enumerate(lines):
+        m = LESSON.match(line)
+        if m and not m.group(1) and line.rstrip().endswith("^" + lesson_id):
+            j = i + 1
+            while j < len(lines) and lines[j].startswith((" ", "\t")) and lines[j].strip():
+                j += 1
+            return i, j
+    return None
+
+
+def _module_range(lines: list[str], title: str) -> tuple[int, int] | None:
+    """[start, end) of a "## title" section: its heading up to the next heading."""
+    for i, line in enumerate(lines):
+        if line.startswith("## ") and line[3:].strip() == title:
+            j = i + 1
+            while j < len(lines) and not lines[j].startswith("## "):
+                j += 1
+            return i, j
+    return None
+
+
+def _lesson_line(title: str, minutes: int | None, done: bool = False) -> str:
+    title = re.sub(r"\s+", " ", MINUTES.sub("", title)).strip()
+    return f"- [{'x' if done else ' '}] {title}" + (f" (~{minutes}m)" if minutes else "")
+
+
+def edit_lesson(s: Skill, lesson_id: str, title: str, minutes: int | None) -> bool:
+    lines = _lines(s)
+    b = _lesson_block(lines, lesson_id)
+    if not b or not title.strip():
+        return False
+    done = LESSON.match(lines[b[0]]).group(2).lower() == "x"
+    lines[b[0]] = _lesson_line(title, minutes, done) + f" ^{lesson_id}"
+    _write_lines(s, lines)
+    return True
+
+
+def delete_lesson(s: Skill, lesson_id: str) -> bool:
+    lines = _lines(s)
+    b = _lesson_block(lines, lesson_id)
+    if not b:
+        return False
+    del lines[b[0]:b[1]]
+    _write_lines(s, lines)
+    return True
+
+
+def move_lesson(s: Skill, lesson_id: str, step: int) -> bool:
+    """Swap a lesson with its neighbour inside the same module (step -1 = up, +1 = down)."""
+    lines = _lines(s)
+    b = _lesson_block(lines, lesson_id)
+    if not b:
+        return False
+    mods = parse_curriculum("\n".join(lines))
+    for mod in mods:
+        ids = [x.id for x in mod.lessons]
+        if lesson_id in ids:
+            k = ids.index(lesson_id) + step
+            if not 0 <= k < len(ids):
+                return False
+            o = _lesson_block(lines, ids[k])
+            first, second = (o, b) if step < 0 else (b, o)
+            a_lines, b_lines = lines[first[0]:first[1]], lines[second[0]:second[1]]
+            lines[first[0]:second[1]] = b_lines + lines[first[1]:second[0]] + a_lines
+            _write_lines(s, lines)
+            return True
+    return False
+
+
+def add_lesson(s: Skill, module: str, title: str, minutes: int | None) -> bool:
+    if not title.strip():
+        return False
+    lines = _lines(s)
+    r = _module_range(lines, module)
+    if not r:
+        return False
+    end = r[1]
+    while end > r[0] + 1 and not lines[end - 1].strip():      # after the module's last line, before blank lines
+        end -= 1
+    lines.insert(end, _lesson_line(title, minutes))
+    _write_lines(s, lines)
+    return True
+
+
+def add_module(s: Skill, title: str) -> bool:
+    title = title.strip().lstrip("#").strip()
+    if not title or _module_range(_lines(s), title):
+        return False
+    lines = _lines(s)
+    while lines and not lines[-1].strip():
+        lines.pop()
+    lines += ["", f"## {title}", ""]
+    _write_lines(s, lines)
+    return True
+
+
+def rename_module(s: Skill, old: str, new: str) -> bool:
+    new = new.strip().lstrip("#").strip()
+    lines = _lines(s)
+    r = _module_range(lines, old)
+    if not r or not new or (new != old and _module_range(lines, new)):
+        return False
+    lines[r[0]] = f"## {new}"
+    _write_lines(s, lines)
+    return True
+
+
+def delete_module(s: Skill, title: str) -> bool:
+    lines = _lines(s)
+    r = _module_range(lines, title)
+    if not r:
+        return False
+    del lines[r[0]:r[1]]
+    _write_lines(s, lines)
+    return True
