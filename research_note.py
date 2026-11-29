@@ -6,7 +6,7 @@
 - Details (title, authors, year, DOI…) come from the PDF; --online fills gaps from Crossref (sends only DOI/title).
 - The analysis (summary, key findings, methods, limitations) is made by your local Ollama model, page by page, so
   every finding carries a page number you can check.
-- Notes follow SOURCE_NOTES.md, so Adobo adds highlights, Adobo Write cites them, and Obsidian links them.
+- Notes follow SOURCE_NOTES.md, so Pagbabasa adds highlights, Sulat cites them, and Obsidian links them.
   Re-running only replaces the "AI analysis" block; your own writing in the note is kept.
 
 Works on its own: no Docker needed (talks to Ollama at $OLLAMA_HOST, default http://127.0.0.1:11434).

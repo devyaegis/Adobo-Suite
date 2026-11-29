@@ -1,6 +1,6 @@
 # Gisa
 
-*Your local research AI. Part of [Adobo Learn](https://github.com/devyaegis/adobo-learn). Formerly the Lightweight Research AI Bot.*
+*Your local research AI. Part of [Adobo](https://github.com/devyaegis/Adobo). Formerly the Lightweight Research AI Bot.*
 
 Gisa is a local AI workspace on Ollama (`llama3.2`): chat agents with memory, PDF → Markdown conversion, document analysis,
 and **research source notes**. Nothing leaves your computer.
@@ -8,7 +8,7 @@ and **research source notes**. Nothing leaves your computer.
 ## Install
 
 Gisa needs **Python 3.10+**, **Git** and **[Ollama](https://ollama.com)** (the local AI engine).
-If you use [Adobo Learn](https://github.com/devyaegis/adobo-learn), its installer sets Gisa up for you. These steps are for Gisa on its own.
+If you use [Adobo](https://github.com/devyaegis/Adobo), its installer sets Gisa up for you. These steps are for Gisa on its own.
 
 ### Windows 10 / 11
 Open **PowerShell**:
@@ -71,7 +71,7 @@ python research_note.py paper.pdf --notes "D:/Vault/Sources" --online --fulltext
   From the launcher: `launch_agent.ps1 -Mode note`.
 
 The notes follow [SOURCE_NOTES.md](SOURCE_NOTES.md), the format shared with
-[Adobo](https://github.com/devyaegis/adobo), which adds your PDF highlights, and Adobo Write,
+[Pagbabasa](https://github.com/devyaegis/Pagbabasa), which adds your PDF highlights, and Sulat,
 which cites the sources, checks quotes and pages, and builds the bibliography.
 
 ## Chat agents & pipelines
