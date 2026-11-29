@@ -1,8 +1,8 @@
 # Adobo
 
-*Formerly Folio. The code still lives in the `folio` Python package.*
+*Part of [Adobo Learn](https://github.com/devyaegis/adobo-learn). Formerly Folio; the code still lives in the `folio` Python package.*
 
-A fast, free PDF reader and editor for Windows and Linux (Arch/CachyOS). It's built on MuPDF, which renders faster than Adobe and opens instantly. There are no accounts, no ads and no subscription.
+A fast, free PDF reader and editor for Windows and Linux. It's built on MuPDF, which renders faster than Adobe and opens instantly. There are no accounts, no ads and no subscription.
 
 ## Features
 
@@ -124,6 +124,29 @@ cd ~/adobo && git pull && ./install-arch.sh
 
 ---
 
+### Other Linux (Ubuntu, Debian, Mint, Fedora, openSUSE…)
+
+**1. Install Python and Git**, plus the one system library Qt needs:
+```bash
+sudo apt install python3 python3-venv git libxcb-cursor0     # Ubuntu / Debian / Mint
+sudo dnf install python3 git xcb-util-cursor                 # Fedora
+sudo zypper install python3 git libxcb-cursor0               # openSUSE
+```
+
+**2. Download and run Adobo:**
+```bash
+cd ~
+git clone https://github.com/devyaegis/adobo.git
+cd adobo
+./run.sh                 # first run sets up .venv (about a minute), then opens Adobo
+./run.sh file.pdf        # open a file
+```
+
+**Update to the latest version:** `cd ~/adobo && git pull`, then `./run.sh` as usual.
+(If new requirements were added, run `.venv/bin/pip install -r requirements.txt` once.)
+
+---
+
 ### Run from source (any OS, for development)
 ```
 python -m venv .venv
@@ -135,6 +158,7 @@ python -m venv .venv
 ### Troubleshooting
 - **Adobo won't start or crashes (Linux):** run `adobo 2>&1 | tee ~/adobo.log` in a terminal and look at `~/adobo.log`.
 - **Blank or flickering window on Wayland:** try `QT_QPA_PLATFORM=xcb adobo`.
+- **Linux: "Could not load the Qt platform plugin xcb":** install `libxcb-cursor0` (Ubuntu/Debian) or `xcb-util-cursor` (Fedora/Arch).
 - **Windows: "running scripts is disabled":** use the `powershell -ExecutionPolicy Bypass -File …` form shown above.
 - **Windows: `py` not found:** install Python with `winget install Python.Python.3.12`, then open a new PowerShell window.
 - **Settings** (theme, recent files, colours) are stored in `~/.config/Folio` on Linux and the registry (`HKCU\Software\Folio`) on Windows. They keep the old name, so your settings carry over from Folio. Your saved signature is `signature.png` in the app's config folder.
