@@ -77,6 +77,15 @@ def _bool(v) -> bool:
     return str(v).strip().lower() in ("true", "yes", "1", "on")
 
 
+def folder_of(pattern: str) -> str:
+    """A folder rule may be a glob (~/Vault/Stats/**): the folder is the part before the wildcard."""
+    p = os.path.expanduser(pattern)
+    for i, ch in enumerate(p):
+        if ch in "*?[":
+            return os.path.dirname(p[:i])
+    return p
+
+
 def slugify(title: str) -> str:
     s = unicodedata.normalize("NFKD", title).encode("ascii", "ignore").decode()
     s = re.sub(r"[^a-zA-Z0-9]+", "-", s).strip("-").lower()
@@ -111,18 +120,29 @@ class Skill:
         return os.path.join(home(), "skills", self.slug)
 
     @property
+    def home_dir(self) -> str:
+        """Where this skill's new notes and files go. A skill whose work lives in its own repo or vault (its first
+        folder that exists on this computer) gets an Isip/ folder inside it; otherwise its folder in the Isip home."""
+        for p in self.paths:
+            f = folder_of(p)
+            if os.path.isdir(f):
+                return os.path.join(f, "Isip")
+        return self.folder
+
+    @property
     def files_dir(self) -> str:
-        """The skill's own workspace folder for PDFs and drafts (inside the Isip home, so it syncs too)."""
-        return os.path.join(self.folder, "files")
+        """PDFs and drafts you add in the Workspace."""
+        return os.path.join(self.home_dir, "files")
 
     @property
     def notes_dir(self) -> str:
-        return os.path.join(self.folder, "notes")
+        """Source notes from Gisa and Pagbabasa, for this skill."""
+        return os.path.join(self.home_dir, "notes")
 
     @property
     def workdirs(self) -> list[str]:
-        """Every folder whose files count toward this skill: its own files/notes plus the folders you added."""
-        return [self.files_dir, self.notes_dir] + self.paths
+        """Every folder whose files count toward this skill: its own folder plus the folders you added."""
+        return [self.folder] + self.paths
 
     @property
     def readme(self) -> str:

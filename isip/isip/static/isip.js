@@ -145,6 +145,7 @@
   }
 
   // ---- small conveniences
+  $$(".tracker-scroll").forEach(el => { el.scrollLeft = el.scrollWidth; });   // phones: open on this week
   $$("[data-autosubmit]").forEach(s => s.addEventListener("change", () => s.form.submit()));
   $$("[data-drop]").forEach(z => {
     const input = $("[data-autoupload]", z);

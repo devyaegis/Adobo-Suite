@@ -80,6 +80,8 @@ class ResearchMixin:
         g = self.settings.value("notes_dirs", []) or []
         if isinstance(g, str):
             g = [g]
+        # opened from an Isip skill: that skill's notes come first
+        g = [d for d in os.environ.get("ADOBO_NOTES_DIRS", "").split(os.pathsep) if d] + list(g)
         return [d for d in list(dict.fromkeys(list(g) + list(self.project.note_dirs))) if os.path.isdir(d)]
 
     def choose_notes_folder(self):

@@ -139,7 +139,12 @@ def thresholds(days: dict[str, float], end: dt.date) -> tuple[float, float, floa
     """Quartiles of the non-zero days in the year before `end` (GitHub's way of picking the 4 greens), plus the
     busiest day, which always gets the darkest green (with few distinct values the quartiles collapse)."""
     start = (end - dt.timedelta(days=365)).isoformat()
-    vals = sorted(v for k, v in days.items() if start < k <= end.isoformat() and v > 0)
+    return quartiles([v for k, v in days.items() if start < k <= end.isoformat()])
+
+
+def quartiles(values) -> tuple[float, float, float, float]:
+    """(q1, q2, q3, max) of the non-zero values: the cut-offs for the four shades of a contribution grid."""
+    vals = sorted(v for v in values if v > 0)
     if not vals:
         return (1, 2, 3, float("inf"))
 

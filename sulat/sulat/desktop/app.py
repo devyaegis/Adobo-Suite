@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (QApplication, QColorDialog, QDialog, QDialogButto
 from .. import activity, llm
 from ..project import Project
 from ..review import ERROR, run_review
-from . import docio, layout
+from . import companion, docio, layout
 from . import ribbon as ribbon_ui
 from .editor import Anchor, PageEditor
 from .markdown import is_markdown
@@ -211,6 +211,10 @@ class MainWindow(WordMixin, ResearchMixin, QMainWindow):
         self.a_open = self._act("Open…", self.open_dialog, QKeySequence.Open, ic="DocumentOpen")
         self.a_save = self._act("Save", self.save, QKeySequence.Save, ic="DocumentSave")
         self.a_saveas = self._act("Save As…", self.save_as, QKeySequence.SaveAs, ic="DocumentSaveAs")
+        self.a_both = self._act("Also save a .docx copy", checkable=True,
+                                tip="Saving a .md paper also writes a Word copy for sharing (and a .docx paper a .md copy)")
+        self.a_both.setChecked(self.settings.value("save_both", "false") == "true")
+        self.a_both.toggled.connect(lambda on: self.settings.setValue("save_both", "true" if on else "false"))
         self.a_pdf = self._act("Export (Word / PDF)…", self.export_dialog, "Ctrl+Shift+E", ic="DocumentPrint")
         self.a_quit = self._act("Quit", self.close, QKeySequence.Quit)
         self.a_undo = self._act("Undo", e.undo, QKeySequence.Undo, ic="EditUndo")
@@ -421,10 +425,10 @@ class MainWindow(WordMixin, ResearchMixin, QMainWindow):
         return self._write(self.path)
 
     def save_as(self) -> bool:
-        ext0 = ".md" if self.md_mode else ".docx"
+        ext0 = ".md"                                     # Markdown by default (Obsidian reads it)
         start = self.path or os.path.join(self.settings.value("last_dir", os.path.expanduser("~")), "Untitled" + ext0)
         start = os.path.splitext(start)[0] + ext0
-        filt = docio.SAVE_FILTER if not self.md_mode else "Markdown (*.md);;Word document (*.docx);;Plain text (*.txt)"
+        filt = "Markdown (*.md);;Word document (*.docx);;Plain text (*.txt);;Web page (*.html)"
         path, _ = QFileDialog.getSaveFileName(self, "Save as", start, filt)
         if not path:
             return False
@@ -448,6 +452,7 @@ class MainWindow(WordMixin, ResearchMixin, QMainWindow):
         return False
 
     def _write(self, path) -> bool:
+        before = os.path.getmtime(path) if os.path.exists(path) else 0.0
         try:
             ext = os.path.splitext(path)[1].lower()
             if self.md_mode and ext not in (".md", ".markdown", ".txt"):
@@ -462,7 +467,14 @@ class MainWindow(WordMixin, ResearchMixin, QMainWindow):
             return False
         self.editor.document().setModified(False)
         self.recovery.clear()
-        self.statusBar().showMessage(f"Saved {os.path.basename(path)}", 3000)
+        msg = f"Saved {os.path.basename(path)}"
+        if self.a_both.isChecked() and companion.other_path(path):
+            try:
+                skipped = companion.write(path, before, self.editor.document(), self._export_document, self.md_mode)
+                msg = skipped or f"{msg} and {os.path.basename(companion.other_path(path))}"
+            except Exception as e:  # noqa: BLE001 - the copy failing must not lose the save
+                msg = f"{msg}; the {os.path.splitext(companion.other_path(path))[1]} copy failed: {e}"
+        self.statusBar().showMessage(msg, 5000)
         words = count_words(self.editor.document().toPlainText())
         if words > getattr(self, "saved_words", 0):
             activity.record("sulat", "write", amount=words - getattr(self, "saved_words", 0), unit="words", ref=path)

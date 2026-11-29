@@ -74,3 +74,11 @@
   <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.6v8.8L10.4 6z" fill="currentColor"/></svg>{{ label }}
 </button>
 {%- endmacro %}
+
+{% macro lesson_squares(lessons, color, limit=80) -%}
+{% set nxt = (lessons|rejectattr('done')|first) %}
+<span class="lsq-row" role="img" aria-label="{{ lessons|selectattr('done')|list|length }} of {{ lessons|length }} lessons done">
+  {%- for l in lessons[:limit] %}<i class="lsq{{ ' done' if l.done }}{{ ' next' if nxt and l is sameas nxt }}" {% if l.done %}style="background:{{ color }}"{% endif %} title="{{ l.module }}: {{ l.title }}{{ ' (done)' if l.done }}"></i>{% endfor -%}
+  {%- if lessons|length > limit %}<span class="small muted">+{{ lessons|length - limit }}</span>{% endif -%}
+</span>
+{%- endmacro %}

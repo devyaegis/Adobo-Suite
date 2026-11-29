@@ -138,7 +138,7 @@ def build(win):
     w.recent_menu = m.addMenu("Open recent")
     w.recent_menu.aboutToShow.connect(w._fill_recent)
     m.addSeparator()
-    m.addActions([w.a_save, w.a_saveas, w.a_pdf])
+    m.addActions([w.a_save, w.a_saveas, w.a_both, w.a_pdf])
     m.addSeparator()
     m.addActions([w.a_print, w.a_preview, w.a_page_setup])
     m.addSeparator()

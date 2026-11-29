@@ -25,7 +25,7 @@
   <section class="tool-tile">
     <div class="tool-mark art" style="--c: #4fa3d9" aria-hidden="true">{{ icon('spark', 18) }}</div>
     <h2>{{ g.label }}</h2>
-    <p class="muted small">{{ g.does }}. Notes go to <code>{{ notes_target|base }}</code>, tagged <code>{{ s.slug }}</code>.</p>
+    <p class="muted small">{{ g.does }}. Notes go to this skill's <code title="{{ notes_target }}">notes/</code>, tagged <code>{{ s.slug }}</code>.</p>
     {% if not g.ready %}<p class="small tool-missing">Not installed next to Isip</p>{% else %}<p class="small muted">Pick a PDF below and press <b>Analyse</b>.</p>{% endif %}
   </section>
 </div>
@@ -60,14 +60,14 @@
     {% for f in files[:60] %}
     <li>
       {{ icon({'read': 'read', 'write': 'write', 'notes': 'source-note'}[key]) }}
-      <div class="f-main"><span class="f-name">{{ f.name }}</span><span class="f-where small muted" title="{{ f.where }}">{{ f.shown }}</span></div>
+      <div class="f-main"><span class="f-name">{{ f.name }}{% for x in f.formats if f.formats|length > 1 %}<span class="fmt">{{ x }}</span>{% endfor %}</span><span class="f-where small muted" title="{{ f.where }}">{{ f.shown }}</span></div>
       <span class="small muted num f-date">{{ ('touched ' ~ ago(f.touched, st.today)) if f.touched else ('changed ' ~ ago(f.modified, st.today)) }}</span>
       <div class="f-actions">
         {% if key == 'read' %}
           {% if tools.pagbabasa.ready %}<form method="post" action="/s/{{ s.slug }}/open"><input type="hidden" name="tool" value="pagbabasa"><input type="hidden" name="file" value="{{ f.path }}"><button class="btn btn-sm">Read</button></form>{% endif %}
           {% if tools.gisa.ready and f.ext == '.pdf' %}<form method="post" action="/s/{{ s.slug }}/analyse"><input type="hidden" name="file" value="{{ f.path }}"><button class="btn btn-sm">Analyse</button></form>{% endif %}
         {% elif key == 'write' %}
-          {% if f.ext in ('.md', '.markdown') %}<a class="btn btn-sm" href="obsidian://open?path={{ f.path|urlencode }}">Obsidian</a>{% endif %}
+          {% if f.md %}<a class="btn btn-sm" href="obsidian://open?path={{ f.md|urlencode }}">Obsidian</a>{% endif %}
           {% if tools.sulat.ready %}<form method="post" action="/s/{{ s.slug }}/open"><input type="hidden" name="tool" value="sulat"><input type="hidden" name="file" value="{{ f.path }}"><button class="btn btn-sm">Write</button></form>{% endif %}
         {% else %}
           <a class="btn btn-sm" href="obsidian://open?path={{ f.path|urlencode }}">Obsidian</a>
@@ -83,4 +83,4 @@
   {% endif %}
 </section>
 {% endfor %}
-<p class="small muted">Files come from this skill's <code title="{{ s.files_dir }}">files/</code> and <code title="{{ s.notes_dir }}">notes/</code> folders and the folders in its <a href="/s/{{ s.slug }}?tab=settings">Settings</a>.</p>
+<p class="small muted">New files and notes go to <code title="{{ s.home_dir }}">{{ s.home_dir }}</code>{% if s.home_dir != s.folder %}, a folder inside this skill's own repo{% endif %}. Files also come from the folders in its <a href="/s/{{ s.slug }}?tab=settings">Settings</a>. Sulat saves drafts as <code>.md</code>; switch on <b>File → Also save a .docx copy</b> for Word.</p>

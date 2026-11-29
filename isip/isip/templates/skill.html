@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import heatmap, icon, progressbar, bars, play_btn %}
+{% from "macros.html" import heatmap, icon, progressbar, bars, play_btn, lesson_squares %}
 {% block title %}{{ s.title }} · Isip{% endblock %}
 {% block head %}{% if jobs and jobs|rejectattr('done')|list %}<meta http-equiv="refresh" content="8">{% endif %}{% endblock %}
 {% block body %}
@@ -34,6 +34,15 @@
     </div>
     {% elif total %}
     <div class="box next"><p><b>Curriculum complete.</b> <span class="muted">Quiz yourself in Evaluate, or draft the next stage.</span></p></div>
+    {% endif %}
+    {% if total %}
+    <section class="box progress-box">
+      <p class="label">Curriculum progress</p>
+      <p class="statement">{{ done }} of {{ total }} lessons done{{ ' (' ~ (done / total * 100)|round|int ~ '%)' }}.</p>
+      {% for m in mods %}
+      <div class="module-row"><b title="{{ m.title }}">{{ m.title }}</b>{{ lesson_squares(m.lessons, s.color) }}<span class="small muted num">{{ m.done }}/{{ m.lessons|length }}</span></div>
+      {% endfor %}
+    </section>
     {% endif %}
     <h2 class="sec-title">{{ '{:,}'.format(grid.total) }} contribution{{ 's' if grid.total != 1 }} in the last year</h2>
     <div class="box heat-box">{{ heatmap(grid, 'Contributions to ' ~ s.title, '/') }}</div>

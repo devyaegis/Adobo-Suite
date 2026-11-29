@@ -285,15 +285,38 @@ def ago(day: str, ref: dt.date) -> str:
 app.jinja_env.globals.update(ago=ago, user_name=user_name, raw_curriculum=store.read_curriculum, MOODS=MOODS, DIAL=DIAL)
 
 
+TRACK_WEEKS = 26
+
+
 def skill_rows(st: State):
     rows = []
     for s in st.skills:
         days = contrib.daily(st.events, s.slug)
-        done, total = progress(s)
-        rows.append({"s": s, "done": done, "total": total, "spark": contrib.weekly(days, st.today, 12),
+        lessons = [{"title": lsn.title, "done": lsn.done, "module": m.title}
+                   for m in store.curriculum(s) for lsn in m.lessons]
+        rows.append({"s": s, "done": sum(x["done"] for x in lessons), "total": len(lessons), "lessons": lessons,
+                     "next": next((x for x in lessons if not x["done"]), None),
+                     "spark": contrib.weekly(days, st.today, 12), "weeks": contrib.weekly(days, st.today, TRACK_WEEKS),
                      "last": last_active(st, s.slug), "score": sum(days.values()),
                      "streak": contrib.streaks(days, st.today)[0]})
     return rows
+
+
+def tracker(st: State, rows: list[dict]) -> dict:
+    """Every skill's last weeks side by side: one square per skill per week, shaded against all of them."""
+    t = contrib.quartiles([v for r in rows for _, v in r["weeks"]])
+    for r in rows:
+        r["week_levels"] = [(w, v, contrib.level(v, t)) for w, v in r["weeks"]]
+    since = (st.today - dt.timedelta(days=27)).isoformat()
+    active = {e["skill"] for e in st.events if e["ts"][:10] >= since and e["skill"]}
+    months = []
+    for i, (w, _) in enumerate(rows[0]["weeks"] if rows else []):
+        if not months or months[-1][1] != w[:7]:
+            months.append((i, w[:7]))
+    return {"active": len(active & {r["s"].slug for r in rows}), "skills": len(rows),
+            "done": sum(r["done"] for r in rows), "total": sum(r["total"] for r in rows),
+            "month_pts": round(sum(e["score"] for e in st.events if e["ts"][:10] >= since), 1),
+            "months": months, "weeks": TRACK_WEEKS}
 
 
 def share_bars(st: State, since: str):
@@ -342,7 +365,9 @@ def skills_page():
     key = {"recent": lambda r: r["last"] or "", "name": lambda r: r["s"].title.lower(),
            "progress": lambda r: r["done"] / r["total"] if r["total"] else 0, "effort": lambda r: r["score"]}
     rows.sort(key=key.get(sort, key["recent"]), reverse=sort != "name")
-    return render_template("skills.html", st=st, rows=rows, q=q, sort=sort)
+    view = "tracker" if request.args.get("view") == "tracker" else "list"
+    return render_template("skills.html", st=st, rows=rows, q=q, sort=sort, view=view,
+                           track=tracker(st, rows) if view == "tracker" else None)
 
 
 @app.post("/skills/new")
@@ -685,21 +710,22 @@ def _scan(folder: str, depth: int = 3, limit: int = 400) -> list[str]:
     return out
 
 
-def _folder_of(pattern: str) -> str:
-    """A folder rule may be a glob (~/Vault/Stats/**): list files from the part before the wildcard."""
-    p = os.path.expanduser(pattern)
-    for i, ch in enumerate(p):
-        if ch in "*?[":
-            return os.path.dirname(p[:i])
-    return p
+_folder_of = store.folder_of
 
 
 def gisa_notes_dir(st: State, s) -> str:
-    """Where Gisa writes this skill's source notes: your Obsidian folder if set, else the skill's notes/."""
-    for d in st.cfg.get("notes_dirs", []):
-        if os.path.isdir(os.path.expanduser(d)):
-            return os.path.expanduser(d)
+    """Where this skill's source notes go (Gisa, Pagbabasa's export): the skill's own notes/ folder, which is
+    inside the skill's repo when its work lives in one."""
     return s.notes_dir
+
+
+def tool_env(st: State, s, tool_key: str) -> dict:
+    """Tell the tool which skill it's working for: where notes go (Pagbabasa) and which notes to cite (Sulat)."""
+    os.makedirs(s.notes_dir, exist_ok=True)
+    if tool_key == "pagbabasa":
+        return {"PAGBABASA_NOTES_DIR": s.notes_dir}
+    dirs = [s.notes_dir] + [os.path.expanduser(d) for d in st.cfg.get("notes_dirs", [])]
+    return {"ADOBO_NOTES_DIRS": os.pathsep.join(d for d in dirs if os.path.isdir(d))}
 
 
 def _key(path: str) -> str:
@@ -760,15 +786,16 @@ def workspace(st: State, s) -> dict:
                               "modified": dt.date.fromtimestamp(os.path.getmtime(path)).isoformat(),
                               "touched": touched.get(k, "")})
 
-    notes_key = _key(s.notes_dir)
-    for folder in [s.files_dir, s.notes_dir] + [_folder_of(p) for p in s.paths]:
+    note_dirs = [_key(s.notes_dir), _key(os.path.join(s.folder, "notes"))]
+    own = [s.files_dir, s.notes_dir, os.path.join(s.folder, "files"), os.path.join(s.folder, "notes")]
+    for folder in own + [_folder_of(p) for p in s.paths]:
         for path in _scan(folder):
             ext = os.path.splitext(path)[1].lower()
             if _key(path) in seen or ext not in tools.READ_EXT + tools.WRITE_EXT:
                 continue
             if ext in tools.READ_EXT:
                 add(path, "read")
-            elif _key(path).startswith(notes_key) or _is_source_note(path):
+            elif any(_key(path).startswith(d) for d in note_dirs) or _is_source_note(path):
                 add(path, "notes")
             else:
                 add(path, "write")
@@ -778,9 +805,38 @@ def workspace(st: State, s) -> dict:
         for path in sn.find_notes(d)[:500] if os.path.isdir(d) else []:
             if _key(path) not in seen and tags & _note_tags(path):
                 add(path, "notes")
+    groups["write"] = _pair_drafts(groups["write"])
     for g in groups.values():
         g.sort(key=lambda f: max(f["touched"], f["modified"]), reverse=True)
     return {"groups": groups, "allowed": seen}
+
+
+def _pair_drafts(files: list[dict]) -> list[dict]:
+    """paper.md + paper.docx (Sulat saves both) show as one row; Write opens the original, not the copy."""
+    by_stem: dict[str, list[dict]] = {}
+    for f in files:
+        by_stem.setdefault(_key(os.path.splitext(f["path"])[0]), []).append(f)
+    out = []
+    for group in by_stem.values():
+        exts = {f["ext"]: f for f in group}
+        md = exts.get(".md") or exts.get(".markdown")
+        if md and ".docx" in exts and len(group) == 2:
+            main = exts[".docx"] if _is_sulat_copy(md["path"]) else md
+            out.append(dict(main, formats=[".md", ".docx"], md=md["path"],
+                            touched=max(md["touched"], exts[".docx"]["touched"]),
+                            modified=max(md["modified"], exts[".docx"]["modified"])))
+        else:
+            out += [dict(f, formats=[f["ext"]], md=f["path"] if f["ext"] in (".md", ".markdown") else "")
+                    for f in group]
+    return out
+
+
+def _is_sulat_copy(path: str) -> bool:
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            return "Sulat copy of" in f.read(400)
+    except OSError:
+        return False
 
 
 def _workspace_file(st: State, s, path: str) -> str:
@@ -803,7 +859,7 @@ def ws_open(slug):
         abort(400)
     path = _workspace_file(st, s, request.form["file"]) if request.form.get("file") else None
     try:
-        tools.open_in(tool, path)
+        tools.open_in(tool, path, tool_env(st, s, tool.key))
     except (OSError, RuntimeError) as e:
         return _ws_redirect(slug, error=str(e))
     return _ws_redirect(slug, opened=f"Opened {os.path.basename(path) if path else tool.label}"
@@ -862,7 +918,7 @@ def ws_new_doc(slug):
     tool = tools.find()["sulat"]
     if tool.ready:
         try:
-            tools.open_in(tool, path)
+            tools.open_in(tool, path, tool_env(st, s, tool.key))
         except OSError as e:
             return _ws_redirect(slug, error=str(e))
     return _ws_redirect(slug, opened=f"Created {os.path.basename(path)}" + (" and opened it in Sulat" if tool.ready else ""))

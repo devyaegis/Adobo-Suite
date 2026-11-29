@@ -79,7 +79,7 @@ def find() -> dict[str, Tool]:
     return out
 
 
-def _spawn(cmd: list[str], cwd: str, log: str | None = None) -> subprocess.Popen:
+def _spawn(cmd: list[str], cwd: str, log: str | None = None, env: dict | None = None) -> subprocess.Popen:
     kw = {"cwd": cwd, "stdin": subprocess.DEVNULL}
     out = open(log, "w", encoding="utf-8") if log else subprocess.DEVNULL
     kw["stdout"] = kw["stderr"] = out
@@ -87,16 +87,15 @@ def _spawn(cmd: list[str], cwd: str, log: str | None = None) -> subprocess.Popen
         kw["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP | getattr(subprocess, "CREATE_NO_WINDOW", 0)
     else:
         kw["start_new_session"] = True            # keeps running if Isip stops
-    env = dict(os.environ, PYTHONIOENCODING="utf-8")
-    return subprocess.Popen(cmd, env=env, **kw)
+    return subprocess.Popen(cmd, env=dict(os.environ, PYTHONIOENCODING="utf-8", **(env or {})), **kw)
 
 
-def open_in(tool: Tool, path: str | None = None) -> subprocess.Popen:
-    """Open Pagbabasa or Sulat, optionally with a file."""
+def open_in(tool: Tool, path: str | None = None, env: dict | None = None) -> subprocess.Popen:
+    """Open Pagbabasa or Sulat, optionally with a file; `env` tells it which skill's folders to use."""
     if not tool.ready:
         raise RuntimeError(f"{tool.label} isn't installed next to Isip.")
     module = {"pagbabasa": "pagbabasa", "sulat": "sulat"}[tool.key]
-    return _spawn([tool.python, "-m", module] + ([path] if path else []), tool.folder)
+    return _spawn([tool.python, "-m", module] + ([path] if path else []), tool.folder, env=env)
 
 
 @dataclass
