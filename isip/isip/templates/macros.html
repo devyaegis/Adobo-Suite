@@ -68,3 +68,9 @@
 {% macro progressbar(done, total) -%}
 <span class="pbar" role="progressbar" aria-valuemin="0" aria-valuemax="{{ total }}" aria-valuenow="{{ done }}"><span style="width:{{ (done / total * 100) if total else 0 }}%"></span></span>
 {%- endmacro %}
+
+{% macro play_btn(s, lesson, minutes, label='') -%}
+<button class="play" type="button" data-session data-skill="{{ s.slug }}" data-skill-title="{{ s.title }}" data-lesson="{{ lesson.id }}" data-title="{{ lesson.title }}" data-minutes="{{ minutes or 25 }}" aria-label="Start a {{ minutes or 25 }}-minute session: {{ lesson.title }}" title="Start a focus session">
+  <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.6v8.8L10.4 6z" fill="currentColor"/></svg>{{ label }}
+</button>
+{%- endmacro %}

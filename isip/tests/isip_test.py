@@ -223,6 +223,22 @@ review = open(os.path.join(HOME, "reviews", server.week_name(TODAY) + ".md"), en
 assert "## Numbers" in review and "Gisa was not available" in review and "Next up lessons" in review
 assert c.get(resp.headers["Location"]).status_code == 200
 
+# ------------------------------------------------------------------ focus check-in + guided sessions
+c.post("/checkin", data={"mood": "4"})
+c.post("/checkin", data={"mood": "9"})                                  # out of range: ignored
+st = server.load()
+assert st.checkins.get(act.now()[:10]) == 4 and len([e for e in act.read_events(HOME) if e["kind"] == "checkin"]) == 1
+assert not any(e["kind"] == "checkin" for e in st.events), "how you feel isn't scored as effort"
+page = c.get("/").get_data(as_text=True)
+assert "How do you feel today?" in page and 'aria-valuenow="4"' in page and "Checked in today." in page
+assert "data-session" in page and "Pick up where you left off" in page
+cards = server.guided(st)
+assert cards and all(not g["lesson"].done and g["minutes"] > 0 for g in cards)
+assert cards[0]["skill"].pinned, "pinned skills come first"
+assert 'data-session' in c.get("/s/rust?tab=curriculum").get_data(as_text=True)
+ms = server.mood_stats(st)
+assert len(ms["recent"]) == 14 and ms["count"] == 1 and len(ms["avg"]) == 5
+
 # ------------------------------------------------------------------ CLI
 from isip.__main__ import main  # noqa: E402
 assert main(["log", "stat", "20", "flashcards"]) == 0

@@ -68,6 +68,82 @@
     try { localStorage.setItem("isip-theme", root.dataset.theme); } catch (e) {}
   });
 
+  // ---- focus check-in dial: drag the knob, click a mood, or use the arrow keys
+  const dial = $("[data-dial]");
+  if (dial) {
+    const geo = JSON.parse($("[data-dial-geo]").textContent);
+    const input = $("[data-mood-input]"), knob = $("[data-knob]"), name = $("[data-mood-name]");
+    const set = m => {
+      m = Math.max(1, Math.min(5, m));
+      const g = geo[m - 1];
+      input.value = m;
+      knob.setAttribute("cx", g.kx); knob.setAttribute("cy", g.ky);
+      name.textContent = g.name;
+      $$("[data-tick]", dial).forEach(t => t.classList.toggle("on", +t.dataset.tick === m));
+      dial.setAttribute("aria-valuenow", m); dial.setAttribute("aria-valuetext", g.name);
+    };
+    const fromPointer = e => {
+      const r = dial.getBoundingClientRect();
+      const x = e.clientX - (r.left + r.width / 2), y = e.clientY - (r.top + r.height / 2);
+      let deg = Math.atan2(x, -y) * 180 / Math.PI;           // 0 = top, clockwise
+      deg = Math.max(-120, Math.min(120, deg));
+      set(Math.round((deg + 120) / 60) + 1);
+    };
+    let dragging = false;
+    dial.addEventListener("pointerdown", e => { dragging = true; dial.setPointerCapture(e.pointerId); fromPointer(e); });
+    dial.addEventListener("pointermove", e => { if (dragging) fromPointer(e); });
+    dial.addEventListener("pointerup", () => (dragging = false));
+    dial.addEventListener("keydown", e => {
+      const m = +input.value;
+      if (e.key === "ArrowRight" || e.key === "ArrowUp") { e.preventDefault(); set(m + 1); }
+      if (e.key === "ArrowLeft" || e.key === "ArrowDown") { e.preventDefault(); set(m - 1); }
+      if (e.key === "Home") { e.preventDefault(); set(1); }
+      if (e.key === "End") { e.preventDefault(); set(5); }
+    });
+  }
+
+  // ---- guided focus session: a ring timer that logs the time (and can tick the lesson) when you finish
+  const session = $("#session");
+  if (session) {
+    const ring = $("[data-s-ring]", session), timeEl = $("[data-s-time]", session), ofEl = $("[data-s-of]", session);
+    const toggle = $("[data-s-toggle]", session);
+    let target = 25 * 60, startedAt = 0, banked = 0, running = false, tick = null;
+    const elapsed = () => banked + (running ? (Date.now() - startedAt) / 1000 : 0);
+    const mmss = s => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+    function draw() {
+      const e = elapsed(), left = target - e;
+      timeEl.textContent = left >= 0 ? mmss(left) : "+" + mmss(-left);
+      ofEl.textContent = left >= 0 ? `of ${Math.round(target / 60)} min` : "time's up: keep going or finish";
+      ring.setAttribute("stroke-dashoffset", String(1000 - Math.min(1, e / target) * 1000));
+    }
+    function stop() { if (running) { banked = elapsed(); running = false; } clearInterval(tick); }
+    function start() { startedAt = Date.now(); running = true; clearInterval(tick); tick = setInterval(draw, 1000); draw(); }
+    $$("[data-session]").forEach(b => b.addEventListener("click", () => {
+      const d = b.dataset;
+      target = Math.max(1, parseFloat(d.minutes || "25")) * 60; banked = 0;
+      $("[data-s-skill]", session).textContent = d.skillTitle || "Guided session";
+      $("[data-s-title]", session).textContent = d.title || "Focus";
+      $("[data-s-skill-input]", session).value = d.skill || "";
+      $("[data-s-lesson-input]", session).value = d.lesson || "";
+      $("[data-s-done-btn]", session).hidden = !d.lesson;
+      session.dataset.state = "run"; toggle.textContent = "Pause";
+      session.showModal(); start();
+    }));
+    toggle.addEventListener("click", () => {
+      if (running) { stop(); toggle.textContent = "Resume"; } else { start(); toggle.textContent = "Pause"; }
+    });
+    $("[data-s-finish]", session).addEventListener("click", () => {
+      stop();
+      const min = Math.max(1, Math.round(elapsed() / 60));
+      $("[data-s-minutes-input]", session).value = min;
+      $("[data-s-summary]", session).textContent = `You studied ${min} minute${min === 1 ? "" : "s"}.`;
+      session.dataset.state = "done";
+    });
+    $$("[data-s-cancel]", session).forEach(b => b.addEventListener("click", () => { stop(); session.close(); }));
+    session.addEventListener("cancel", e => { if (running) e.preventDefault(); });   // Esc mid-session doesn't lose it
+    session.addEventListener("close", stop);
+  }
+
   // ---- small conveniences
   $$("[data-autosubmit]").forEach(s => s.addEventListener("change", () => s.form.submit()));
   $$("form[data-busy]").forEach(f => f.addEventListener("submit", () => {

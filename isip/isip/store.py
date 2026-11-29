@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from . import sourcenote as sn
 from .activity import isip_home, pointer_file
 
-PALETTE = ["#3f6b3a", "#b5603a", "#3a5f8a", "#8a6a2f", "#7a4a7e", "#2f7a74", "#a1404f", "#5a6470"]
+PALETTE = ["#6f74e0", "#e0849f", "#4fa3d9", "#e3a15c", "#9b6fd6", "#3fb3a3", "#d46a6a", "#7d86c8"]
 LEVELS = ["new", "beginner", "intermediate", "advanced"]
 
 

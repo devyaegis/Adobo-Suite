@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import heatmap, icon, progressbar, bars %}
+{% from "macros.html" import heatmap, icon, progressbar, bars, play_btn %}
 {% block title %}{{ s.title }} · Isip{% endblock %}
 {% block body %}
 <div class="skill-head">
@@ -26,7 +26,10 @@
     {% if nxt %}
     <div class="box next">
       <div><p class="label">Next up · {{ nxt.module }}</p><p class="next-title">{{ nxt.title }}</p>{% if nxt.minutes %}<p class="small muted">about {{ nxt.minutes|minutes }}</p>{% endif %}</div>
-      <form method="post" action="/s/{{ s.slug }}/lesson/{{ nxt.id }}"><input type="hidden" name="done" value="1"><input type="hidden" name="next" value="{{ request.full_path }}"><button class="btn">Mark done</button></form>
+      <div class="next-actions">
+        <form method="post" action="/s/{{ s.slug }}/lesson/{{ nxt.id }}"><input type="hidden" name="done" value="1"><input type="hidden" name="next" value="{{ request.full_path }}"><button class="btn">Mark done</button></form>
+        <button class="btn btn-light" type="button" data-session data-skill="{{ s.slug }}" data-skill-title="{{ s.title }}" data-lesson="{{ nxt.id }}" data-title="{{ nxt.title }}" data-minutes="{{ nxt.minutes or 25 }}">{{ icon('log') }} Start session</button>
+      </div>
     </div>
     {% elif total %}
     <div class="box next"><p><b>Curriculum complete.</b> <span class="muted">Quiz yourself in Evaluate, or draft the next stage.</span></p></div>
@@ -91,7 +94,8 @@
         <button class="tick" aria-label="{{ 'Mark not done' if l.done else 'Mark done' }}: {{ l.title }}" aria-pressed="{{ 'true' if l.done else 'false' }}">{% if l.done %}<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="m3.5 8.3 3 3 6-6.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>{% endif %}</button>
       </form>
       <span class="l-title">{{ l.title }}</span>
-      {% if l.minutes %}<span class="small muted num">{{ l.minutes|minutes }}</span>{% endif %}
+      <span class="small muted num">{{ l.minutes|minutes if l.minutes else '' }}</span>
+      {% if not l.done %}{{ play_btn(s, l, l.minutes) }}{% else %}<span></span>{% endif %}
       <form method="post" action="/s/{{ s.slug }}/quiz" data-busy="Gisa is writing questions…"><input type="hidden" name="lesson" value="{{ l.id }}"><button class="link small">Quiz me</button></form>
     </li>
     {% endfor %}

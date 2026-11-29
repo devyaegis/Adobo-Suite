@@ -45,6 +45,7 @@ class State:
     git_errors: dict
     cfg: dict
     today: dt.date
+    checkins: dict          # day -> mood 1..5 (the last check-in of that day)
 
 
 def today() -> dt.date:
@@ -73,8 +74,68 @@ def load() -> State:
     cfg = store.settings()
     commits, errors = gitsrc.commit_events(skills, home, cfg.get("git_email", ""), cfg.get("github_user", ""))
     attributor = contrib.Attributor(skills, cfg.get("notes_dirs", []))
-    events = contrib.effective(act.read_events(home) + commits, attributor)
-    return State(skills, {s.slug: s for s in skills}, events, errors, cfg, today())
+    raw = act.read_events(home)
+    events = contrib.effective(raw + commits, attributor)
+    return State(skills, {s.slug: s for s in skills}, events, errors, cfg, today(), checkins_from(raw))
+
+
+MOODS = ["Drained", "Tired", "Neutral", "Focused", "Energized"]
+
+
+def _dial():
+    """Where each mood sits on the check-in dial (0 deg = top, clockwise), for the SVG."""
+    import math
+    out = []
+    for i, name in enumerate(MOODS):
+        a = math.radians(-120 + 60 * i)
+        out.append({"m": i + 1, "name": name, "deg": -120 + 60 * i,
+                    "tx": round(105 + 92 * math.sin(a), 1), "ty": round(105 - 92 * math.cos(a), 1),
+                    "kx": round(105 + 64 * math.sin(a), 1), "ky": round(105 - 64 * math.cos(a), 1)})
+    return out
+
+
+DIAL = _dial()
+
+
+def checkins_from(raw: list[dict]) -> dict[str, int]:
+    """How you felt each day: the day's last check-in (1 drained .. 5 energized). Check-ins aren't scored."""
+    undone = {e.get("target") for e in raw if e.get("kind") == "undo"}
+    out = {}
+    for e in raw:
+        if e.get("kind") == "checkin" and e.get("id") not in undone:
+            try:
+                out[contrib.day_of(e)] = min(max(int(float(e.get("amount") or 3)), 1), 5)
+            except (TypeError, ValueError):
+                continue
+    return out
+
+
+def mood_stats(st: State) -> dict:
+    """Average points on days you felt each way, and the last 14 days of check-ins."""
+    days = contrib.daily(st.events)
+    by = {m: [] for m in range(1, 6)}
+    for d, m in st.checkins.items():
+        by[m].append(days.get(d, 0.0))
+    avg = [(MOODS[m - 1], round(sum(v) / len(v), 1) if v else 0.0, len(v)) for m, v in by.items()]
+    recent = []
+    for i in range(13, -1, -1):
+        d = (st.today - dt.timedelta(days=i)).isoformat()
+        recent.append((d, st.checkins.get(d), round(days.get(d, 0.0), 1)))
+    best = max((a for a in avg if a[2] >= 2), key=lambda a: a[1], default=None)
+    return {"avg": avg, "recent": recent, "best": best, "count": len(st.checkins)}
+
+
+def guided(st: State, limit: int = 3) -> list[dict]:
+    """The next lesson of each skill (pinned first, then most recently active), as session cards."""
+    order = sorted(st.skills, key=lambda s: (s.pinned, last_active(st, s.slug)), reverse=True)
+    out = []
+    for s in order:
+        lsn = next_up(s)
+        if lsn:
+            out.append({"skill": s, "lesson": lsn, "minutes": lsn.minutes or 25})
+        if len(out) >= limit:
+            break
+    return out
 
 
 def record(kind: str, **kw):
@@ -220,7 +281,7 @@ def ago(day: str, ref: dt.date) -> str:
     return "today" if n <= 0 else "yesterday" if n == 1 else f"{n} days ago" if n < 30 else f"on {day}"
 
 
-app.jinja_env.globals.update(ago=ago, user_name=user_name, raw_curriculum=store.read_curriculum)
+app.jinja_env.globals.update(ago=ago, user_name=user_name, raw_curriculum=store.read_curriculum, MOODS=MOODS, DIAL=DIAL)
 
 
 def skill_rows(st: State):
@@ -266,6 +327,7 @@ def profile():
         lines = summarize(by_month[m], st)
         months.append((dt.date.fromisoformat(m + "-01").strftime("%B %Y"), lines[:6], len(lines) - 6))
     return render_template("profile.html", st=st, grid=grid, year=year, years=years, cur=cur, longest=longest,
+                           mood=st.checkins.get(st.today.isoformat()), moods=mood_stats(st), sessions=guided(st),
                            totals=totals(st.events, since), pinned=pinned[:6], share=share_bars(st, since),
                            months=months, day=day, day_events=[e for e in shown][::-1][:50] if day else [])
 
@@ -426,6 +488,14 @@ def log():
         if lsn and request.form.get("finished") == "on" and not lsn.done:
             store.set_lesson(s, lsn.id, True)
             record("lesson", amount=1, unit="lesson", note=lsn.title, skill=slug, lesson=lsn.id, module=lsn.module)
+    return back(url_for("profile"))
+
+
+@app.post("/checkin")
+def checkin():
+    mood = request.form.get("mood", type=int)
+    if mood and 1 <= mood <= 5:
+        record("checkin", amount=mood, unit="mood", note=MOODS[mood - 1])
     return back(url_for("profile"))
 
 

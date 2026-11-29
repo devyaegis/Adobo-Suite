@@ -30,6 +30,7 @@
   </div>
 </header>
 
+{% block hero %}{% endblock %}
 <main id="main" class="wrap">
 {% block body %}{% endblock %}
 </main>
@@ -46,8 +47,8 @@
     </label>
     <fieldset class="chips">
       <legend>Minutes</legend>
-      {% for m in [15, 25, 45, 60, 90] %}<label class="chip"><input type="radio" name="minutes" value="{{ m }}" {% if m == 25 %}checked{% endif %}><span>{{ m }}</span></label>{% endfor %}
-      <label class="chip chip-other"><span class="sr">Other</span><input type="number" min="1" max="720" name="minutes_other" placeholder="other" data-minutes-other aria-label="Other minutes"></label>
+      {% for m in [15, 25, 45, 60, 90] %}<label class="chip-r"><input type="radio" name="minutes" value="{{ m }}" {% if m == 25 %}checked{% endif %}><span>{{ m }}</span></label>{% endfor %}
+      <label class="chip-r chip-other"><span class="sr">Other</span><input type="number" min="1" max="720" name="minutes_other" placeholder="other" data-minutes-other aria-label="Other minutes"></label>
     </fieldset>
     <label><span>Lesson <span class="muted">(optional)</span></span>
       <select name="lesson" data-lesson-select><option value="">None</option></select>
@@ -61,6 +62,38 @@
       <button class="btn btn-primary" type="submit">Log it</button>
     </div>
   </form>
+</dialog>
+<dialog id="session" class="session" aria-labelledby="session-title" data-state="run">
+  <div class="session-in">
+    <p class="label" data-s-skill>Guided session</p>
+    <h2 id="session-title" data-s-title>Focus</h2>
+    <div class="session-run">
+      <svg class="timer" viewBox="0 0 230 230" role="timer" aria-live="off">
+        <circle class="track" cx="115" cy="115" r="104"/>
+        <circle class="prog" cx="115" cy="115" r="104" pathLength="1000" stroke-dasharray="1000" stroke-dashoffset="1000" data-s-ring/>
+        <text class="time" x="115" y="124" data-s-time>00:00</text>
+        <text class="of" x="115" y="150" data-s-of>of 25 min</text>
+      </svg>
+      <div class="session-actions">
+        <button class="btn btn-ghost" type="button" data-s-toggle>Pause</button>
+        <button class="btn btn-light" type="button" data-s-finish>Finish</button>
+        <button class="btn btn-ghost" type="button" data-s-cancel>Cancel</button>
+      </div>
+    </div>
+    <form method="post" action="/log" class="session-done" data-s-form>
+      <p data-s-summary>You studied 25 minutes.</p>
+      <input type="hidden" name="skill" data-s-skill-input>
+      <input type="hidden" name="lesson" data-s-lesson-input>
+      <input type="hidden" name="minutes_other" data-s-minutes-input>
+      <input type="hidden" name="note" value="Guided session">
+      <input type="hidden" name="next" value="{{ request.full_path if request.method == 'GET' else '/' }}">
+      <div class="session-actions">
+        <button class="btn btn-light" name="finished" value="on" data-s-done-btn>Log &amp; mark lesson done</button>
+        <button class="btn btn-ghost">Log time only</button>
+        <button class="btn btn-ghost" type="button" data-s-cancel>Discard</button>
+      </div>
+    </form>
+  </div>
 </dialog>
 <script id="lessons-data" type="application/json">{{ nav_lessons|tojson }}</script>
 {% endif %}
