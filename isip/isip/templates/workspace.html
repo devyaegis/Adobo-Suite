@@ -67,6 +67,7 @@
           {% if tools.pagbabasa.ready %}<form method="post" action="/s/{{ s.slug }}/open"><input type="hidden" name="tool" value="pagbabasa"><input type="hidden" name="file" value="{{ f.path }}"><button class="btn btn-sm">Read</button></form>{% endif %}
           {% if tools.gisa.ready and f.ext == '.pdf' %}<form method="post" action="/s/{{ s.slug }}/analyse"><input type="hidden" name="file" value="{{ f.path }}"><button class="btn btn-sm">Analyse</button></form>{% endif %}
         {% elif key == 'write' %}
+          {% if f.ext in ('.md', '.markdown') %}<a class="btn btn-sm" href="obsidian://open?path={{ f.path|urlencode }}">Obsidian</a>{% endif %}
           {% if tools.sulat.ready %}<form method="post" action="/s/{{ s.slug }}/open"><input type="hidden" name="tool" value="sulat"><input type="hidden" name="file" value="{{ f.path }}"><button class="btn btn-sm">Write</button></form>{% endif %}
         {% else %}
           <a class="btn btn-sm" href="obsidian://open?path={{ f.path|urlencode }}">Obsidian</a>
