@@ -59,7 +59,8 @@ class ExportDialog(QDialog):
         self.settings = settings
         pdf = model.path
         self.hls, _ = highlights_markdown(model.doc)
-        folder = settings.value("notes_dir", "") or os.path.dirname(pdf)
+        # opened from an Isip skill: the note goes to that skill's notes folder
+        folder = os.environ.get("PAGBABASA_NOTES_DIR") or settings.value("notes_dir", "") or os.path.dirname(pdf)
         existing = sn.find_note_for_pdf(folder, pdf) if os.path.isdir(folder) else None
         if existing:
             self.meta, _, _ = sn.read_note(existing)
@@ -177,7 +178,8 @@ def export_note(parent, model, settings):
     if not dlg.exec():
         return None
     path = dlg.note_path()
-    settings.setValue("notes_dir", os.path.dirname(path))
+    if not os.environ.get("PAGBABASA_NOTES_DIR"):        # don't let one skill's folder become your default
+        settings.setValue("notes_dir", os.path.dirname(path))
     settings.setValue("open_note_after", "true" if dlg.open_after.isChecked() else "false")
     meta = dlg.result_meta()
     sn.write_note(path, meta, {BLOCK: ("Highlights", sn.format_highlights(dlg.hls))})

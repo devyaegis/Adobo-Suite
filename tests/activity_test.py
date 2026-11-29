@@ -40,6 +40,16 @@ tab.model._dirty = True
 assert win.save()
 assert tab.model.marks_made == 0
 
+# opened from an Isip skill: Export Highlights defaults to that skill's notes folder, and doesn't become the default
+from pagbabasa import notes_export  # noqa: E402
+skill_notes = os.path.join(tmp, "Vault", "Isip", "notes")
+os.environ["PAGBABASA_NOTES_DIR"] = skill_notes
+dlg = notes_export.ExportDialog(tab.model, win.settings, win)
+assert dlg.folder.text() == skill_notes, dlg.folder.text()
+del os.environ["PAGBABASA_NOTES_DIR"]
+dlg2 = notes_export.ExportDialog(tab.model, win.settings, win)
+assert dlg2.folder.text() != skill_notes
+
 win.close_tab(0)
 evs = activity.read_events(home)
 kinds = {e["kind"]: e for e in evs}
