@@ -1,6 +1,6 @@
 [submodule "folio"]
-	path = adobo
-	url = https://github.com/devyaegis/adobo.git
+	path = pagbabasa
+	url = https://github.com/devyaegis/Pagbabasa.git
 [submodule "research-bot"]
 	path = gisa
 	url = https://github.com/devyaegis/gisa.git
