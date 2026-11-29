@@ -50,16 +50,16 @@ Each app works on its own. Together they share one plain-Markdown **source note*
 4. **Write in Adobo Write.** Set the notes folder in Sources, cite with `[@citekey]` or the Insert citation dialog, pull quotes and paraphrases from highlights, check everything (F7), and build the bibliography in your style.
 
 ## Install & run
-Adobo Write ships inside [Adobo Learn](https://github.com/devyaegis/adobo-learn). The easiest way is to install that:
-it sets up Adobo Write, Adobo and Gisa together (see its README). To run Adobo Write from an Adobo Learn checkout on its own:
+Adobo Write runs on its own. To get Adobo and Gisa set up alongside it in one go, install
+[Adobo Learn](https://github.com/devyaegis/adobo-learn) instead (Adobo Write is included).
 
 ### Windows 10 / 11
 In **PowerShell** (install Git and Python first if needed: `winget install Git.Git` and `winget install Python.Python.3.12`,
 then open a new PowerShell):
 ```powershell
 cd $HOME
-git clone --recurse-submodules https://github.com/devyaegis/adobo-learn.git
-cd adobo-learn\adobo-write
+git clone https://github.com/devyaegis/Adobo-Write.git
+cd Adobo-Write
 powershell -ExecutionPolicy Bypass -File .\install.ps1
 .\run.bat                     # or: .\run.bat "C:\path\to\paper.docx"
 ```
@@ -70,17 +70,19 @@ sudo apt install python3 python3-venv git libxcb-cursor0     # Ubuntu / Debian /
 sudo dnf install python3 git xcb-util-cursor                 # Fedora
 sudo pacman -S --needed python git xcb-util-cursor           # Arch / CachyOS / Manjaro
 cd ~
-git clone --recurse-submodules https://github.com/devyaegis/adobo-learn.git
-cd adobo-learn/adobo-write
+git clone https://github.com/devyaegis/Adobo-Write.git
+cd Adobo-Write
 ./install.sh
 ./run.sh                      # or: ./run.sh ~/paper.docx
 ```
 
-The installers create `adobo-write/.venv` and use the Adobo checkout next to it (`../adobo`). For the AI features,
-install [Ollama](https://ollama.com) and run `ollama pull llama3.2`. Everything else works without it.
+The installers create a `.venv` in the folder and install Adobo (the PDF pane) from GitHub. If an Adobo checkout sits
+next to it (`../adobo`, as in Adobo Learn), that one is used instead. For the AI features, install
+[Ollama](https://ollama.com) and run `ollama pull llama3.2`. Everything else works without it.
 
-By hand: `pip install -r requirements.txt` (with `pip install -e ../adobo` for a local Adobo checkout), then
-`python -m verity [paper.docx]`.
+**Updating:** `git pull`, then run the installer again.
+
+By hand: `pip install -r requirements.txt`, then `python -m verity [paper.docx]`.
 
 The older web checker (upload papers, Turnitin-style reports) is still there: `python -m verity --web` / `run-web.bat`.
 
