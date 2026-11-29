@@ -14,7 +14,7 @@ import markdown as md
 from flask import Flask, abort, redirect, render_template, request, url_for
 from markupsafe import Markup
 
-from . import ai, contrib, gitsrc, store
+from . import ai, contrib, gitsrc, store, tools
 from . import activity as act
 from . import sourcenote as sn
 from .contrib import KIND_LABEL
@@ -22,6 +22,7 @@ from .contrib import KIND_LABEL
 HERE = os.path.dirname(os.path.abspath(__file__))
 app = Flask(__name__, template_folder=os.path.join(HERE, "templates"), static_folder=os.path.join(HERE, "static"))
 app.config["TEMPLATES_AUTO_RELOAD"] = True
+app.config["MAX_CONTENT_LENGTH"] = 300 * 1024 * 1024      # uploads to a skill's files/ folder
 
 
 # ------------------------------------------------------------------ safety: only this computer's browser
@@ -354,7 +355,7 @@ def new_skill():
     return redirect(url_for("skill_page", slug=s.slug, tab="curriculum"))
 
 
-TABS = ["overview", "curriculum", "activity", "insights", "evaluate", "settings"]
+TABS = ["overview", "workspace", "curriculum", "activity", "insights", "evaluate", "settings"]
 
 
 def get_skill(st: State, slug: str):
@@ -394,6 +395,11 @@ def skill_page(slug):
     elif tab == "evaluate":
         ctx["mastery"] = mastery(mods, evs)
         ctx["attempts"] = sorted(glob.glob(os.path.join(s.folder, "quizzes", "*.md")), reverse=True)[:12]
+    elif tab == "workspace":
+        ctx["ws"] = workspace(st, s)
+        ctx["tools"] = tools.find()
+        ctx["jobs"] = tools.jobs_for(slug)
+        ctx["notes_target"] = gisa_notes_dir(st, s)
     elif tab == "settings":
         ctx["git_errors"] = {k: v for k, v in st.git_errors.items() if k in s.repos}
     ctx["draft"] = None
@@ -656,6 +662,212 @@ def quiz_attempt(slug, name):
                            body=open(path, encoding="utf-8").read())
 
 
+# ------------------------------------------------------------------ workspace: the skill's files + the Adobo tools
+SKIP_DIRS = {".git", ".venv", "node_modules", "__pycache__", ".obsidian", ".trash"}
+BAD_NAME = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
+
+
+def _scan(folder: str, depth: int = 3, limit: int = 400) -> list[str]:
+    out = []
+    folder = os.path.expanduser(folder)
+    if not os.path.isdir(folder):
+        return out
+    base = os.path.abspath(folder).count(os.sep)
+    for root, dirs, files in os.walk(folder):
+        dirs[:] = [d for d in dirs if d not in SKIP_DIRS and not d.startswith(".")]
+        if os.path.abspath(root).count(os.sep) - base >= depth:
+            dirs[:] = []
+        for f in files:
+            if not f.startswith((".", "~$")):
+                out.append(os.path.join(root, f))
+            if len(out) >= limit:
+                return out
+    return out
+
+
+def _folder_of(pattern: str) -> str:
+    """A folder rule may be a glob (~/Vault/Stats/**): list files from the part before the wildcard."""
+    p = os.path.expanduser(pattern)
+    for i, ch in enumerate(p):
+        if ch in "*?[":
+            return os.path.dirname(p[:i])
+    return p
+
+
+def gisa_notes_dir(st: State, s) -> str:
+    """Where Gisa writes this skill's source notes: your Obsidian folder if set, else the skill's notes/."""
+    for d in st.cfg.get("notes_dirs", []):
+        if os.path.isdir(os.path.expanduser(d)):
+            return os.path.expanduser(d)
+    return s.notes_dir
+
+
+def _key(path: str) -> str:
+    return os.path.normcase(os.path.abspath(path))
+
+
+def _short(path: str, s) -> str:
+    """A folder as you'd say it: files/ or notes/ inside the skill, ~/… for your home, else the last two folders."""
+    d = os.path.dirname(os.path.abspath(path))
+    if _key(d).startswith(_key(s.folder)):
+        return os.path.relpath(d, s.folder).replace(os.sep, "/") + "/"
+    home = os.path.expanduser("~")
+    if _key(d).startswith(_key(home)):
+        return "~/" + os.path.relpath(d, home).replace(os.sep, "/")
+    parts = d.replace("\\", "/").rstrip("/").split("/")
+    return ".../" + "/".join(parts[-2:])
+
+
+def _is_source_note(path: str) -> bool:
+    if not path.lower().endswith(".md"):
+        return False
+    try:
+        with open(path, encoding="utf-8") as f:
+            head = f.read(2000)
+    except OSError:
+        return False
+    tags = sn.read_frontmatter(head).get("tags")
+    return "source" in (tags if isinstance(tags, list) else [tags])
+
+
+def _note_tags(path: str) -> set[str]:
+    try:
+        fm = sn.read_frontmatter(open(path, encoding="utf-8").read())
+    except OSError:
+        return set()
+    vals = []
+    for k in ("tags", "skills", "skill"):
+        v = fm.get(k)
+        vals += v if isinstance(v, list) else [v] if v else []
+    return {str(v).lower().lstrip("#") for v in vals}
+
+
+def workspace(st: State, s) -> dict:
+    """The skill's files, grouped: things to read, things you're writing, source notes."""
+    touched = {}
+    for e in st.events:
+        ref = e.get("ref")
+        if ref and os.path.isabs(ref):
+            touched[_key(ref)] = e["ts"][:10]
+    seen, groups = set(), {"read": [], "write": [], "notes": []}
+
+    def add(path, group, name=None):
+        k = _key(path)
+        seen.add(k)
+        groups[group].append({"path": os.path.abspath(path), "name": name or os.path.basename(path),
+                              "where": os.path.dirname(os.path.abspath(path)), "shown": _short(path, s),
+                              "ext": os.path.splitext(path)[1].lower(),
+                              "modified": dt.date.fromtimestamp(os.path.getmtime(path)).isoformat(),
+                              "touched": touched.get(k, "")})
+
+    notes_key = _key(s.notes_dir)
+    for folder in [s.files_dir, s.notes_dir] + [_folder_of(p) for p in s.paths]:
+        for path in _scan(folder):
+            ext = os.path.splitext(path)[1].lower()
+            if _key(path) in seen or ext not in tools.READ_EXT + tools.WRITE_EXT:
+                continue
+            if ext in tools.READ_EXT:
+                add(path, "read")
+            elif _key(path).startswith(notes_key) or _is_source_note(path):
+                add(path, "notes")
+            else:
+                add(path, "write")
+    tags = {t.lower() for t in s.tags} | {s.slug}
+    for d in st.cfg.get("notes_dirs", []):           # source notes in your vault tagged for this skill
+        d = os.path.expanduser(d)
+        for path in sn.find_notes(d)[:500] if os.path.isdir(d) else []:
+            if _key(path) not in seen and tags & _note_tags(path):
+                add(path, "notes")
+    for g in groups.values():
+        g.sort(key=lambda f: max(f["touched"], f["modified"]), reverse=True)
+    return {"groups": groups, "allowed": seen}
+
+
+def _workspace_file(st: State, s, path: str) -> str:
+    """The file, but only if it's one of this skill's workspace files: Isip never opens anything else."""
+    if not path or _key(path) not in workspace(st, s)["allowed"]:
+        abort(400)
+    return os.path.abspath(path)
+
+
+def _ws_redirect(slug, **msg):
+    return redirect(url_for("skill_page", slug=slug, tab="workspace", **{k: v for k, v in msg.items() if v}))
+
+
+@app.post("/s/<slug>/open")
+def ws_open(slug):
+    st = _cached_state()
+    s = get_skill(st, slug)
+    tool = tools.find().get(request.form.get("tool", ""))
+    if not tool or tool.key not in ("pagbabasa", "sulat"):
+        abort(400)
+    path = _workspace_file(st, s, request.form["file"]) if request.form.get("file") else None
+    try:
+        tools.open_in(tool, path)
+    except (OSError, RuntimeError) as e:
+        return _ws_redirect(slug, error=str(e))
+    return _ws_redirect(slug, opened=f"Opened {os.path.basename(path) if path else tool.label}"
+                                     + (f" in {tool.label}" if path else ""))
+
+
+@app.post("/s/<slug>/analyse")
+def ws_analyse(slug):
+    st = _cached_state()
+    s = get_skill(st, slug)
+    pdf = _workspace_file(st, s, request.form.get("file", ""))
+    if not pdf.lower().endswith(".pdf"):
+        abort(400)
+    notes = gisa_notes_dir(st, s)
+    os.makedirs(notes, exist_ok=True)
+    try:
+        tools.analyse(tools.find()["gisa"], pdf, notes, slug, [slug], os.path.join(store.home(), ".cache"),
+                      use_ai=request.form.get("ai", "1") == "1")
+    except (OSError, RuntimeError) as e:
+        return _ws_redirect(slug, error=str(e))
+    return _ws_redirect(slug, opened=f"Gisa is reading {os.path.basename(pdf)}")
+
+
+@app.post("/s/<slug>/upload")
+def ws_upload(slug):
+    s = get_skill(_cached_state(), slug)
+    os.makedirs(s.files_dir, exist_ok=True)
+    saved = 0
+    for f in request.files.getlist("files"):
+        name = BAD_NAME.sub("_", os.path.basename((f.filename or "").replace("\\", "/"))).strip(" .")
+        if not name or os.path.splitext(name)[1].lower() not in tools.READ_EXT + tools.WRITE_EXT:
+            continue
+        stem, ext = os.path.splitext(name)
+        dest, n = os.path.join(s.files_dir, name), 2
+        while os.path.exists(dest):
+            dest, n = os.path.join(s.files_dir, f"{stem} ({n}){ext}"), n + 1
+        f.save(dest)
+        saved += 1
+    if not saved:
+        return _ws_redirect(slug, error="Nothing added: Isip takes PDFs, EPUBs and documents (.docx, .md, .txt).")
+    return _ws_redirect(slug, opened=f"Added {saved} file{'s' if saved != 1 else ''} to {s.title}")
+
+
+@app.post("/s/<slug>/new-doc")
+def ws_new_doc(slug):
+    st = _cached_state()
+    s = get_skill(st, slug)
+    title = request.form.get("title", "").strip()[:120] or "Untitled"
+    stem = BAD_NAME.sub("_", title).strip(" .") or "Untitled"
+    os.makedirs(s.files_dir, exist_ok=True)
+    path, n = os.path.join(s.files_dir, stem + ".md"), 2
+    while os.path.exists(path):
+        path, n = os.path.join(s.files_dir, f"{stem} ({n}).md"), n + 1
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(f"# {title}\n\n")
+    tool = tools.find()["sulat"]
+    if tool.ready:
+        try:
+            tools.open_in(tool, path)
+        except OSError as e:
+            return _ws_redirect(slug, error=str(e))
+    return _ws_redirect(slug, opened=f"Created {os.path.basename(path)}" + (" and opened it in Sulat" if tool.ready else ""))
+
+
 # ------------------------------------------------------------------ inbox
 @app.get("/inbox")
 def inbox():
@@ -756,6 +968,7 @@ def settings():
         store.save_settings(cfg)
         return redirect(url_for("settings", saved=1))
     return render_template("settings.html", st=_cached_state(), cfg=cfg, home=store.home(), email=gitsrc.git_email(),
+                           tools=tools.find(),
                            pointer=act.pointer_file())
 
 

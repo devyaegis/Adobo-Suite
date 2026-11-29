@@ -1,0 +1,85 @@
+{% from "macros.html" import icon %}
+{% if request.args.opened %}<p class="notice ok" role="status">{{ request.args.opened }}.</p>{% endif %}
+{% if request.args.error %}<p class="notice" role="alert">{{ request.args.error }}</p>{% endif %}
+
+<div class="ws-tools">
+  {% set p, w, g = tools.pagbabasa, tools.sulat, tools.gisa %}
+  <section class="tool-tile">
+    <div class="tool-mark art" style="--c: #6f74e0" aria-hidden="true">{{ icon('read', 18) }}</div>
+    <h2>{{ p.label }}</h2>
+    <p class="muted small">{{ p.does }}. Pages you read count here.</p>
+    {% if p.ready %}
+    <form method="post" action="/s/{{ s.slug }}/open"><input type="hidden" name="tool" value="pagbabasa"><button class="btn btn-sm">Open Pagbabasa</button></form>
+    {% else %}<p class="small tool-missing">Not installed next to Isip</p>{% endif %}
+  </section>
+  <section class="tool-tile">
+    <div class="tool-mark art" style="--c: #e0849f" aria-hidden="true">{{ icon('write', 18) }}</div>
+    <h2>{{ w.label }}</h2>
+    <p class="muted small">{{ w.does }}. Words you add count here.</p>
+    <form method="post" action="/s/{{ s.slug }}/new-doc" class="tool-new">
+      <label class="sr" for="new-doc">New draft title</label>
+      <input id="new-doc" name="title" placeholder="New draft title" maxlength="120">
+      <button class="btn btn-sm btn-primary">{{ 'New draft' if w.ready else 'Create file' }}</button>
+    </form>
+  </section>
+  <section class="tool-tile">
+    <div class="tool-mark art" style="--c: #4fa3d9" aria-hidden="true">{{ icon('spark', 18) }}</div>
+    <h2>{{ g.label }}</h2>
+    <p class="muted small">{{ g.does }}. Notes go to <code>{{ notes_target|base }}</code>, tagged <code>{{ s.slug }}</code>.</p>
+    {% if not g.ready %}<p class="small tool-missing">Not installed next to Isip</p>{% else %}<p class="small muted">Pick a PDF below and press <b>Analyse</b>.</p>{% endif %}
+  </section>
+</div>
+
+{% if jobs %}
+<section class="box jobs" aria-live="polite">
+  <p class="label">Gisa</p>
+  <ul class="plain">
+    {% for j in jobs[:5] %}
+    <li class="job {{ 'running' if not j.done else ('ok' if j.ok else 'failed') }}">
+      <b>{{ j.pdf|base }}</b>
+      <span class="small">{{ 'Reading… (an AI summary takes a couple of minutes)' if not j.done else ('Note written' if j.ok else 'Failed') }}</span>
+      {% if j.done and not j.ok %}<pre class="small">{{ j.tail() }}</pre>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+<form method="post" action="/s/{{ s.slug }}/upload" enctype="multipart/form-data" class="drop" data-drop>
+  <input type="file" name="files" multiple accept=".pdf,.epub,.xps,.oxps,.cbz,.docx,.md,.markdown,.txt" id="ws-files" data-autoupload>
+  <label for="ws-files"><b>Add files</b> <span class="muted">drop PDFs and drafts here, or click to choose. They're saved in this skill's <code>files/</code> folder.</span></label>
+</form>
+
+{% set labels = {'read': ('To read', 'PDFs and books'), 'write': ('Writing', 'Papers and drafts'), 'notes': ('Source notes', 'From Pagbabasa, Gisa and Obsidian')} %}
+{% for key in ['read', 'write', 'notes'] %}
+{% set files = ws.groups[key] %}
+<section class="box ws-group">
+  <div class="sec-head"><p class="label">{{ labels[key][0] }} <span class="count">{{ files|length }}</span></p><span class="small muted">{{ labels[key][1] }}</span></div>
+  {% if files %}
+  <ul class="files">
+    {% for f in files[:60] %}
+    <li>
+      {{ icon({'read': 'read', 'write': 'write', 'notes': 'source-note'}[key]) }}
+      <div class="f-main"><span class="f-name">{{ f.name }}</span><span class="f-where small muted" title="{{ f.where }}">{{ f.shown }}</span></div>
+      <span class="small muted num f-date">{{ ('touched ' ~ ago(f.touched, st.today)) if f.touched else ('changed ' ~ ago(f.modified, st.today)) }}</span>
+      <div class="f-actions">
+        {% if key == 'read' %}
+          {% if tools.pagbabasa.ready %}<form method="post" action="/s/{{ s.slug }}/open"><input type="hidden" name="tool" value="pagbabasa"><input type="hidden" name="file" value="{{ f.path }}"><button class="btn btn-sm">Read</button></form>{% endif %}
+          {% if tools.gisa.ready and f.ext == '.pdf' %}<form method="post" action="/s/{{ s.slug }}/analyse"><input type="hidden" name="file" value="{{ f.path }}"><button class="btn btn-sm">Analyse</button></form>{% endif %}
+        {% elif key == 'write' %}
+          {% if tools.sulat.ready %}<form method="post" action="/s/{{ s.slug }}/open"><input type="hidden" name="tool" value="sulat"><input type="hidden" name="file" value="{{ f.path }}"><button class="btn btn-sm">Write</button></form>{% endif %}
+        {% else %}
+          <a class="btn btn-sm" href="obsidian://open?path={{ f.path|urlencode }}">Obsidian</a>
+          {% if tools.sulat.ready %}<form method="post" action="/s/{{ s.slug }}/open"><input type="hidden" name="tool" value="sulat"><input type="hidden" name="file" value="{{ f.path }}"><button class="btn btn-sm">Sulat</button></form>{% endif %}
+        {% endif %}
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% if files|length > 60 %}<p class="small muted">And {{ files|length - 60 }} more.</p>{% endif %}
+  {% else %}
+  <p class="muted small">{% if key == 'read' %}Add PDFs above, or add a folder of papers in Settings.{% elif key == 'write' %}Start a draft with Sulat above.{% else %}Analyse a PDF with Gisa, or export highlights from Pagbabasa. Notes in your vault tagged <code>{{ s.slug }}</code> show up here too.{% endif %}</p>
+  {% endif %}
+</section>
+{% endfor %}
+<p class="small muted">Files come from this skill's <code title="{{ s.files_dir }}">files/</code> and <code title="{{ s.notes_dir }}">notes/</code> folders and the folders in its <a href="/s/{{ s.slug }}?tab=settings">Settings</a>.</p>

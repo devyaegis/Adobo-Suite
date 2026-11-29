@@ -122,7 +122,8 @@ cd Adobo
 ./gisa.sh paper.pdf --notes ~/Vault/Sources         # Gisa reading note
 ```
 On Arch-based distros, `pagbabasa/install-arch.sh` also installs Pagbabasa as a desktop app with PDF file associations;
-see [pagbabasa/README.md](pagbabasa/README.md).
+see [pagbabasa/README.md](pagbabasa/README.md). `isip/install-desktop.sh` adds Isip to your app menu
+(`--autostart` also starts it at login). Each skill's **Workspace** in Isip opens its files in Pagbabasa, Sulat and Gisa.
 
 ### Troubleshooting
 - **Windows: "running scripts is disabled"**: use the `powershell -ExecutionPolicy Bypass -File …` form above.

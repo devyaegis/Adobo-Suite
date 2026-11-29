@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "macros.html" import heatmap, icon, progressbar, bars, play_btn %}
 {% block title %}{{ s.title }} · Isip{% endblock %}
+{% block head %}{% if jobs and jobs|rejectattr('done')|list %}<meta http-equiv="refresh" content="8">{% endif %}{% endblock %}
 {% block body %}
 <div class="skill-head">
   <p class="crumbs small"><a href="/skills">Skills</a> /</p>
@@ -55,6 +56,9 @@
     </ul>
   </aside>
 </div>
+
+{% elif tab == 'workspace' %}
+{% include "workspace.html" %}
 
 {% elif tab == 'curriculum' %}
 <div class="cur-head">

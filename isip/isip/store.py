@@ -111,6 +111,20 @@ class Skill:
         return os.path.join(home(), "skills", self.slug)
 
     @property
+    def files_dir(self) -> str:
+        """The skill's own workspace folder for PDFs and drafts (inside the Isip home, so it syncs too)."""
+        return os.path.join(self.folder, "files")
+
+    @property
+    def notes_dir(self) -> str:
+        return os.path.join(self.folder, "notes")
+
+    @property
+    def workdirs(self) -> list[str]:
+        """Every folder whose files count toward this skill: its own files/notes plus the folders you added."""
+        return [self.files_dir, self.notes_dir] + self.paths
+
+    @property
     def readme(self) -> str:
         return os.path.join(self.folder, "README.md")
 

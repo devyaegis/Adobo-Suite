@@ -146,6 +146,12 @@
 
   // ---- small conveniences
   $$("[data-autosubmit]").forEach(s => s.addEventListener("change", () => s.form.submit()));
+  $$("[data-drop]").forEach(z => {
+    const input = $("[data-autoupload]", z);
+    input.addEventListener("change", () => { if (input.files.length) { z.classList.add("over"); z.submit(); } });
+    ["dragenter", "dragover"].forEach(t => z.addEventListener(t, () => z.classList.add("over")));
+    ["dragleave", "drop"].forEach(t => z.addEventListener(t, () => z.classList.remove("over")));
+  });
   $$("form[data-busy]").forEach(f => f.addEventListener("submit", () => {
     f.setAttribute("aria-busy", "true");
     const b = $("button[type=submit], button:not([type])", f);

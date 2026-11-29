@@ -95,7 +95,7 @@ class Attributor:
         ref = ev.get("ref")
         if ref:
             for s in self.skills.values():
-                if any(path_matches(ref, p) for p in s.paths):
+                if any(path_matches(ref, p) for p in getattr(s, "workdirs", s.paths)):
                     return s.slug
             tags = self._note_tags(ref) - {"source"}
             if tags:

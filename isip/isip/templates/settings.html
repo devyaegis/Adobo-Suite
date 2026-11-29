@@ -20,6 +20,11 @@
     <p class="small"><code>{{ home }}</code></p>
     <p class="small muted">Plain Markdown and one activity file per computer. Put this folder in your vault or a git repo to
       use it on several computers: start Isip with <code>--home &lt;folder&gt;</code> on each.</p>
+    <h2 class="label">Adobo tools</h2>
+    <ul class="small plain">
+      {% for t in tools.values() %}<li><b>{{ t.label }}</b>: {% if t.ready %}<span class="muted" title="{{ t.folder }}">ready ({{ t.folder|base }})</span>{% else %}<span class="tool-missing">not found</span>{% endif %}</li>{% endfor %}
+    </ul>
+    {% if not (tools.values()|selectattr('ready')|list) %}<p class="small muted">Install them with Isip's <code>install.sh --with-tools</code> (Windows: <code>install.ps1 -WithTools</code>), or use the Adobo suite.</p>{% endif %}
     <h2 class="label">Where activity comes from</h2>
     <ul class="small plain">
       <li><b>Pagbabasa</b>: pages read, highlights, exported notes</li>

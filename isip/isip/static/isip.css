@@ -412,3 +412,37 @@ dialog.session::backdrop { background: rgba(30, 28, 90, .55); }
   .next { flex-direction: column; align-items: flex-start; }
 }
 @media (prefers-reduced-motion: no-preference) { .btn, .nav a, .tabs a, .tick, .play, .years a { transition: background-color .15s, color .15s, border-color .15s; } }
+
+/* ---------- workspace ---------- */
+.ws-tools { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-bottom: 18px; }
+.tool-tile { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 20px; display: flex; flex-direction: column; gap: 8px; }
+.tool-tile h2 { font-size: 1.15rem; font-weight: 800; letter-spacing: -.02em; }
+.tool-tile p { margin: 0; }
+.tool-tile form { margin-top: auto; }
+.tool-mark { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; }
+.tool-mark .ico { color: #fff; }
+.tool-new { display: flex; gap: 6px; }
+.tool-new input { min-height: 30px; height: 30px; padding: 4px 12px; border-radius: var(--pill); font-size: 13px; }
+.tool-missing { color: #c4455a; font-weight: 600; }
+.drop { position: relative; display: block; border: 2px dashed var(--line-2); border-radius: var(--r); padding: 22px 24px; margin-bottom: 22px; background: var(--surface); text-align: center; transition: border-color .15s, background-color .15s; }
+.drop.over, .drop:hover { border-color: var(--peri); background: var(--card); }
+.drop input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; min-height: 0; }
+.drop label { display: block; font-weight: 500; pointer-events: none; }
+.drop:focus-within { outline: 2px solid var(--focus); outline-offset: 3px; }
+.jobs .job { display: grid; gap: 2px; padding: 8px 12px; border-radius: var(--r-sm); background: var(--surface); }
+.jobs .job.running span { color: var(--indigo); }
+.jobs .job.failed span { color: #c4455a; }
+.jobs pre { margin: 4px 0 0; white-space: pre-wrap; font-family: var(--mono); color: var(--muted); }
+.ws-group { padding-bottom: 14px; }
+.files { list-style: none; margin: 0; padding: 0; }
+.files li { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto auto; gap: 12px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.files li:last-child { border-bottom: 0; }
+.f-main { display: flex; flex-direction: column; min-width: 0; }
+.f-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.f-where { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.f-actions { display: flex; gap: 6px; }
+@media (max-width: 980px) { .ws-tools { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 760px) {
+  .files li { grid-template-columns: 18px minmax(0, 1fr); }
+  .files li > .f-date, .files li > .f-actions { grid-column: 2; }
+}

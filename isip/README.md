@@ -13,6 +13,16 @@ Isip runs on your computer and opens in your browser. Nothing is uploaded.
 - **Profile:** a year of contributions, current and longest streak, your pinned skills, a "Where your learning goes"
   bar (effort per skill and per kind of work), and a monthly activity feed. Click a day to see what you did.
 - **Skills:** each one has a goal, level, tags and progress, plus a 12-week sparkline.
+- **Workspace:** every skill's files in one place, with all the Adobo tools a click away:
+  - PDFs and books to read: **Read** opens them in Pagbabasa; **Analyse** has Gisa write a source note,
+    tagged for the skill.
+  - Papers and drafts: **Write** opens them in Sulat; **New draft** starts one.
+  - Source notes from Pagbabasa, Gisa and your Obsidian vault: open them in Obsidian or Sulat.
+
+  Drop files onto the page to add them to the skill's own `files/` folder. Anything in that folder, or in the
+  folders you add in the skill's Settings, counts toward that skill automatically.
+- **Focus check-in and guided sessions:** tell Isip how you feel today, and start a timed session for your next
+  lesson with one click. Finishing logs the time and can mark the lesson done.
 - **Curriculum:** modules and lessons as checkboxes. **Draft with Gisa** writes one from your goal, level, hours a week
   and the source notes you already have. You can edit it in the app or in Obsidian.
 - **Quick log:** press **L** anywhere, pick minutes and (optionally) a lesson. From a terminal:
@@ -54,21 +64,28 @@ In **PowerShell** (install Git and Python first if needed: `winget install Git.G
 cd $HOME
 git clone https://github.com/devyaegis/Isip.git
 cd Isip
-powershell -ExecutionPolicy Bypass -File .\install.ps1
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -WithTools    # or without -WithTools for Isip alone
 .\run.bat
 ```
 
 ### Linux
 ```bash
-sudo apt install python3 python3-venv git      # Ubuntu / Debian / Mint
-sudo dnf install python3 git                   # Fedora
-sudo pacman -S --needed python git             # Arch / CachyOS / Manjaro
+sudo apt install python3 python3-venv git libxcb-cursor0     # Ubuntu / Debian / Mint
+sudo dnf install python3 git xcb-util-cursor                 # Fedora
+sudo pacman -S --needed python git xcb-util-cursor           # Arch / CachyOS / Manjaro
 cd ~
 git clone https://github.com/devyaegis/Isip.git
 cd Isip
-./install.sh
+./install.sh --with-tools        # or just ./install.sh for Isip alone
 ./run.sh
+./install-desktop.sh             # optional: add Isip to your app menu (--autostart to start it at login)
 ```
+
+### With all the Adobo tools
+`--with-tools` (Windows: `install.ps1 -WithTools`) also downloads [Pagbabasa](https://github.com/devyaegis/Pagbabasa),
+[Sulat](https://github.com/devyaegis/Sulat) and [Gisa](https://github.com/devyaegis/Gisa) into `tools/` and installs
+them into Isip's `.venv`. Run it again to update them. If you use the [Adobo](https://github.com/devyaegis/Adobo)
+suite instead, Isip finds the tools next to it on its own. Settings shows which tools Isip found.
 
 Isip opens at <http://127.0.0.1:5077>. Running it again while it's open just shows the page. Stop it with Ctrl+C.
 
@@ -79,6 +96,8 @@ Your data is plain files in `~/Isip` (or the folder you choose with `--home`):
 ```
 skills/<skill>/README.md       goal, tags, folders, repos (frontmatter) + your own notes
 skills/<skill>/CURRICULUM.md   "## Module" and "- [ ] Lesson (~45m) ^l-ab12" lines; the ^l-… ids keep your progress
+skills/<skill>/files/          the skill's PDFs and drafts (the Workspace's own folder)
+skills/<skill>/notes/          source notes Gisa writes for the skill (unless you set a notes folder)
 skills/<skill>/quizzes/        every graded quiz
 activity/<computer>.jsonl      one event per line, one file per computer
 reviews/2026-W48.md            weekly reviews
@@ -90,4 +109,5 @@ The other Adobo apps find the folder through `~/.config/adobo/isip-home`, which 
 ## Tests
 ```bash
 python tests/isip_test.py
+python tests/workspace_test.py
 ```
