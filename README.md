@@ -8,7 +8,7 @@ Each app works on its own. Together they share one plain-Markdown **source note*
 |---|---|---|---|
 | 🌱 | **[Isip](https://github.com/devyaegis/Isip)** (`isip/`) | Your learning hub: each skill is a repo with a goal, a curriculum and a contribution chart with streaks. Gisa drafts curricula, quizzes you and reviews your week. Reading, writing and notes in the other apps count automatically | A GitHub for learning skills |
 | 📄 | **[Pagbabasa](https://github.com/devyaegis/Pagbabasa)** (`pagbabasa/`) | Fast PDF reader & editor. Highlight, note and annotate, then export highlights with page numbers to Markdown | A complete Adobe Acrobat alternative |
-| 🤖 | **[Gisa](https://github.com/devyaegis/Gisa)** (`gisa/`) | Local AI assistant (Ollama). Turns a PDF into a source note with a summary and page-cited key findings | Chat agents with memory, PDF → Markdown |
+| 🤖 | **[Gisa](https://github.com/devyaegis/Gisa)** (`gisa/`) | Local AI assistant (Ollama). Turns a PDF into a source note with a summary and page-cited key findings | Search your notes (`gisa find`), ask a source (`gisa ask`), PDF → Markdown |
 | ✍️ | **[Sulat](https://github.com/devyaegis/Sulat)** (`sulat/`) | Word processor for researchers: tables, pictures, page layout, headers/footers, TOC, footnotes, comments, spell check. Checks citations, quotes, page numbers and copied text; builds bibliographies in APA / MLA / Chicago / Harvard / IEEE | A Word alternative + Turnitin-style checker |
 | 🗂️ | **Obsidian** (not included) | Link and organise your source notes | — |
 
