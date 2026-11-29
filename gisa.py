@@ -15,6 +15,7 @@ import os
 import re
 import sys
 
+import activity
 import research_note as rn
 import sourcenote as sn
 
@@ -36,18 +37,61 @@ def terms(text: str) -> list[str]:
     return [w for w in WORD.findall(text.lower()) if w not in STOP and len(w) > 1]
 
 
-def notes_dir(given: str | None) -> str:
-    d = given or os.environ.get("RESEARCH_NOTES_DIR") or rn.load_config().get("notes")
-    if not d or not os.path.isdir(d):
-        raise SystemExit("No notes folder yet. Make a note first (gisa note paper.pdf --notes DIR) or pass --notes DIR.")
-    return d
+def isip_notes_dirs() -> list[str]:
+    """Isip's notes folders: each skill's notes/ (wherever the skill keeps its work) and the extra folders set in
+    Isip. Uses the suite's isip package when it sits next to Gisa; otherwise looks in the Isip home's skills/."""
+    try:
+        home = activity.isip_home()
+    except Exception:  # noqa: BLE001
+        return []
+    if not home or not os.path.isdir(home):
+        return []
+    suite_isip = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "isip")
+    if os.path.isdir(os.path.join(suite_isip, "isip")):
+        try:
+            sys.path.insert(0, suite_isip)
+            from isip import store   # noqa: PLC0415
+            dirs = [s.notes_dir for s in store.skills()]
+            return dirs + [os.path.expanduser(d) for d in store.settings().get("notes_dirs", [])]
+        except Exception:  # noqa: BLE001 - an older or broken Isip: fall back to its folder layout
+            pass
+        finally:
+            sys.path.remove(suite_isip)
+    skills = os.path.join(home, "skills")
+    return [os.path.join(skills, d, "notes") for d in sorted(os.listdir(skills))] if os.path.isdir(skills) else []
 
 
-def source_notes(folder: str):
+def notes_dirs(given: str | None = None) -> list[str]:
+    """Where to look for source notes: --notes only, if given; otherwise Gisa's notes folder, any folders in
+    $ADOBO_NOTES_DIRS, and every Isip skill's notes folder."""
+    if given:
+        if not os.path.isdir(given):
+            raise SystemExit(f"Not a folder: {given}")
+        return [given]
+    cands = [os.environ.get("RESEARCH_NOTES_DIR") or rn.load_config().get("notes") or ""]
+    cands += os.environ.get("ADOBO_NOTES_DIRS", "").split(os.pathsep) + isip_notes_dirs()
+    out, seen = [], set()
+    for d in cands:
+        key = os.path.normcase(os.path.realpath(d)) if d else ""
+        if d and key not in seen and os.path.isdir(d):
+            # a folder inside one already listed would be searched twice
+            if not any(key.startswith(k + os.sep) for k in seen):
+                out.append(os.path.normpath(d))
+                seen.add(key)
+    if not out:
+        raise SystemExit("No notes folder found. Make a note first (gisa note paper.pdf --notes DIR), "
+                         "or pass --notes DIR.")
+    return out
+
+
+def source_notes(folders):
     """(path, meta, text) for every source note; full-text companions and other notes are skipped."""
-    for p in sn.find_notes(folder):
-        if p.endswith(".fulltext.md"):
+    seen = set()
+    for p in (p for f in ([folders] if isinstance(folders, str) else folders) for p in sn.find_notes(f)):
+        key = os.path.normcase(os.path.realpath(p))
+        if p.endswith(".fulltext.md") or key in seen:
             continue
+        seen.add(key)
         try:
             meta, _, text = sn.read_note(p)
         except (OSError, UnicodeDecodeError):
@@ -82,7 +126,7 @@ def cmd_find(a) -> int:
     if not q:
         print("Give some words to search for.", file=sys.stderr)
         return 2
-    hits = sorted(((score(q, m, t), p, m, t) for p, m, t in source_notes(notes_dir(a.notes))), key=lambda h: -h[0])
+    hits = sorted(((score(q, m, t), p, m, t) for p, m, t in source_notes(notes_dirs(a.notes))), key=lambda h: -h[0])
     hits = [h for h in hits if h[0]][:a.limit]
     if not hits:
         print(f"No source notes match: {' '.join(q)}")
@@ -139,7 +183,7 @@ def best_pages(meta: sn.SourceMeta, path: str, q: list[str], budget: int) -> lis
 
 def cmd_ask(a) -> int:
     is_file = a.source.lower().endswith(".md") and os.path.isfile(a.source)
-    path, meta, text = find_source(a.source, None if is_file else notes_dir(a.notes))
+    path, meta, text = find_source(a.source, None if is_file else notes_dirs(a.notes))
     q = terms(a.question)
     model = a.model or os.environ.get("RESEARCH_MODEL") or rn.load_config().get("model") or "llama3.2"
     installed = rn.ollama_models()
@@ -174,7 +218,14 @@ def main(argv=None) -> int:
         print(__doc__.strip())
         return 0
     if argv[0] not in ("find", "ask"):
-        return rn.main(argv[1:] if argv[0] == "note" else argv)
+        argv = argv[1:] if argv[0] == "note" else argv
+        if not any(a == "--notes" or a.startswith("--notes=") for a in argv) and not (
+                os.environ.get("RESEARCH_NOTES_DIR") or rn.load_config().get("notes")):
+            # no notes folder chosen yet: use the Isip home's Sources folder rather than ./notes
+            home = activity.isip_home()
+            if home and os.path.isdir(home):
+                argv = argv + ["--notes", os.path.join(home, "Sources")]
+        return rn.main(argv)
     ap = argparse.ArgumentParser(prog="gisa")
     sub = ap.add_subparsers(dest="cmd", required=True)
     f = sub.add_parser("find", help="search your source notes")

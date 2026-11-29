@@ -79,7 +79,9 @@ which cites the sources, checks quotes and pages, and builds the bibliography.
 python gisa.py find "transit frequency"                   # which of my sources mention this? (no AI, instant)
 python gisa.py ask smith2020transit "what did they measure?"
 ```
-`find` searches the notes folder (titles, authors, tags, highlights, analysis, your own notes). `ask` answers from
+`find` searches Gisa's notes folder, any folders in `$ADOBO_NOTES_DIRS`, and every Isip skill's notes folder
+(titles, authors, tags, highlights, analysis, your own notes). `--notes DIR` searches only that folder. With no notes
+folder chosen yet, new notes go to your Isip home's `Sources/`. `ask` answers from
 one source: its note plus the PDF pages that match your question, and every claim ends with its page. Pages the model
 makes up are marked `(p. ?)`. `gisa.py paper.pdf` (or `gisa.py note paper.pdf`) makes notes as above.
 
