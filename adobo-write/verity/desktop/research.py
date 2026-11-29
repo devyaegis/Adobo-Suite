@@ -14,7 +14,7 @@ from .. import llm, styles
 from .. import sourcenote as sn
 from ..citations import PANDOC_PART, PANDOC_RE, find_references_section, surnames
 from ..library import Source, create_note, load_sources, save_source
-from . import docio
+from . import docio, layout
 from .markdown import MarkdownHighlighter, render_for_export
 from .sources_ui import SourceDialog
 
@@ -493,6 +493,7 @@ class ResearchMixin:
             md = md.rstrip() + f"\n\n## {styles.HEADINGS[self.style]}\n\n" + "\n\n".join(entries) + "\n"
         doc = QTextDocument()
         docio.setup_document(doc)
+        layout.copy_meta(self.editor.document(), doc)   # page setup, header/footer, properties
         doc.setMarkdown(md)
         docio.set_line_height(doc)
         return doc

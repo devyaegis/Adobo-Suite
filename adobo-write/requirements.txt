@@ -7,3 +7,5 @@ lxml>=4.9
 flask>=3.0
 # Adobo (PDF viewer used for reference PDFs; formerly Folio)
 adobo @ git+https://github.com/devyaegis/adobo.git
+# Optional: spell check as you type (Review > Spelling). Without it the command is disabled.
+# pyspellchecker>=0.8

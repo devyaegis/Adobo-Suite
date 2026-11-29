@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import os
-import re
 import shutil
 import sys
 import threading
@@ -11,21 +10,22 @@ import traceback
 from PySide6.QtCore import QObject, QSettings, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (QAction, QActionGroup, QColor, QFont, QIcon, QKeySequence, QTextCharFormat,
                            QTextCursor, QTextListFormat)
-from PySide6.QtWidgets import (QApplication, QColorDialog, QComboBox, QDialog, QDialogButtonBox, QFileDialog,
-                               QFontComboBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget,
-                               QListWidgetItem, QMainWindow, QMessageBox, QPushButton, QSplitter, QTabWidget,
-                               QToolBar, QToolButton, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QApplication, QColorDialog, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
+                               QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMessageBox,
+                               QPushButton, QSplitter, QTabWidget, QVBoxLayout, QWidget)
 
 from .. import llm
 from ..project import Project
 from ..review import ERROR, run_review
-from . import docio
+from . import docio, layout
+from . import ribbon as ribbon_ui
 from .editor import Anchor, PageEditor
 from .markdown import is_markdown
 from .panels import AssistantPanel, ReviewPanel
 from .research import ResearchMixin, blank_out
 from .sources_ui import SourcesPanel
 from .viewer import SourcePane
+from .word import WordMixin, count_words
 
 APP = "Adobo Write"
 WORD_BLUE = "#2b579a"
@@ -66,7 +66,7 @@ def icon(name: str) -> QIcon:
         return QIcon()
 
 
-class MainWindow(ResearchMixin, QMainWindow):
+class MainWindow(WordMixin, ResearchMixin, QMainWindow):
     def __init__(self, path: str | None = None):
         super().__init__()
         self.settings = QSettings("Verity", "VerityWrite")
@@ -142,6 +142,7 @@ class MainWindow(ResearchMixin, QMainWindow):
         self.rich_only = [self.a_under, self.a_strike, self.a_sup, self.a_sub, self.a_color, self.a_mark,
                           self.a_clear, self.a_left, self.a_center, self.a_right, self.a_just, self.a_bullets,
                           self.a_numbers, self.a_indent, self.a_outdent, self.font_box, self.size_box]
+        self._wire_word()
 
         # wiring
         doc = self.editor.document()
@@ -182,6 +183,8 @@ class MainWindow(ResearchMixin, QMainWindow):
             QTimer.singleShot(0, lambda: self.open_path(path))
         else:
             self.reload_sources()
+        QTimer.singleShot(0, self._balance_panes)
+        QTimer.singleShot(500, self.offer_recovery)
 
     # ================================================================ UI building
     def _act(self, text, slot=None, shortcut=None, checkable=False, tip=None, ic=None):
@@ -284,76 +287,10 @@ class MainWindow(ResearchMixin, QMainWindow):
                                 tip="Ask Gisa (local AI) to critique the selection or current paragraph")
         self.a_aisup = self._act("Check citation support", self.ai_support,
                                  tip="Ask Gisa whether the cited page supports the sentence at the cursor")
+        self._build_word_actions()
 
     def _build_ribbon(self):
-        self.ribbon = QTabWidget(objectName="ribbon")
-        self.ribbon.setDocumentMode(True)
-        file_btn = QToolButton(text="File", objectName="fileBtn")
-        file_btn.setPopupMode(QToolButton.InstantPopup)
-        from PySide6.QtWidgets import QMenu
-        m = QMenu(self)
-        m.addActions([self.a_new, self.a_open])
-        self.recent_menu = m.addMenu("Open recent")
-        self.recent_menu.aboutToShow.connect(self._fill_recent)
-        m.addSeparator()
-        m.addActions([self.a_save, self.a_saveas, self.a_pdf])
-        m.addSeparator()
-        m.addAction(self.a_quit)
-        file_btn.setMenu(m)
-        self.ribbon.setCornerWidget(file_btn, Qt.TopLeftCorner)
-
-        def bar(*groups):
-            tb = QToolBar()
-            tb.setIconSize(QSize(18, 18))
-            tb.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
-            for gi, g in enumerate(groups):
-                if gi:
-                    tb.addSeparator()
-                for item in g:
-                    if isinstance(item, QAction):
-                        tb.addAction(item)
-                    else:
-                        tb.addWidget(item)
-            return tb
-
-        self.style_box = QComboBox()
-        self.style_box.addItems(["Normal", "Heading 1", "Heading 2", "Heading 3"])
-        self.style_box.setMinimumWidth(110)
-        self.style_box.activated.connect(lambda i: (self.md_heading(i) if self.md_mode else self.editor.set_heading(i),
-                                                    self.editor.setFocus()))
-        self.font_box = QFontComboBox()
-        self.font_box.setCurrentFont(QFont(docio.BASE_FONT))
-        self.font_box.setMaximumWidth(170)
-        self.font_box.textActivated.connect(lambda f: self.editor.merge_format(self._cf(family=f)))
-        self.size_box = QComboBox()
-        self.size_box.setEditable(True)
-        self.size_box.addItems([str(s) for s in (8, 9, 10, 10.5, 11, 12, 14, 16, 18, 20, 24, 28, 36)])
-        self.size_box.setCurrentText("11")
-        self.size_box.setFixedWidth(60)
-        self.size_box.textActivated.connect(self._set_size)
-        home = bar([self.a_undo, self.a_redo], [self.style_box, self.font_box, self.size_box],
-                   [self.a_bold, self.a_italic, self.a_under, self.a_strike, self.a_sup, self.a_sub],
-                   [self.a_color, self.a_mark, self.a_clear],
-                   [self.a_left, self.a_center, self.a_right, self.a_just],
-                   [self.a_bullets, self.a_numbers, self.a_outdent, self.a_indent], [self.a_find])
-        for a in (self.a_left, self.a_center, self.a_right, self.a_just, self.a_indent, self.a_outdent,
-                  self.a_undo, self.a_redo):
-            w = home.widgetForAction(a)
-            if w and not a.icon().isNull():
-                w.setToolButtonStyle(Qt.ToolButtonIconOnly)
-        self.cite_style = QComboBox()
-        self.cite_style.addItems(__import__("verity.styles", fromlist=["STYLES"]).STYLES)
-        self.cite_style.setToolTip("Citation style")
-        self.cite_style.textActivated.connect(self.set_style)
-        insert = bar([self.a_cite, self.a_quote], [self.a_bib])
-        review = bar([self.a_check, self.a_prev, self.a_next], [self.a_marks])
-        refs = bar([QLabel(" Style "), self.cite_style], [self.a_cite, self.a_bib, self.a_convert],
-                   [self.a_addpdf, self.a_addfolder, self.a_notes])
-        ai = bar([self.a_crit, self.a_aisup])
-        for tb, name in ((home, "Home"), (insert, "Insert"), (review, "Review"), (refs, "References"),
-                         (ai, "Gisa")):
-            self.ribbon.addTab(tb, name)
-        self.ribbon.setFixedHeight(76)
+        ribbon_ui.build(self)
 
     # ================================================================ files
     def _title(self):
@@ -378,8 +315,11 @@ class MainWindow(ResearchMixin, QMainWindow):
         docio.set_line_height(self.editor.document())
         self.path, self.project, self.load_warnings = None, Project(), []
         self.set_md_mode(False)
+        self.editor.apply_layout()
         self.editor.document().setModified(False)
         self.editor.document().clearUndoRedoStacks()
+        self.recovery.clear()
+        self._refresh_side()
         self._set_result(None)
         self.banner.hide()
         self._title()
@@ -417,6 +357,9 @@ class MainWindow(ResearchMixin, QMainWindow):
             QMessageBox.critical(self, APP, f"Couldn't open {os.path.basename(path)}:\n{err}")
             return
         docio.set_line_height(self.editor.document())
+        self.editor.apply_layout()
+        if not self.md_mode:
+            self.editor.moveCursor(QTextCursor.Start)     # like Word; Markdown keeps the cursor where it was
         if self.highlighter is not None:
             self.highlighter.rehighlight()
         self.editor.document().setModified(False)
@@ -439,6 +382,8 @@ class MainWindow(ResearchMixin, QMainWindow):
         self._title()
         self._words()
         self._set_result(None)
+        self.recovery.clear()
+        self._refresh_side()
         self.cite_style.setCurrentText(self.style)
         self.reload_sources(self.full_check)
 
@@ -514,6 +459,7 @@ class MainWindow(ResearchMixin, QMainWindow):
             QMessageBox.critical(self, APP, f"Couldn't save:\n{e}")
             return False
         self.editor.document().setModified(False)
+        self.recovery.clear()
         self.statusBar().showMessage(f"Saved {os.path.basename(path)}", 3000)
         return True
 
@@ -521,7 +467,7 @@ class MainWindow(ResearchMixin, QMainWindow):
         start = os.path.splitext(self.path or "Untitled")[0] + ".pdf"
         path, _ = QFileDialog.getSaveFileName(self, "Export PDF", start, "PDF (*.pdf)")
         if path:
-            docio.export_pdf(path, self.editor.document())
+            layout.export_pdf(path, self.editor.document())
             self.statusBar().showMessage(f"Exported {os.path.basename(path)}", 3000)
 
     def closeEvent(self, e):
@@ -529,6 +475,8 @@ class MainWindow(ResearchMixin, QMainWindow):
             self.settings.setValue("size", self.size())
             self.settings.setValue("web", "true" if self.review_panel.c_web.isChecked() else "false")
             self.settings.setValue("library", "true" if self.review_panel.c_lib.isChecked() else "false")
+            self.autosave_timer.stop()
+            self.recovery.clear()
             e.accept()
         else:
             e.ignore()
@@ -539,8 +487,13 @@ class MainWindow(ResearchMixin, QMainWindow):
 
     def dropEvent(self, e):
         paths = [u.toLocalFile() for u in e.mimeData().urls() if u.isLocalFile()]
+        pics = [p for p in paths if os.path.splitext(p)[1].lower() in (".png", ".jpg", ".jpeg", ".gif", ".bmp",
+                                                                       ".webp", ".tif", ".tiff")]
         pdfs = [p for p in paths if p.lower().endswith(".pdf")]
-        docs = [p for p in paths if not p.lower().endswith(".pdf")]
+        docs = [p for p in paths if not p.lower().endswith(".pdf") and p not in pics]
+        if pics and not self.md_mode:
+            for p in pics:
+                self.insert_picture(p)
         if docs and self._confirm_discard():
             self.open_path(docs[0])
         if pdfs:
@@ -636,13 +589,16 @@ class MainWindow(ResearchMixin, QMainWindow):
         if fam:
             self.font_box.blockSignals(True)
             self.font_box.setCurrentFont(QFont(fam[0]))
+            if self.font_box.currentText() != fam[0]:      # e.g. "Calibri Light" is a style of Calibri to Qt
+                self.font_box.setEditText(fam[0])
             self.font_box.blockSignals(False)
         if f.fontPointSize():
             self.size_box.setCurrentText(f"{f.fontPointSize():g}")
 
     def _sync_block(self):
         c = self.editor.textCursor()
-        self.style_box.setCurrentIndex(min(3, c.blockFormat().headingLevel()))
+        name = docio.style_name(c.blockFormat()) if not self.md_mode else "Normal"
+        self.style_box.setCurrentIndex(docio.PARA_STYLES.index(name) if name in docio.PARA_STYLES else 0)
         al = self.editor.alignment()
         for a, v in ((self.a_center, Qt.AlignHCenter), (self.a_right, Qt.AlignRight),
                      (self.a_just, Qt.AlignJustify)):
@@ -652,7 +608,7 @@ class MainWindow(ResearchMixin, QMainWindow):
         else:
             self.a_left.setChecked(True)
 
-    def find_dialog(self):
+    def find_dialog(self, replace=False):
         # one dialog, reused: Ctrl+F again brings it back with the current selection
         dlg = getattr(self, "_find_dlg", None)
         if dlg is None:
@@ -663,7 +619,7 @@ class MainWindow(ResearchMixin, QMainWindow):
         dlg.show()
         dlg.raise_()
         dlg.activateWindow()
-        dlg.find.setFocus()
+        (dlg.repl if replace and dlg.find.text() else dlg.find).setFocus()
         dlg.find.selectAll()
 
     # ================================================================ review
@@ -673,7 +629,7 @@ class MainWindow(ResearchMixin, QMainWindow):
             self.auto_timer.start()
 
     def _words(self):
-        n = len(re.findall(r"\w+", self.editor.document().toPlainText()))
+        n = count_words(self.editor.document().toPlainText())
         self.words.setText(f"{n:,} words")
 
     def _review_args(self):
@@ -995,6 +951,7 @@ INK, MUTED, FAINT = "#1f2329", "#5f6670", "#9aa0a8"
 LINE, SURFACE = "#dde1e6", "#f6f7f9"
 ACCENT_DARK, ACCENT_SOFT = "#1e4378", "#dbe5f3"
 CHEVRON = os.path.join(os.path.dirname(os.path.abspath(__file__)), "chevron-down.svg").replace("\\", "/")
+CHEVRON_UP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "chevron-up.svg").replace("\\", "/")
 
 STYLE = f"""
 QMainWindow, QWidget {{ font-family: 'Segoe UI', 'Noto Sans', sans-serif; font-size: 10pt; color: {INK}; }}
@@ -1007,15 +964,16 @@ QToolTip {{ background: white; color: {INK}; border: 1px solid {LINE}; padding: 
 #ribbon QTabBar::tab:selected {{ background: {SURFACE}; color: {WORD_BLUE}; font-weight: 600; }}
 #ribbon QTabBar::tab:hover:!selected {{ background: #3c6bb5; }}
 #ribbon QToolBar {{ background: {SURFACE}; border: 0; padding: 5px 6px; spacing: 1px; }}
-#ribbon QToolBar::separator {{ background: {LINE}; width: 1px; margin: 4px 6px; }}
-#ribbon QToolButton {{ padding: 4px 6px; border: 1px solid transparent; border-radius: 4px; color: {INK}; }}
+#ribbon QToolBar::separator {{ background: {LINE}; width: 1px; margin: 5px 5px; }}
+#ribbon QToolButton {{ padding: 3px 4px; border: 1px solid transparent; border-radius: 4px; color: {INK}; }}
 #ribbon QToolButton:hover {{ background: #e8ebef; border-color: {LINE}; }}
 #ribbon QToolButton:pressed {{ background: {ACCENT_SOFT}; }}
 #ribbon QToolButton:checked {{ background: {ACCENT_SOFT}; border-color: #b7c9e4; color: {ACCENT_DARK}; }}
 #ribbon QToolButton:disabled {{ color: {FAINT}; }}
-#fileBtn {{ background: {WORD_BLUE}; color: white; padding: 6px 16px; border: 0; font-weight: 600; }}
-#fileBtn:hover {{ background: {ACCENT_DARK}; }}
-#fileBtn::menu-indicator {{ image: none; }}
+#ribbon QToolButton#fileBtn {{ background: {WORD_BLUE}; color: white; padding: 6px 16px; border: 0;
+    border-radius: 0; font-weight: 600; }}
+#ribbon QToolButton#fileBtn:hover {{ background: {ACCENT_DARK}; }}
+#ribbon QToolButton#fileBtn::menu-indicator {{ image: none; width: 0; }}
 
 QMenu {{ background: white; border: 1px solid {LINE}; padding: 4px 0; }}
 QMenu::item {{ padding: 5px 28px 5px 14px; }}
@@ -1082,6 +1040,42 @@ QScrollBar::add-line, QScrollBar::sub-line {{ height: 0; width: 0; }}
 QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
 QScrollBar:horizontal {{ background: transparent; height: 10px; }}
 QScrollBar::handle:horizontal {{ background: #c8ccd2; border-radius: 4px; min-width: 30px; margin: 1px; }}
+#ribbon QToolButton#drop, #ribbon QToolButton[popupMode="2"] {{ padding-right: 15px; }}
+#ribbon QToolButton::menu-indicator {{ image: url("{CHEVRON}"); width: 7px; height: 5px;
+    subcontrol-position: right center; subcontrol-origin: padding; right: 4px; }}
+#ribbon QToolButton#split {{ padding-right: 13px; }}
+#ribbon QToolButton::menu-button {{ border: 0; width: 12px; }}
+#ribbon QToolButton::menu-arrow {{ image: url("{CHEVRON}"); width: 7px; height: 5px; }}
+#ribbon QComboBox {{ min-height: 20px; }}
+#qat {{ background: {WORD_BLUE}; }}
+#qatBtn {{ border: 0; padding: 5px 6px; background: transparent; }}
+#qatBtn:hover {{ background: #3c6bb5; }}
+#qatBtn:disabled {{ background: transparent; }}
+#zoomBox QToolButton {{ border: 0; padding: 0 5px; color: {MUTED}; background: transparent; }}
+#zoomBox QToolButton:hover {{ color: {INK}; }}
+#zoomPct {{ min-width: 38px; }}
+QSlider::groove:horizontal {{ height: 3px; background: #c8ccd2; border-radius: 1px; }}
+QSlider::handle:horizontal {{ background: {MUTED}; width: 9px; height: 9px; margin: -4px 0; border-radius: 4px; }}
+QSlider::handle:horizontal:hover {{ background: {WORD_BLUE}; }}
+#nav {{ border: 0; background: transparent; }}
+#nav::item {{ padding: 4px 4px; border-radius: 3px; }}
+#nav::item:selected {{ background: {ACCENT_SOFT}; color: {ACCENT_DARK}; }}
+QToolButton#symbol {{ font-size: 12pt; border: 1px solid transparent; border-radius: 3px; }}
+QToolButton#symbol:hover {{ background: {ACCENT_SOFT}; border-color: #b7c9e4; }}
+QLabel#count {{ color: {INK}; font-weight: 600; }}
+QGroupBox {{ border: 1px solid {LINE}; border-radius: 4px; margin-top: 10px; padding-top: 6px; }}
+QGroupBox::title {{ subcontrol-origin: margin; left: 10px; padding: 0 4px; color: {MUTED}; font-weight: 600; }}
+QDoubleSpinBox, QSpinBox {{ background: white; border: 1px solid {LINE}; border-radius: 4px; padding: 3px 18px 3px 6px;
+    selection-background-color: {ACCENT_SOFT}; selection-color: {INK}; }}
+QDoubleSpinBox:focus, QSpinBox:focus {{ border-color: {WORD_BLUE}; }}
+QDoubleSpinBox:disabled, QSpinBox:disabled {{ color: {FAINT}; background: {SURFACE}; }}
+QAbstractSpinBox::up-button, QAbstractSpinBox::down-button {{ subcontrol-origin: border; width: 16px; border: 0;
+    background: transparent; }}
+QAbstractSpinBox::up-button {{ subcontrol-position: top right; margin-top: 2px; }}
+QAbstractSpinBox::down-button {{ subcontrol-position: bottom right; margin-bottom: 2px; }}
+QAbstractSpinBox::up-button:hover, QAbstractSpinBox::down-button:hover {{ background: {ACCENT_SOFT}; }}
+QAbstractSpinBox::up-arrow {{ image: url("{CHEVRON_UP}"); width: 8px; height: 5px; }}
+QAbstractSpinBox::down-arrow {{ image: url("{CHEVRON}"); width: 8px; height: 5px; }}
 QProgressBar {{ border: 0; background: #e3e6ea; border-radius: 3px; }}
 QProgressBar::chunk {{ background: {WORD_BLUE}; border-radius: 3px; }}
 """

@@ -1,16 +1,30 @@
-"""Word-style page editor with review highlights anchored to the text."""
+"""Word-style page editor: print layout (real pages), zoom, review highlights anchored to the text.
+
+Zoom works by laying the document out for a paint device whose resolution is 96 dpi × zoom: Qt's text layout
+scales fonts, margins, indents and pictures for the device, so hit-testing, selection and scrolling stay exact.
+Print layout gives the document a finite page height; QTextDocumentLayout then paginates (blocks and table rows move
+to the next page) and the editor paints the gaps, page edges, headers and footers over the margins.
+"""
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
-from PySide6.QtCore import QEvent, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QPalette, QTextCharFormat, QTextCursor, QTextFormat
+from PySide6.QtCore import QEvent, QPointF, QRectF, QSizeF, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import (QColor, QDesktopServices, QImage, QPainter, QPalette, QPen, QTextBlockFormat,
+                           QTextCharFormat, QTextCursor, QTextFormat, QTextOption)
 from PySide6.QtWidgets import QTextEdit, QToolTip
 
 from ..review import ERROR, INFO, WARNING
+from . import layout
 
-PAGE_W = 816  # 8.5 in at 96 dpi
 SEV_COLOR = {ERROR: QColor("#d13438"), WARNING: QColor("#e07b00"), INFO: QColor("#2b7cd3")}
+DESK = QColor("#e9ebef")          # the grey "desk" around the pages
+PAGE_EDGE = QColor("#cfd4db")
+DECOR = QColor("#9aa0a8")         # header/footer as Word shows them: dimmed
+COMMENT_BG = QColor(255, 214, 102, 95)
+COMMENT_ACTIVE = QColor(255, 196, 0, 150)
+ZOOM_MIN, ZOOM_MAX = 0.25, 5.0
 
 
 @dataclass
@@ -35,6 +49,10 @@ class Anchor:
 
 class PageEditor(QTextEdit):
     anchor_entered = Signal(object)   # Anchor of a citation/issue under the text cursor
+    zoom_changed = Signal(float)
+    page_changed = Signal(int, int)   # page with the cursor, page count
+    link_activated = Signal(str)      # Ctrl+click on a hyperlink (internal "#name" links included)
+    comment_clicked = Signal(str)     # comment id under a click
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -42,7 +60,7 @@ class PageEditor(QTextEdit):
         self.setObjectName("page")
         self.setAutoFillBackground(True)
         pal = self.palette()
-        pal.setColor(QPalette.Window, QColor("#e9ebef"))
+        pal.setColor(QPalette.Window, DESK)
         self.setPalette(pal)
         vp = self.viewport()
         vpal = vp.palette()
@@ -51,35 +69,224 @@ class PageEditor(QTextEdit):
         vp.setPalette(vpal)
         vp.setAutoFillBackground(True)
         self.setFrameShape(QTextEdit.NoFrame)
-        # The page always wraps to its width, so it never needs a horizontal scrollbar; a permanent vertical
-        # one keeps the page centred without jumping when the document grows past one screen.
-        self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        # The page wraps to its own width; a permanent vertical scrollbar keeps it centred without jumping.
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         self.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOn)
+        self.setLineWrapMode(QTextEdit.FixedPixelWidth)
         self.anchors: list[Anchor] = []
         self.active: Anchor | None = None
+        self.active_comment: str | None = None
         self.show_marks = True
+        self.paged = True
+        self.zoom = 1.0
+        # "auto": shrink the page to fit a narrow window (never above 100%) until the user picks a zoom;
+        # "width": always fit the page width; None: the zoom the user chose
+        self.fit = "auto"
+        self.context_hooks: list = []      # callables(menu, cursor) adding entries to the right-click menu
+        self.image_inserter = None         # callable(bytes) used for pasted pictures
+        self._dev = None
         self._last_entered = None
         self._margin = None
+        self._comment_cache = (None, [])
         self.cursorPositionChanged.connect(self._cursor_moved)
         # Qt mis-draws underlines of extra selections that wrap across lines, so marks are split per
         # visual line; rebuild them whenever the layout changes.
         self._marks_timer = QTimer(self, singleShot=True, interval=0, timeout=self.refresh_marks)
         self.document().contentsChanged.connect(self._marks_timer.start)
+        self._page_timer = QTimer(self, singleShot=True, interval=60, timeout=self._emit_page)
+        self.cursorPositionChanged.connect(self._page_timer.start)
+        self.document().documentLayout().documentSizeChanged.connect(lambda *_: self._page_timer.start())
+        self.verticalScrollBar().rangeChanged.connect(self._extend_range)
+        self.apply_layout()
 
-    # ---------- page look ----------
+    # ================================================================ page geometry
+    @property
+    def setup(self) -> layout.PageSetup:
+        return layout.get_setup(self.document())
+
+    def page_size(self) -> tuple[float, float]:
+        """Page size in viewport px at the current zoom."""
+        return self.setup.page_px(layout.PPI * self.zoom)
+
+    def apply_layout(self):
+        """(Re)apply page size, margins, zoom and view mode to the document layout."""
+        doc = self.document()
+        s = self.setup
+        z = self.zoom
+        img = QImage(4, 4, QImage.Format_RGB32)
+        dpm = round(layout.PPI * z / 0.0254)
+        img.setDotsPerMeterX(dpm)
+        img.setDotsPerMeterY(dpm)
+        self._dev = img
+        sb = self.verticalScrollBar()
+        frac = sb.value() / sb.maximum() if sb.maximum() > 0 else 0.0
+        doc.documentLayout().setPaintDevice(img)
+        mod = doc.isModified()
+        layout.apply_margins(doc, s)
+        doc.setModified(mod)
+        pw, ph = s.page_px(layout.PPI * z)
+        self.setLineWrapColumnOrWidth(round(pw))       # relayouts with an unbounded page height …
+        doc.setPageSize(QSizeF(round(pw), ph if self.paged else -1))   # … so set the real one after
+        self._margin = None
+        self._center()
+        self._extend_range()
+        if sb.maximum() > 0:
+            sb.setValue(round(frac * sb.maximum()))
+        self.viewport().update()
+        self._marks_timer.start()
+        self._page_timer.start()
+
+    def set_zoom(self, z: float, fit: str | None = None):
+        self.fit = fit
+        self._zoom(z)
+
+    def _zoom(self, z: float):
+        z = max(ZOOM_MIN, min(ZOOM_MAX, round(z, 2)))
+        if abs(z - self.zoom) < 1e-3:
+            return
+        self.zoom = z
+        self.apply_layout()
+        self.zoom_changed.emit(z)
+
+    def _fit_zoom(self) -> float | None:
+        pw = self.setup.page_px()[0]
+        avail = self.width() - self.verticalScrollBar().sizeHint().width() - 28
+        fit = math.floor(avail / pw * 100) / 100       # round down: never a few pixels too wide
+        if self.fit == "width":
+            return fit
+        if self.fit == "auto":
+            return max(0.5, min(1.0, fit))
+        return None
+
+    def zoom_to_width(self):
+        self.fit = "width"
+        self._zoom(self._fit_zoom())
+
+    def zoom_one_page(self):
+        pw, ph = self.setup.page_px()
+        aw = self.width() - self.verticalScrollBar().sizeHint().width() - 40
+        ah = self.height() - 40
+        self.set_zoom(min(aw / pw, ah / ph))
+
+    def set_paged(self, on: bool):
+        self.paged = on
+        self.apply_layout()
+
+    def set_show_formatting(self, on: bool):
+        doc = self.document()
+        opt = doc.defaultTextOption()
+        flags = QTextOption.ShowTabsAndSpaces | QTextOption.ShowLineAndParagraphSeparators
+        opt.setFlags(opt.flags() | flags if on else opt.flags() & ~flags)
+        mod = doc.isModified()
+        doc.setDefaultTextOption(opt)
+        doc.setModified(mod)
+
+    def page_count(self) -> int:
+        if self.paged:
+            return max(1, self.document().pageCount())
+        return 0
+
+    def page_of(self, y_doc: float) -> int:
+        ph = self.page_size()[1]
+        return int(max(0.0, y_doc) // ph) + 1 if ph > 0 else 1
+
+    def current_page(self) -> int:
+        r = self.cursorRect()
+        return self.page_of(r.top() + self.verticalScrollBar().value())
+
+    def _emit_page(self):
+        if self.paged:
+            self.page_changed.emit(self.current_page(), self.page_count())
+        else:
+            self.page_changed.emit(0, 0)
+
+    def _extend_range(self, *_):
+        """In print layout let the view scroll to the bottom of the last page, not just the last line."""
+        if not self.paged:
+            return
+        sb = self.verticalScrollBar()
+        need = round(self.page_count() * self.page_size()[1] + 24 - self.viewport().height())
+        if need > sb.maximum():
+            sb.blockSignals(True)
+            sb.setMaximum(need)
+            sb.blockSignals(False)
+
+    # ================================================================ page look
     def resizeEvent(self, e):
-        self._center()               # before the text relayouts, so it wraps to the new page width
+        z = self._fit_zoom()
+        if z is not None and abs(max(ZOOM_MIN, min(ZOOM_MAX, round(z, 2))) - self.zoom) >= 0.01:
+            QTimer.singleShot(0, lambda: self.fit and self._zoom(self._fit_zoom()))
+        self._center()
         super().resizeEvent(e)
+        self._extend_range()
         self._marks_timer.start()
 
     def _center(self):
         sb = self.verticalScrollBar().sizeHint().width()
-        m = max(12, (self.width() - sb - PAGE_W) // 2)
+        pw = round(self.page_size()[0])
+        m = max(12, (self.width() - sb - pw) // 2)
         if m != self._margin:
             self._margin = m
             self.setViewportMargins(m, 18, m, 0)
 
-    # ---------- anchors ----------
+    def paintEvent(self, e):
+        super().paintEvent(e)
+        p = QPainter(self.viewport())
+        dy = -self.verticalScrollBar().value()
+        dx = -self.horizontalScrollBar().value()
+        vw, vh = self.viewport().width(), self.viewport().height()
+        pw, ph = self.page_size()
+        if self.paged and ph > 0:
+            s = self.setup
+            n = self.page_count()
+            ppi = layout.PPI * self.zoom
+            gap = max(4, min(16, round(min(s.top, s.bottom) * ppi * 0.6)))
+            first = max(0, int(-dy // ph))
+            last = min(n - 1, int((vh - dy) // ph))
+            for i in range(first, last + 1):
+                top = i * ph + dy
+                layout.paint_decor(p, s, QRectF(dx, top, pw, ph), ppi, i + 1, n, DECOR)
+            p.setPen(Qt.NoPen)
+            p.fillRect(QRectF(0, 0, 1, vh), PAGE_EDGE)
+            p.fillRect(QRectF(vw - 1, 0, 1, vh), PAGE_EDGE)
+            for i in range(max(1, first), last + 2):
+                y = i * ph + dy
+                if i >= n:   # below the last page
+                    p.fillRect(QRectF(0, y, vw, vh - y + 1), DESK)
+                    p.fillRect(QRectF(0, y, vw, 1), PAGE_EDGE)
+                    break
+                p.fillRect(QRectF(0, y - gap / 2, vw, gap), DESK)
+                p.fillRect(QRectF(0, y - gap / 2 - 1, vw, 1), PAGE_EDGE)
+                p.fillRect(QRectF(0, y + gap / 2, vw, 1), PAGE_EDGE)
+        else:
+            self._paint_page_breaks(p, dx, dy, vw, vh)
+        p.end()
+
+    def _paint_page_breaks(self, p: QPainter, dx, dy, vw, vh):
+        """Continuous view: a labelled dotted rule where a page break is."""
+        lay = self.document().documentLayout()
+        pen = QPen(QColor("#9aa0a8"), 1, Qt.DotLine)
+        f = self.font()
+        f.setPointSizeF(8)
+        b = self.cursorForPosition(QPointF(0, 0).toPoint()).block()
+        while b.isValid():
+            r = lay.blockBoundingRect(b)
+            y = r.top() + dy
+            if y > vh:
+                break
+            if b.blockFormat().pageBreakPolicy() & QTextFormat.PageBreak_AlwaysBefore and b.blockNumber() > 0:
+                yy = y - 2
+                p.setPen(pen)
+                p.drawLine(QPointF(8, yy), QPointF(vw - 8, yy))
+                p.setFont(f)
+                p.setPen(QColor("#8a8f98"))
+                label = " Page break "
+                tw = p.fontMetrics().horizontalAdvance(label)
+                p.fillRect(QRectF(vw / 2 - tw / 2, yy - 7, tw, 13), QColor("white"))
+                p.drawText(QRectF(vw / 2 - tw / 2, yy - 7, tw, 13), Qt.AlignCenter, label)
+            b = b.next()
+
+    # ================================================================ anchors
     def make_anchor(self, start: int, end: int, kind: str, obj) -> Anchor:
         c = QTextCursor(self.document())
         n = self.document().characterCount() - 1
@@ -95,8 +302,51 @@ class PageEditor(QTextEdit):
     def anchors_at(self, pos: int) -> list[Anchor]:
         return [a for a in self.anchors if a.alive and a.start <= pos <= a.end]
 
+    def comment_ranges(self) -> list[tuple[str, int, int]]:
+        """(comment id, start, end) for every commented run of text, merged per comment."""
+        from .docio import COMMENT_PROP
+        doc = self.document()
+        rev = doc.revision()
+        if self._comment_cache[0] == rev:
+            return self._comment_cache[1]
+        out: list[list] = []
+        b = doc.begin()
+        while b.isValid():
+            it = b.begin()
+            while not it.atEnd():
+                fr = it.fragment()
+                if fr.isValid():
+                    cid = fr.charFormat().property(COMMENT_PROP)
+                    if cid:
+                        s, e = fr.position(), fr.position() + fr.length()
+                        if out and out[-1][0] == cid and out[-1][2] >= s - 1:
+                            out[-1][2] = e
+                        else:
+                            out.append([cid, s, e])
+                it += 1
+            b = b.next()
+        res = [tuple(x) for x in out]
+        self._comment_cache = (rev, res)
+        return res
+
+    def comment_at(self, pos: int) -> str | None:
+        for cid, s, e in self.comment_ranges():
+            if s <= pos < e:
+                return cid
+        return None
+
     def refresh_marks(self):
         sels = []
+        for cid, s, e in self.comment_ranges():
+            f = QTextCharFormat()
+            f.setBackground(COMMENT_ACTIVE if cid == self.active_comment else COMMENT_BG)
+            c = QTextCursor(self.document())
+            c.setPosition(s)
+            c.setPosition(min(e, self.document().characterCount() - 1), QTextCursor.KeepAnchor)
+            sel = QTextEdit.ExtraSelection()
+            sel.cursor = c
+            sel.format = f
+            sels.append(sel)
         if self.show_marks:
             for a in self.anchors:
                 if not a.alive:
@@ -153,13 +403,16 @@ class PageEditor(QTextEdit):
         c.setPosition(a.start)
         self.setTextCursor(c)
         self.ensureCursorVisible()
-        # scroll so the range sits in the upper third
-        r = self.cursorRect(c)
-        sb = self.verticalScrollBar()
-        sb.setValue(sb.value() + r.top() - self.viewport().height() // 3)
+        self.scroll_to_cursor()
         self.refresh_marks()
 
-    # ---------- interaction ----------
+    def scroll_to_cursor(self, c: QTextCursor | None = None):
+        """Scroll so the cursor sits in the upper third."""
+        r = self.cursorRect(c or self.textCursor())
+        sb = self.verticalScrollBar()
+        sb.setValue(sb.value() + r.top() - self.viewport().height() // 3)
+
+    # ================================================================ interaction
     def _cursor_moved(self):
         pos = self.textCursor().position()
         hits = [a for a in self.anchors_at(pos) if a.kind == "cite"]
@@ -169,9 +422,122 @@ class PageEditor(QTextEdit):
             if a is not None:
                 self.anchor_entered.emit(a)
 
+    def wheelEvent(self, e):
+        if e.modifiers() & Qt.ControlModifier:
+            d = e.angleDelta().y()
+            if d:
+                self.set_zoom(self.zoom * (1.1 if d > 0 else 1 / 1.1))
+            e.accept()
+            return
+        super().wheelEvent(e)
+
+    def keyPressEvent(self, e):
+        enter = e.key() in (Qt.Key_Return, Qt.Key_Enter) and not e.modifiers() & (Qt.ControlModifier |
+                                                                                  Qt.ShiftModifier)
+        if not enter or not self.acceptRichText():
+            super().keyPressEvent(e)
+            return
+        at_end = self.textCursor().atBlockEnd()
+        super().keyPressEvent(e)
+        from .docio import apply_style_to_block_format, style_char_format, style_name
+        c = self.textCursor()
+        b, prev = c.block(), c.block().previous()
+        bf = b.blockFormat()
+        changes = False
+        if bf.pageBreakPolicy() & QTextFormat.PageBreak_AlwaysBefore and prev.isValid() and \
+                prev.blockFormat().pageBreakPolicy() & QTextFormat.PageBreak_AlwaysBefore:
+            bf.setPageBreakPolicy(QTextFormat.PageBreak_Auto)
+            changes = True
+        if bf.hasProperty(QTextFormat.BlockTrailingHorizontalRulerWidth):
+            bf.clearProperty(QTextFormat.BlockTrailingHorizontalRulerWidth)
+            changes = True
+        normal = False
+        if at_end and not b.text() and prev.isValid() and style_name(prev.blockFormat()) != "Normal" \
+                and b.textList() is None:
+            # like Word: the paragraph after a heading, title or quote is Normal text
+            apply_style_to_block_format(bf, "Normal")
+            changes = normal = True
+        if changes:
+            c.joinPreviousEditBlock()
+            c.setBlockFormat(bf)
+            if normal:
+                cf = style_char_format("Normal")
+                c.setBlockCharFormat(cf)
+                self.setCurrentCharFormat(cf)
+            c.endEditBlock()
+
+    def mousePressEvent(self, e):
+        if e.button() == Qt.LeftButton and e.modifiers() & Qt.ControlModifier:
+            href = self.anchorAt(e.position().toPoint())
+            if href:
+                self.link_activated.emit(href)
+                e.accept()
+                return
+        super().mousePressEvent(e)
+        if e.button() == Qt.LeftButton:
+            cid = self.comment_at(self.cursorForPosition(e.position().toPoint()).position())
+            if cid:
+                self.comment_clicked.emit(cid)
+
+    def mouseMoveEvent(self, e):
+        super().mouseMoveEvent(e)
+        if e.modifiers() & Qt.ControlModifier and self.anchorAt(e.position().toPoint()):
+            self.viewport().setCursor(Qt.PointingHandCursor)
+        else:
+            self.viewport().setCursor(Qt.IBeamCursor)
+
+    def follow_link(self, href: str) -> bool:
+        """Open a URL, or jump to the bookmark / heading anchor of an internal "#name" link."""
+        if href.startswith("#"):
+            name = href[1:]
+            b = self.document().begin()
+            while b.isValid():
+                it = b.begin()
+                while not it.atEnd():
+                    fr = it.fragment()
+                    if fr.isValid() and name in fr.charFormat().anchorNames():
+                        c = QTextCursor(b)
+                        self.setTextCursor(c)
+                        self.scroll_to_cursor(c)
+                        return True
+                    it += 1
+                b = b.next()
+            return False
+        QDesktopServices.openUrl(QUrl(href))
+        return True
+
+    def contextMenuEvent(self, e):
+        menu = self.build_context_menu(e.pos())
+        menu.exec(e.globalPos())
+        menu.deleteLater()
+
+    def build_context_menu(self, at):
+        """The standard edit menu with the window's entries (spelling, table, link, picture, comment) on top."""
+        pos = self.cursorForPosition(at)
+        c = self.textCursor()
+        if not (c.hasSelection() and c.selectionStart() <= pos.position() <= c.selectionEnd()):
+            self.setTextCursor(pos)
+        from PySide6.QtWidgets import QMenu
+        menu = QMenu(self)
+        for hook in self.context_hooks:
+            try:
+                hook(menu, self.textCursor(), pos)
+            except Exception:  # noqa: BLE001 - a broken hook must not kill the menu
+                import traceback
+                traceback.print_exc()
+        if menu.actions():
+            menu.addSeparator()
+        std = self.createStandardContextMenu(at)
+        menu.addActions(std.actions())
+        menu.destroyed.connect(std.deleteLater)
+        menu._std = std     # the standard actions belong to it
+        return menu
+
     def viewportEvent(self, e):
         if e.type() == QEvent.ToolTip:
-            pos = self.cursorForPosition(e.pos()).position()
+            from .docio import NOTE_PROP
+            cur = self.cursorForPosition(e.pos())
+            pos = cur.position()
             tips = []
             for a in self.anchors_at(pos):
                 if a.kind == "issue":
@@ -184,6 +550,18 @@ class PageEditor(QTextEdit):
                         pass
                     else:
                         tips.append(f"{a.obj['cite'].entry.label}. No PDF linked.")
+            href = self.anchorAt(e.pos())
+            if href:
+                tips.append(f"{_esc(href)}<br><span style='color:#5f6670'>Ctrl+click to follow the link</span>")
+            cid = self.comment_at(pos)
+            if cid and getattr(self, "comment_text", None):
+                tips.append(self.comment_text(cid))
+            nc = QTextCursor(cur)
+            nc.movePosition(QTextCursor.NextCharacter, QTextCursor.KeepAnchor)
+            nid = nc.charFormat().property(NOTE_PROP) or cur.charFormat().property(NOTE_PROP)
+            if nid:
+                from . import notes
+                tips.append("Footnote: " + _esc(notes.text_of(self.document(), nid) or "(empty)"))
             if tips:
                 QToolTip.showText(e.globalPos(), "<br>".join(dict.fromkeys(tips)), self)
             else:
@@ -191,9 +569,22 @@ class PageEditor(QTextEdit):
             return True
         return super().viewportEvent(e)
 
+    def canInsertFromMimeData(self, source):
+        return (source.hasImage() and self.acceptRichText()) or super().canInsertFromMimeData(source)
+
     def insertFromMimeData(self, source):
         # Keep pasted structure but drop web/Word background colours that hide our highlights.
         # Markdown source mode (acceptRichText off) takes plain text only.
+        if source.hasImage() and not source.hasHtml() and self.acceptRichText() and self.image_inserter:
+            from PySide6.QtCore import QBuffer, QByteArray, QIODevice
+            img = source.imageData()
+            if isinstance(img, QImage) and not img.isNull():
+                ba = QByteArray()
+                buf = QBuffer(ba)
+                buf.open(QIODevice.WriteOnly)
+                img.save(buf, "PNG")
+                self.image_inserter(bytes(ba))      # a pasted screenshot becomes an embedded picture
+                return
         if source.hasHtml() and self.acceptRichText():
             from PySide6.QtGui import QTextDocument, QTextDocumentFragment
             tmp = QTextDocument()
@@ -207,7 +598,13 @@ class PageEditor(QTextEdit):
             return
         super().insertFromMimeData(source)
 
-    # ---------- formatting helpers ----------
+    def paste_plain(self):
+        from PySide6.QtWidgets import QApplication
+        text = QApplication.clipboard().text()
+        if text:
+            self.textCursor().insertText(text.replace("\r\n", "\n"))
+
+    # ================================================================ formatting helpers
     def merge_format(self, f: QTextCharFormat):
         c = self.textCursor()
         if not c.hasSelection():
@@ -215,8 +612,9 @@ class PageEditor(QTextEdit):
         c.mergeCharFormat(f)
         self.mergeCurrentCharFormat(f)
 
-    def set_heading(self, level: int):
-        from .docio import base_char_format, heading_char_format
+    def apply_style(self, name: str):
+        """Apply a paragraph style (Normal, Title, Subtitle, Heading 1–6, Quote) to the selected paragraphs."""
+        from .docio import apply_style_to_block_format, style_char_format
         c = self.textCursor()
         c.beginEditBlock()
         start, end = c.selectionStart(), c.selectionEnd()
@@ -224,17 +622,87 @@ class PageEditor(QTextEdit):
         c.movePosition(QTextCursor.StartOfBlock)
         while True:
             bf = c.blockFormat()
-            bf.setHeadingLevel(level)
-            bf.setTopMargin(12 if level else 0)
-            bf.setBottomMargin(4 if level else 8)
+            apply_style_to_block_format(bf, name)
             c.setBlockFormat(bf)
             bc = QTextCursor(c)
             bc.movePosition(QTextCursor.StartOfBlock)
             bc.movePosition(QTextCursor.EndOfBlock, QTextCursor.KeepAnchor)
-            cf = heading_char_format(level) if level else base_char_format()
+            cf = style_char_format(name)
             cf.setProperty(QTextFormat.FontWeight, cf.fontWeight())
-            bc.setCharFormat(cf)
+            cf.setProperty(QTextFormat.FontItalic, cf.fontItalic())
+            # keep comments, links and footnote marks while restyling
+            _merge_keep(bc, cf)
             c.setBlockCharFormat(cf)
             if c.block().position() + c.block().length() > end or not c.movePosition(QTextCursor.NextBlock):
                 break
         c.endEditBlock()
+        self.setCurrentCharFormat(self.textCursor().charFormat())
+
+    def set_heading(self, level: int):
+        self.apply_style(f"Heading {level}" if level else "Normal")
+
+    def set_line_spacing(self, factor: float | None = None, before: float | None = None,
+                         after: float | None = None):
+        c = self.textCursor()
+        bf = QTextBlockFormat()
+        if factor is not None:
+            bf.setLineHeight(factor * 100, QTextBlockFormat.LineHeightTypes.ProportionalHeight.value)
+        if before is not None:
+            bf.setTopMargin(before)
+        if after is not None:
+            bf.setBottomMargin(after)
+        c.mergeBlockFormat(bf)
+
+    def insert_page_break(self):
+        c = self.textCursor()
+        c.beginEditBlock()
+        if c.hasSelection():
+            c.removeSelectedText()
+        bf = c.blockFormat()
+        bf.clearProperty(QTextFormat.BlockTrailingHorizontalRulerWidth)
+        c.insertBlock(bf, c.charFormat())
+        bf.setPageBreakPolicy(QTextFormat.PageBreak_AlwaysBefore)
+        c.setBlockFormat(bf)
+        c.endEditBlock()
+        self.setTextCursor(c)
+
+
+def _merge_keep(bc: QTextCursor, cf: QTextCharFormat):
+    """Set `cf` on a block's text but keep each fragment's comment / link / footnote properties."""
+    from .docio import COMMENT_PROP, NOTE_NUM_PROP, NOTE_PROP
+    doc = bc.document()
+    s, e = bc.selectionStart(), bc.selectionEnd()
+    b = doc.findBlock(s)
+    spans = []
+    it = b.begin()
+    while not it.atEnd():
+        fr = it.fragment()
+        if fr.isValid():
+            f = fr.charFormat()
+            keep = QTextCharFormat(cf)
+            for prop in (COMMENT_PROP, NOTE_PROP, NOTE_NUM_PROP):
+                if f.hasProperty(prop):
+                    keep.setProperty(prop, f.property(prop))
+            if f.isAnchor():
+                keep.setAnchor(True)
+                keep.setAnchorHref(f.anchorHref())
+                keep.setForeground(f.foreground())
+                keep.setFontUnderline(True)
+            if f.anchorNames():
+                keep.setAnchorNames(f.anchorNames())
+            if f.hasProperty(NOTE_PROP) or f.hasProperty(NOTE_NUM_PROP):
+                keep.setVerticalAlignment(QTextCharFormat.AlignSuperScript)
+            if f.isImageFormat():
+                keep = f
+            spans.append((max(s, fr.position()), min(e, fr.position() + fr.length()), keep))
+        it += 1
+    c = QTextCursor(doc)
+    for a, z, f in spans:
+        if a < z:
+            c.setPosition(a)
+            c.setPosition(z, QTextCursor.KeepAnchor)
+            c.setCharFormat(f)
+
+
+def _esc(s: str) -> str:
+    return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
