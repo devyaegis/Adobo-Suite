@@ -8,7 +8,7 @@ Each app works on its own. Together they share one plain-Markdown **source note*
 |---|---|---|---|
 | 📄 | **[Adobo](https://github.com/devyaegis/adobo)** (`adobo/`) | Fast PDF reader & editor. Highlight, note and annotate, then export highlights with page numbers to Markdown | A complete Adobe Acrobat alternative |
 | 🤖 | **[Gisa](https://github.com/devyaegis/gisa)** (`gisa/`) | Local AI assistant (Ollama). Turns a PDF into a source note with a summary and page-cited key findings | Chat agents with memory, PDF → Markdown |
-| ✍️ | **Adobo Write** (`adobo-write/`) | Word processor for researchers: tables, pictures, page layout, headers/footers, TOC, footnotes, comments, spell check. Checks citations, quotes, page numbers and copied text; builds bibliographies in APA / MLA / Chicago / Harvard / IEEE | A Word alternative + Turnitin-style checker |
+| ✍️ | **[Adobo Write](https://github.com/devyaegis/Adobo-Write)** (`adobo-write/`) | Word processor for researchers: tables, pictures, page layout, headers/footers, TOC, footnotes, comments, spell check. Checks citations, quotes, page numbers and copied text; builds bibliographies in APA / MLA / Chicago / Harvard / IEEE | A Word alternative + Turnitin-style checker |
 | 🗂️ | **Obsidian** (not included) | Link and organise your source notes | — |
 
 Nothing is uploaded anywhere. Gisa runs on your computer, and online lookups (Crossref, the optional web
@@ -128,7 +128,7 @@ see [adobo/README.md](adobo/README.md).
 |---|---|---|
 | Adobo | [devyaegis/adobo](https://github.com/devyaegis/adobo) | Windows installer, Arch installer, any Linux via `run.sh` |
 | Gisa | [devyaegis/gisa](https://github.com/devyaegis/gisa) | Windows and Linux, Python + Ollama |
-| Adobo Write | in this repo (`adobo-write/`) | [adobo-write/README.md](adobo-write/README.md) |
+| Adobo Write | [devyaegis/Adobo-Write](https://github.com/devyaegis/Adobo-Write) | Windows and Linux, Python (Adobo installed automatically) |
 
 ## Try it without your own files
 ```powershell
