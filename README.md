@@ -8,7 +8,7 @@ Each app works on its own. Together they share one plain-Markdown **source note*
 |---|---|---|---|
 | 📄 | **[Adobo](https://github.com/devyaegis/adobo)** (`adobo/`) | Fast PDF reader & editor. Highlight, note and annotate, then export highlights with page numbers to Markdown | A complete Adobe Acrobat alternative |
 | 🤖 | **[Gisa](https://github.com/devyaegis/gisa)** (`gisa/`) | Local AI assistant (Ollama). Turns a PDF into a source note with a summary and page-cited key findings | Chat agents with memory, PDF → Markdown |
-| ✍️ | **Adobo Write** (`adobo-write/`) | Word processor for researchers. Checks citations, quotes, page numbers and copied text; builds bibliographies in APA / MLA / Chicago / Harvard / IEEE | Word-style editor + Turnitin-style checker |
+| ✍️ | **Adobo Write** (`adobo-write/`) | Word processor for researchers: tables, pictures, page layout, headers/footers, TOC, footnotes, comments, spell check. Checks citations, quotes, page numbers and copied text; builds bibliographies in APA / MLA / Chicago / Harvard / IEEE | A Word alternative + Turnitin-style checker |
 | 🗂️ | **Obsidian** (not included) | Link and organise your source notes | — |
 
 Nothing is uploaded anywhere. Gisa runs on your computer, and online lookups (Crossref, the optional web
@@ -40,34 +40,111 @@ implementation, `sourcenote.py`. Run `python sync_sourcenote.py` to check the co
 Adobo Write's version to the others.
 
 ## Install
-Requires Python 3.10+ and git. Gisa needs [Ollama](https://ollama.com) with `ollama pull llama3.2`.
 
+You need **Git** and **Python 3.10 or newer**. [Ollama](https://ollama.com) is only needed for the AI parts (Gisa, and
+Adobo Write's Gisa tab and Paraphrase). Everything else works without it.
+
+### Windows 10 / 11
+
+**1. Install Git and Python** (skip what you already have). Open **PowerShell** and run:
+```powershell
+winget install Git.Git
+winget install Python.Python.3.12
+winget install Ollama.Ollama        # optional, for the AI features
 ```
+Close PowerShell and open a new one so it finds the new programs.
+
+**2. Download Adobo Learn:**
+```powershell
+cd $HOME
 git clone --recurse-submodules https://github.com/devyaegis/adobo-learn.git
 cd adobo-learn
-install.ps1          # Windows (PowerShell)
-./install.sh         # Linux / macOS
 ```
-This creates one shared `.venv` with everything.
 
-| Launch | Windows | Linux / macOS |
+**3. Install** (about 3–5 minutes the first time; it creates one shared `.venv` with everything):
+```powershell
+powershell -ExecutionPolicy Bypass -File .\install.ps1
+```
+
+**4. For the AI features**, download the model once: `ollama pull llama3.2`
+
+**5. Start an app** by double-clicking its launcher in the `adobo-learn` folder, or from PowerShell:
+```powershell
+.\write.bat                         # Adobo Write   (or: .\write.bat "C:\path\paper.docx")
+.\adobo.bat                         # Adobo         (or: .\adobo.bat "C:\path\file.pdf")
+.\gisa.bat paper.pdf --notes "D:\Vault\Sources"     # Gisa reading note
+```
+To install Adobo as a normal Windows app (Start Menu, *Open with* for PDFs), also run `adobo\install-windows.ps1`;
+see [adobo/README.md](adobo/README.md).
+
+### Linux
+
+**1. Install Git, Python and Qt's one extra system library** for your distro:
+```bash
+sudo apt install git python3 python3-venv libxcb-cursor0      # Ubuntu / Debian / Mint / Pop!_OS
+sudo dnf install git python3 xcb-util-cursor                  # Fedora
+sudo pacman -S --needed git python xcb-util-cursor            # Arch / CachyOS / EndeavourOS / Manjaro
+sudo zypper install git python3 libxcb-cursor0                # openSUSE
+```
+Optional, for the AI features:
+```bash
+curl -fsSL https://ollama.com/install.sh | sh
+```
+
+**2. Download Adobo Learn:**
+```bash
+cd ~
+git clone --recurse-submodules https://github.com/devyaegis/adobo-learn.git
+cd adobo-learn
+```
+
+**3. Install** (creates one shared `.venv` with everything):
+```bash
+./install.sh
+```
+
+**4. For the AI features**, download the model once: `ollama pull llama3.2`
+
+**5. Start an app:**
+```bash
+./write.sh                          # Adobo Write   (or: ./write.sh ~/paper.docx)
+./adobo.sh                          # Adobo         (or: ./adobo.sh ~/file.pdf)
+./gisa.sh paper.pdf --notes ~/Vault/Sources         # Gisa reading note
+```
+On Arch-based distros, `adobo/install-arch.sh` also installs Adobo as a desktop app with PDF file associations;
+see [adobo/README.md](adobo/README.md).
+
+### Troubleshooting
+- **Windows: "running scripts is disabled"**: use the `powershell -ExecutionPolicy Bypass -File …` form above.
+- **Windows: `python` not found**: install it with `winget install Python.Python.3.12`, then open a new PowerShell window.
+- **Linux: "Could not load the Qt platform plugin xcb"**: install `libxcb-cursor0` / `xcb-util-cursor` (step 1).
+- **Linux: blank or flickering window on Wayland**: start the app with `QT_QPA_PLATFORM=xcb ./write.sh`.
+- **"Ollama isn't running"**: open the Ollama app (Windows) or run `ollama serve` (Linux), and check `ollama list`
+  shows `llama3.2`.
+- **`adobo/` or `gisa/` is empty**: you cloned without `--recurse-submodules`. Run `git submodule update --init`.
+
+### Use one app on its own
+| App | Repository | Guide |
 |---|---|---|
-| Adobo Write | `write.bat [paper.docx]` | `./write.sh [paper.docx]` |
-| Adobo | `adobo.bat [file.pdf]` | `./adobo.sh [file.pdf]` |
-| Gisa (reading note) | `gisa.bat paper.pdf --notes <vault>/Sources` | `./gisa.sh paper.pdf --notes <vault>/Sources` |
-
-Each app can also be installed and used separately. See the README in its folder.
+| Adobo | [devyaegis/adobo](https://github.com/devyaegis/adobo) | Windows installer, Arch installer, any Linux via `run.sh` |
+| Gisa | [devyaegis/gisa](https://github.com/devyaegis/gisa) | Windows and Linux, Python + Ollama |
+| Adobo Write | in this repo (`adobo-write/`) | [adobo-write/README.md](adobo-write/README.md) |
 
 ## Try it without your own files
+```powershell
+.venv\Scripts\python adobo-write\tests\make_samples.py      # Windows: makes adobo-write/samples (a paper + 3 journal PDFs)
+.\write.bat "adobo-write\samples\Literature Review.docx"
 ```
-.venv\Scripts\python adobo-write\tests\make_samples.py     # makes adobo-write/samples: a paper + 3 journal PDFs
-write.bat "adobo-write\samples\Literature Review.docx"
+```bash
+.venv/bin/python adobo-write/tests/make_samples.py          # Linux
+./write.sh "adobo-write/samples/Literature Review.docx"
 ```
 
 ## Updating
 ```
 git pull
 git submodule sync
-git submodule update --remote --merge     # newest Adobo and Gisa
+git submodule update --init --remote --merge     # newest Adobo and Gisa
 ```
-After the rename from the old folder names (`folio`, `verity`, `research-bot`), run the installer again.
+Then run the installer again (`install.ps1` on Windows, `./install.sh` on Linux) to pick up new requirements.
+That's also the fix after the rename from the old folder names (`folio`, `verity`, `research-bot`).
