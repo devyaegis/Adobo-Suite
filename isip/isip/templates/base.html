@@ -21,10 +21,13 @@
       <a href="/" {% if path == '/' %}aria-current="page"{% endif %}>Profile</a>
       <a href="/skills" {% if path.startswith('/skills') or path.startswith('/s/') %}aria-current="page"{% endif %}>Skills</a>
       <a href="/inbox" {% if path == '/inbox' %}aria-current="page"{% endif %}>Inbox{% if nav_inbox %} <span class="count">{{ nav_inbox }}</span>{% endif %}</a>
+      <a href="/graph" {% if path.startswith('/graph') %}aria-current="page"{% endif %}>Graph</a>
       <a href="/reviews" {% if path.startswith('/reviews') %}aria-current="page"{% endif %}>Reviews</a>
     </nav>
     <div class="top-actions">
       {% if nav_skills %}<button class="btn btn-primary" type="button" data-open-log>+ Log <kbd>L</kbd></button>{% endif %}
+      <form method="post" action="/sync" data-busy="Syncing…" class="sync-form"><input type="hidden" name="next" value="{{ request.path }}">
+        <button class="iconbtn" aria-label="Sync with GitHub" title="Sync with GitHub (commit, pull, push)">{{ icon('sync') }}</button></form>
       <a class="iconbtn" href="/settings" aria-label="Settings" title="Settings">{{ icon('gear') }}</a>
       <button class="iconbtn" type="button" data-theme-toggle aria-label="Switch light or dark theme" title="Theme">{{ icon('sun') }}</button>
     </div>
@@ -33,6 +36,7 @@
 
 {% block hero %}{% endblock %}
 <main id="main" class="wrap">
+{% if sync_shown %}{% for r in sync_shown.results %}<p class="notice {{ 'ok' if r.ok }}" role="status"><b>{{ r.repo|base }}:</b> {{ r.summary }}.{% if not r.ok %} <a href="/settings">Details</a>{% endif %}</p>{% else %}<p class="notice" role="status">Nothing to sync: the Isip folder isn't in a git repo. See <a href="/settings">Settings</a>.</p>{% endfor %}{% endif %}
 {% block body %}{% endblock %}
 </main>
 

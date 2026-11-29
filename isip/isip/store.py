@@ -131,8 +131,13 @@ class Skill:
 
     @property
     def files_dir(self) -> str:
-        """PDFs and drafts you add in the Workspace."""
+        """PDFs and other things to read that you add in the Workspace."""
         return os.path.join(self.home_dir, "files")
+
+    @property
+    def writing_dir(self) -> str:
+        """Drafts and pages you write (Sulat or Obsidian)."""
+        return os.path.join(self.home_dir, "writing")
 
     @property
     def notes_dir(self) -> str:
@@ -192,6 +197,19 @@ def save_skill(s: Skill):
         f.write(text)
 
 
+def ensure_dirs(s: Skill):
+    """A skill's writing/, notes/ and files/ folders exist from the start, so they show up in Obsidian; a .gitkeep
+    makes git (and so your other computer) keep them while they're still empty."""
+    for d in (s.writing_dir, s.notes_dir, s.files_dir):
+        try:
+            os.makedirs(d, exist_ok=True)
+            keep = os.path.join(d, ".gitkeep")
+            if not os.listdir(d):
+                open(keep, "w").close()
+        except OSError:
+            pass
+
+
 def create_skill(title: str, goal: str = "", level: str = "new", tags=None) -> Skill:
     base = slugify(title)
     slug, n = base, 2
@@ -205,6 +223,7 @@ def create_skill(title: str, goal: str = "", level: str = "new", tags=None) -> S
         with open(s.curriculum_path, "w", encoding="utf-8") as f:
             f.write(f"# {s.title}: curriculum\n\n## Getting started\n- [ ] Write down why you're learning this (~15m)\n")
         ensure_ids(s)
+    ensure_dirs(s)
     return s
 
 

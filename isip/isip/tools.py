@@ -98,6 +98,17 @@ def open_in(tool: Tool, path: str | None = None, env: dict | None = None) -> sub
     return _spawn([tool.python, "-m", module] + ([path] if path else []), tool.folder, env=env)
 
 
+def open_uri(uri: str):
+    """Hand a link (obsidian://…) to the operating system, which opens the app registered for it."""
+    if os.name == "nt":
+        os.startfile(uri)                                    # noqa: S606 - local app link, built by Isip
+    elif sys.platform == "darwin":
+        subprocess.Popen(["open", uri], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    else:
+        subprocess.Popen(["xdg-open", uri], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True)
+
+
 @dataclass
 class Job:
     id: str

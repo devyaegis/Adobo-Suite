@@ -8,13 +8,13 @@ import os
 import re
 from collections import defaultdict
 from dataclasses import dataclass
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
 import markdown as md
-from flask import Flask, abort, redirect, render_template, request, url_for
+from flask import Flask, abort, jsonify, redirect, render_template, request, url_for
 from markupsafe import Markup
 
-from . import ai, contrib, gitsrc, store, tools
+from . import ai, contrib, gitsrc, graph, store, sync, tools, vault
 from . import activity as act
 from . import sourcenote as sn
 from .contrib import KIND_LABEL
@@ -72,6 +72,8 @@ def user_name() -> str:
 def load() -> State:
     home = store.home()
     skills = store.skills()
+    for s in skills:
+        store.ensure_dirs(s)                 # every skill's folders exist (and so show in Obsidian)
     cfg = store.settings()
     commits, errors = gitsrc.commit_events(skills, home, cfg.get("git_email", ""), cfg.get("github_user", ""))
     attributor = contrib.Attributor(skills, cfg.get("notes_dirs", []))
@@ -224,7 +226,8 @@ def common():
                             for m in store.curriculum(s) for lsn in m.lessons if not lsn.done] for s in sk}
     except Exception:  # noqa: BLE001
         inbox, sk, lessons = 0, [], {}
-    return {"nav_inbox": inbox, "nav_skills": sk, "nav_lessons": lessons, "path": request.path}
+    shown = sync.last(store.home()) if request.args.get("sync") else {}
+    return {"nav_inbox": inbox, "nav_skills": sk, "nav_lessons": lessons, "path": request.path, "sync_shown": shown}
 
 
 def _cached_state() -> State:
@@ -787,7 +790,8 @@ def workspace(st: State, s) -> dict:
                               "touched": touched.get(k, "")})
 
     note_dirs = [_key(s.notes_dir), _key(os.path.join(s.folder, "notes"))]
-    own = [s.files_dir, s.notes_dir, os.path.join(s.folder, "files"), os.path.join(s.folder, "notes")]
+    own = [s.writing_dir, s.files_dir, s.notes_dir, os.path.join(s.folder, "writing"),
+           os.path.join(s.folder, "files"), os.path.join(s.folder, "notes")]
     for folder in own + [_folder_of(p) for p in s.paths]:
         for path in _scan(folder):
             ext = os.path.splitext(path)[1].lower()
@@ -805,10 +809,31 @@ def workspace(st: State, s) -> dict:
         for path in sn.find_notes(d)[:500] if os.path.isdir(d) else []:
             if _key(path) not in seen and tags & _note_tags(path):
                 add(path, "notes")
+    for path, why in linked(st, s):            # pages you linked in Obsidian
+        if _key(path) not in seen:
+            add(path, "write")
+            groups["write"][-1]["linked"] = why
     groups["write"] = _pair_drafts(groups["write"])
     for g in groups.values():
         g.sort(key=lambda f: max(f["touched"], f["modified"]), reverse=True)
     return {"groups": groups, "allowed": seen}
+
+
+def linked(st: State, s) -> list[tuple[str, str]]:
+    """Pages in the skill's vault(s) linked to it with [[wikilinks]] (see vault.py)."""
+    own_pages = [s.readme, s.curriculum_path]
+    for d in (s.writing_dir, s.notes_dir, os.path.join(s.folder, "writing"), os.path.join(s.folder, "notes")):
+        own_pages += [p for p in _scan(d) if p.lower().endswith(".md")]
+    names = {s.title, s.slug}
+    lessons = {lsn.title for m in store.curriculum(s) for lsn in m.lessons}
+    out, roots = [], []
+    for start in (store.home(), s.home_dir):
+        root = vault.vault_of(start)
+        if root and root not in roots:
+            roots.append(root)
+            out += vault.linked_pages(root, own_pages, names, lessons, exclude=[store.home(), s.home_dir],
+                                      all_skills={x.title for x in st.skills})
+    return out
 
 
 def _pair_drafts(files: list[dict]) -> list[dict]:
@@ -826,8 +851,8 @@ def _pair_drafts(files: list[dict]) -> list[dict]:
                             touched=max(md["touched"], exts[".docx"]["touched"]),
                             modified=max(md["modified"], exts[".docx"]["modified"])))
         else:
-            out += [dict(f, formats=[f["ext"]], md=f["path"] if f["ext"] in (".md", ".markdown") else "")
-                    for f in group]
+            out += [dict(f, formats=[f["ext"]], md=f["path"] if f["ext"] in (".md", ".markdown") else "",
+                         linked=f.get("linked", "")) for f in group]
     return out
 
 
@@ -886,16 +911,17 @@ def ws_analyse(slug):
 @app.post("/s/<slug>/upload")
 def ws_upload(slug):
     s = get_skill(_cached_state(), slug)
-    os.makedirs(s.files_dir, exist_ok=True)
+    store.ensure_dirs(s)
     saved = 0
     for f in request.files.getlist("files"):
         name = BAD_NAME.sub("_", os.path.basename((f.filename or "").replace("\\", "/"))).strip(" .")
         if not name or os.path.splitext(name)[1].lower() not in tools.READ_EXT + tools.WRITE_EXT:
             continue
         stem, ext = os.path.splitext(name)
-        dest, n = os.path.join(s.files_dir, name), 2
+        folder = s.files_dir if ext.lower() in tools.READ_EXT else s.writing_dir
+        dest, n = os.path.join(folder, name), 2
         while os.path.exists(dest):
-            dest, n = os.path.join(s.files_dir, f"{stem} ({n}){ext}"), n + 1
+            dest, n = os.path.join(folder, f"{stem} ({n}){ext}"), n + 1
         f.save(dest)
         saved += 1
     if not saved:
@@ -909,19 +935,72 @@ def ws_new_doc(slug):
     s = get_skill(st, slug)
     title = request.form.get("title", "").strip()[:120] or "Untitled"
     stem = BAD_NAME.sub("_", title).strip(" .") or "Untitled"
-    os.makedirs(s.files_dir, exist_ok=True)
-    path, n = os.path.join(s.files_dir, stem + ".md"), 2
+    store.ensure_dirs(s)
+    path, n = os.path.join(s.writing_dir, stem + ".md"), 2
     while os.path.exists(path):
-        path, n = os.path.join(s.files_dir, f"{stem} ({n}).md"), n + 1
+        path, n = os.path.join(s.writing_dir, f"{stem} ({n}).md"), n + 1
     with open(path, "w", encoding="utf-8") as f:
-        f.write(f"# {title}\n\n")
-    tool = tools.find()["sulat"]
-    if tool.ready:
-        try:
+        f.write(f"---\nskill: \"[[{s.title}]]\"\n---\n# {title}\n\n")
+    vault.forget()
+    where = request.form.get("open", "sulat")
+    try:
+        if where == "obsidian":
+            tools.open_uri("obsidian://open?path=" + quote(path))
+            return _ws_redirect(slug, opened=f"Created {os.path.basename(path)} and opened it in Obsidian")
+        tool = tools.find()["sulat"]
+        if where == "sulat" and tool.ready:
             tools.open_in(tool, path, tool_env(st, s, tool.key))
-        except OSError as e:
-            return _ws_redirect(slug, error=str(e))
-    return _ws_redirect(slug, opened=f"Created {os.path.basename(path)}" + (" and opened it in Sulat" if tool.ready else ""))
+            return _ws_redirect(slug, opened=f"Created {os.path.basename(path)} and opened it in Sulat")
+    except (OSError, RuntimeError) as e:
+        return _ws_redirect(slug, error=f"Created {os.path.basename(path)}, but couldn't open it: {e}")
+    return _ws_redirect(slug, opened=f"Created {os.path.basename(path)}")
+
+
+# ------------------------------------------------------------------ graph
+def _graph_args():
+    st = _cached_state()
+    scope = request.args.get("skill", "")
+    if scope and scope not in st.by_slug:
+        abort(404)
+    mode = "all" if request.args.get("mode") == "all" else "skills"
+    depth = min(max(request.args.get("depth", default=2, type=int), 1), 3)
+    return st, scope, mode, depth
+
+
+@app.get("/graph")
+def graph_page():
+    st, scope, mode, depth = _graph_args()
+    data = graph.build(st, linked, scope or None, mode, depth)
+    return render_template("graph.html", st=st, scope=st.by_slug.get(scope), mode=mode, depth=depth, data=data)
+
+
+@app.get("/graph.json")
+def graph_json():
+    st, scope, mode, depth = _graph_args()
+    return jsonify(graph.build(st, linked, scope or None, mode, depth))
+
+
+# ------------------------------------------------------------------ sync to GitHub
+def sync_repos(st: State) -> list[str]:
+    """The repo Isip lives in (your learning vault) plus any repo a skill writes into."""
+    out = []
+    for start in [store.home()] + [s.home_dir for s in st.skills]:
+        r = sync.repo_of(start)
+        if r and r not in out:
+            out.append(r)
+    return out
+
+
+@app.post("/sync")
+def sync_now():
+    st = _cached_state()
+    results = [sync.sync(r) for r in sync_repos(st)]
+    sync.remember(store.home(), results)
+    vault.forget()
+    ok = all(r["ok"] for r in results) if results else False
+    nxt = request.form.get("next") or "/settings"
+    sep = "&" if "?" in nxt else "?"
+    return redirect((nxt if nxt.startswith("/") and not nxt.startswith("//") else "/settings") + f"{sep}sync={'ok' if ok else 'fail'}")
 
 
 # ------------------------------------------------------------------ inbox
@@ -1024,7 +1103,8 @@ def settings():
         store.save_settings(cfg)
         return redirect(url_for("settings", saved=1))
     return render_template("settings.html", st=_cached_state(), cfg=cfg, home=store.home(), email=gitsrc.git_email(),
-                           tools=tools.find(),
+                           tools=tools.find(), repos=[sync.status(r) for r in sync_repos(_cached_state())],
+                           last_sync=sync.last(store.home()),
                            pointer=act.pointer_file())
 
 

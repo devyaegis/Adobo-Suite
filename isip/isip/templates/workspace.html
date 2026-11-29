@@ -16,11 +16,8 @@
     <div class="tool-mark art" style="--c: #e0849f" aria-hidden="true">{{ icon('write', 18) }}</div>
     <h2>{{ w.label }}</h2>
     <p class="muted small">{{ w.does }}. Words you add count here.</p>
-    <form method="post" action="/s/{{ s.slug }}/new-doc" class="tool-new">
-      <label class="sr" for="new-doc">New draft title</label>
-      <input id="new-doc" name="title" placeholder="New draft title" maxlength="120">
-      <button class="btn btn-sm btn-primary">{{ 'New draft' if w.ready else 'Create file' }}</button>
-    </form>
+    {% if w.ready %}<form method="post" action="/s/{{ s.slug }}/open"><input type="hidden" name="tool" value="sulat"><button class="btn btn-sm">Open Sulat</button></form>
+    {% else %}<p class="small tool-missing">Not installed next to Isip</p>{% endif %}
   </section>
   <section class="tool-tile">
     <div class="tool-mark art" style="--c: #4fa3d9" aria-hidden="true">{{ icon('spark', 18) }}</div>
@@ -47,20 +44,22 @@
 
 <form method="post" action="/s/{{ s.slug }}/upload" enctype="multipart/form-data" class="drop" data-drop>
   <input type="file" name="files" multiple accept=".pdf,.epub,.xps,.oxps,.cbz,.docx,.md,.markdown,.txt" id="ws-files" data-autoupload>
-  <label for="ws-files"><b>Add files</b> <span class="muted">drop PDFs and drafts here, or click to choose. They're saved in this skill's <code>files/</code> folder.</span></label>
+  <label for="ws-files"><b>Add files</b> <span class="muted">drop PDFs and drafts here, or click to choose. PDFs go to this skill's <code>files/</code> folder, documents to <code>writing/</code>.</span></label>
 </form>
 
-{% set labels = {'read': ('To read', 'PDFs and books'), 'write': ('Writing', 'Papers and drafts'), 'notes': ('Source notes', 'From Pagbabasa, Gisa and Obsidian')} %}
+{% set labels = {'read': ('To read', 'PDFs and books'), 'write': ('Writing', 'Drafts, and pages you link in Obsidian'), 'notes': ('Source notes', 'From Pagbabasa, Gisa and Obsidian')} %}
 {% for key in ['read', 'write', 'notes'] %}
 {% set files = ws.groups[key] %}
 <section class="box ws-group">
-  <div class="sec-head"><p class="label">{{ labels[key][0] }} <span class="count">{{ files|length }}</span></p><span class="small muted">{{ labels[key][1] }}</span></div>
+  <div class="sec-head"><p class="label">{{ labels[key][0] }} <span class="count">{{ files|length }}</span></p>
+    <span class="sec-side"><span class="small muted">{{ labels[key][1] }}</span>
+    {% if key == 'write' %}<button class="add-btn" type="button" data-open="#new-page" aria-label="New page in {{ s.title }}" title="New page">{{ icon('plus', 18) }}</button>{% endif %}</span></div>
   {% if files %}
   <ul class="files">
     {% for f in files[:60] %}
     <li>
       {{ icon({'read': 'read', 'write': 'write', 'notes': 'source-note'}[key]) }}
-      <div class="f-main"><span class="f-name">{{ f.name }}{% for x in f.formats if f.formats|length > 1 %}<span class="fmt">{{ x }}</span>{% endfor %}</span><span class="f-where small muted" title="{{ f.where }}">{{ f.shown }}</span></div>
+      <div class="f-main"><span class="f-name">{{ f.name }}{% for x in f.formats if f.formats|length > 1 %}<span class="fmt">{{ x }}</span>{% endfor %}</span><span class="f-where small muted" title="{{ f.where }}">{% if f.linked %}<span class="linked">{{ icon('link', 12) }} {{ f.linked }}</span> · {% endif %}{{ f.shown }}</span></div>
       <span class="small muted num f-date">{{ ('touched ' ~ ago(f.touched, st.today)) if f.touched else ('changed ' ~ ago(f.modified, st.today)) }}</span>
       <div class="f-actions">
         {% if key == 'read' %}
@@ -79,8 +78,21 @@
   </ul>
   {% if files|length > 60 %}<p class="small muted">And {{ files|length - 60 }} more.</p>{% endif %}
   {% else %}
-  <p class="muted small">{% if key == 'read' %}Add PDFs above, or add a folder of papers in Settings.{% elif key == 'write' %}Start a draft with Sulat above.{% else %}Analyse a PDF with Gisa, or export highlights from Pagbabasa. Notes in your vault tagged <code>{{ s.slug }}</code> show up here too.{% endif %}</p>
+  <p class="muted small">{% if key == 'read' %}Add PDFs above, or add a folder of papers in Settings.{% elif key == 'write' %}Press + to start a page, or link this skill from any note in Obsidian (<code>[[{{ s.title }}]]</code>) and it shows up here.{% else %}Analyse a PDF with Gisa, or export highlights from Pagbabasa. Notes in your vault tagged <code>{{ s.slug }}</code> show up here too.{% endif %}</p>
   {% endif %}
 </section>
 {% endfor %}
 <p class="small muted">New files and notes go to <code title="{{ s.home_dir }}">{{ s.home_dir }}</code>{% if s.home_dir != s.folder %}, a folder inside this skill's own repo{% endif %}. Files also come from the folders in its <a href="/s/{{ s.slug }}?tab=settings">Settings</a>. Sulat saves drafts as <code>.md</code>; switch on <b>File → Also save a .docx copy</b> for Word.</p>
+
+<dialog id="new-page" aria-labelledby="new-page-title">
+  <form method="post" action="/s/{{ s.slug }}/new-doc" class="stack">
+    <h2 id="new-page-title">New page</h2>
+    <p class="small muted">Saved in <code title="{{ s.writing_dir }}">writing/</code> and linked to <code>[[{{ s.title }}]]</code>, so it's part of this skill in Obsidian too.</p>
+    <label>Title <input name="title" required maxlength="120" placeholder="e.g. Week 1 notes, Literature review"></label>
+    <div class="row-end">
+      <button class="btn" type="button" data-close>Cancel</button>
+      {% if tools.sulat.ready %}<button class="btn" name="open" value="sulat">Write in Sulat</button>{% endif %}
+      <button class="btn btn-primary" name="open" value="obsidian">Open in Obsidian</button>
+    </div>
+  </form>
+</dialog>

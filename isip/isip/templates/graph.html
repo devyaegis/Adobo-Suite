@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon %}
+{% block title %}{{ (scope.title ~ ' · ') if scope }}Graph · Isip{% endblock %}
+{% block body %}
+<div class="page-head">
+  <h1>{% if scope %}<a class="crumb-link" href="/graph">Graph</a> / {{ scope.title }}{% else %}Graph{% endif %}</h1>
+  <span class="small muted num">{{ data.nodes|length }} nodes · {{ data.links|length }} connections</span>
+</div>
+
+<div class="graph-bar">
+  {% if scope %}
+  <nav class="tabs view-tabs" aria-label="Depth">
+    {% for d in [1, 2, 3] %}<a href="/graph?skill={{ scope.slug }}&depth={{ d }}" {% if depth == d %}aria-current="page"{% endif %}>{{ d }} step{{ 's' if d > 1 }}</a>{% endfor %}
+  </nav>
+  <a class="btn btn-sm" href="/s/{{ scope.slug }}?tab=workspace">Open {{ scope.title }}</a>
+  {% else %}
+  <nav class="tabs view-tabs" aria-label="View">
+    <a href="/graph" {% if mode == 'skills' %}aria-current="page"{% endif %}>Skills</a>
+    <a href="/graph?mode=all" {% if mode == 'all' %}aria-current="page"{% endif %}>Whole vault</a>
+  </nav>
+  {% endif %}
+  <label class="graph-search"><span class="sr">Find a node</span><input type="search" placeholder="Find a note or skill…" data-graph-search></label>
+  <span class="graph-legend small">
+    <span><i class="gl gl-skill"></i>Skill</span><span><i class="gl gl-page"></i>Page</span>
+    <span><i class="gl gl-writing"></i>Writing</span><span><i class="gl gl-note"></i>Source note</span>
+  </span>
+</div>
+
+<div class="graph-wrap">
+  <canvas class="graph" data-graph tabindex="0" role="img"
+          aria-label="Graph of {{ data.nodes|length }} notes and skills and their links. The list below has the same information."></canvas>
+  <div class="graph-tip" data-graph-tip hidden></div>
+  <p class="graph-help small muted">Drag to move · scroll to zoom · click a skill to open it, a page to open it in Obsidian</p>
+  {% if not data.nodes %}<p class="graph-empty muted">Nothing to show yet. Link pages in Obsidian, or add skills.</p>{% endif %}
+</div>
+<script id="graph-data" type="application/json">{{ data|tojson }}</script>
+
+<details class="box graph-list">
+  <summary>Nodes as a list</summary>
+  <ul class="plain small">
+    {% for n in data.nodes|sort(attribute='degree', reverse=True) %}
+    <li><a href="{{ n.url }}">{{ n.label }}</a> <span class="muted">· {{ n.kind }} · {{ n.degree }} connection{{ 's' if n.degree != 1 }}</span></li>
+    {% endfor %}
+  </ul>
+</details>
+<script src="{{ url_for('static', filename='graph.js') }}"></script>
+{% endblock %}

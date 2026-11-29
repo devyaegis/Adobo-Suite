@@ -156,6 +156,6 @@
   $$("form[data-busy]").forEach(f => f.addEventListener("submit", () => {
     f.setAttribute("aria-busy", "true");
     const b = $("button[type=submit], button:not([type])", f);
-    if (b) { b.dataset.label = b.textContent; b.textContent = f.dataset.busy; }
+    if (b && !b.classList.contains("iconbtn")) { b.dataset.label = b.textContent; b.textContent = f.dataset.busy; }
   }));
 })();

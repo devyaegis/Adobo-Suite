@@ -21,6 +21,15 @@ Isip runs on your computer and opens in your browser. Nothing is uploaded.
 
   Drop files onto the page to add them to the skill's own `files/` folder. Anything in that folder, or in the
   folders you add in the skill's Settings, counts toward that skill automatically.
+- **Obsidian:** every skill has `writing/`, `notes/` and `files/` folders from the start. Pages you link in Obsidian
+  show up in a skill's Writing list: pages the skill links to, pages that link to it (`[[CS 101]]`), and notes named
+  after one of its lessons. **+** next to Writing starts a page, opened in Obsidian or Sulat.
+- **Graph:** your skills and Obsidian pages as nodes, your `[[wikilinks]]` and skill membership as connections, like
+  Obsidian's graph view. Switch between *Skills* and *Whole vault*, or open a skill's local graph from its page. Drag,
+  zoom, search; click a skill to open it, a page to open it in Obsidian.
+- **Sync to GitHub:** the sync button (top bar, or Settings) commits your learning vault and any repo a skill writes
+  into, pulls what your other computer pushed, and pushes. If both computers changed the same lines, it stops and
+  says which files; nothing is overwritten.
 - **Focus check-in and guided sessions:** tell Isip how you feel today, and start a timed session for your next
   lesson with one click. Finishing logs the time and can mark the lesson done.
 - **Curriculum:** modules and lessons as checkboxes. **Draft with Gisa** writes one from your goal, level, hours a week
@@ -110,4 +119,6 @@ The other Adobo apps find the folder through `~/.config/adobo/isip-home`, which 
 ```bash
 python tests/isip_test.py
 python tests/workspace_test.py
+python tests/vault_sync_test.py
+python tests/graph_test.py
 ```

@@ -57,9 +57,15 @@ assert "Gelman 2020 Regression.pdf" in html and "Add files" in html and "Pagbaba
 data = {"files": [(io.BytesIO(b"%PDF-1.4"), "../../evil?.pdf"), (io.BytesIO(b"x"), "notes.md"), (io.BytesIO(b"x"), "a.exe")]}
 r = c.post("/s/statistics/upload", data=data, content_type="multipart/form-data")
 assert r.status_code == 302 and "Added+2+files" in r.headers["Location"], r.headers["Location"]
-assert s.files_dir == os.path.join(papers, "Isip", "files") and sorted(os.listdir(s.files_dir)) == ["evil_.pdf", "notes.md"]
+def visible(d):
+    return sorted(f for f in os.listdir(d) if not f.startswith("."))
+
+
+# things to read go to files/, documents to writing/
+assert s.files_dir == os.path.join(papers, "Isip", "files") and visible(s.files_dir) == ["evil_.pdf"]
+assert visible(s.writing_dir) == ["notes.md"]
 c.post("/s/statistics/upload", data={"files": [(io.BytesIO(b"y"), "notes.md")]}, content_type="multipart/form-data")
-assert "notes (2).md" in os.listdir(s.files_dir)
+assert "notes (2).md" in os.listdir(s.writing_dir)
 assert "error=" in c.post("/s/statistics/upload", data={"files": [(io.BytesIO(b"x"), "a.exe")]},
                           content_type="multipart/form-data").headers["Location"]
 
@@ -81,9 +87,17 @@ assert c.post("/s/statistics/open", data={"tool": "gisa", "file": pdf}).status_c
 assert c.post("/s/statistics/open", data={"tool": "sulat"}).status_code == 302 and opened[-1] == ("sulat", None)
 assert c.post("/s/statistics/open", data={"tool": "sulat", "file": draft},
               headers={"Origin": "http://evil.example"}).status_code == 403
-r = c.post("/s/statistics/new-doc", data={"title": "Week 1: notes/plan"})
-new = os.path.join(s.files_dir, "Week 1_ notes_plan.md")
-assert os.path.isfile(new) and open(new, encoding="utf-8").read().startswith("# Week 1: notes/plan")
+r = c.post("/s/statistics/new-doc", data={"title": "Week 1: notes/plan", "open": "sulat"})
+new = os.path.join(s.writing_dir, "Week 1_ notes_plan.md")
+text = open(new, encoding="utf-8").read()
+assert text.startswith('---\nskill: "[[Statistics]]"\n---\n# Week 1: notes/plan'), text
+uris = []
+real_uri = tools.open_uri
+tools.open_uri = uris.append
+r = c.post("/s/statistics/new-doc", data={"title": "Obsidian page", "open": "obsidian"})
+assert uris and uris[-1].startswith("obsidian://open?path=") and "Obsidian%20page.md" in uris[-1]
+assert "opened+it+in+Obsidian" in r.headers["Location"]
+tools.open_uri = real_uri
 assert opened[-1] == ("sulat", new) or not tools.find()["sulat"].ready
 tools.open_in = real_open
 
@@ -98,7 +112,7 @@ if tools.find()["gisa"].ready:
             break
         time.sleep(0.5)
     assert job.ok, job.tail(10)
-    notes = os.listdir(s.notes_dir)
+    notes = visible(s.notes_dir)
     assert len(notes) == 1 and notes[0].endswith(".md"), notes
     text = open(os.path.join(s.notes_dir, notes[0]), encoding="utf-8").read()
     assert "statistics" in text, "the note is tagged for the skill"
@@ -133,6 +147,11 @@ html = c.get("/skills").get_data(as_text=True)
 assert 'lsq done' in html and 'lsq next' in html and "Next: Ownership" in html
 html = c.get("/s/rust").get_data(as_text=True)
 assert "Curriculum progress" in html and "1 of 3 lessons done" in html
+
+# every skill's folders exist from the start (and survive git while empty)
+fresh = store.create_skill("Calculus")
+for d in (fresh.writing_dir, fresh.notes_dir, fresh.files_dir):
+    assert os.path.isdir(d) and os.listdir(d) == [".gitkeep"], d
 
 # reading a PDF in the skill's folders counts for it, no tags needed
 act.record("pagbabasa", "read", amount=12, unit="pages", ref=pdf, home=HOME)

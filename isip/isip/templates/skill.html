@@ -10,6 +10,7 @@
     <div class="head-actions">
       <form method="post" action="/s/{{ s.slug }}/pin"><input type="hidden" name="next" value="{{ request.full_path }}">
         <button class="btn" type="submit" aria-pressed="{{ 'true' if s.pinned else 'false' }}">{{ icon('pin') }} {{ 'Pinned' if s.pinned else 'Pin' }}</button></form>
+      <a class="btn" href="/graph?skill={{ s.slug }}">{{ icon('graph') }} Graph</a>
       <button class="btn btn-primary" type="button" data-open-log>+ Log</button>
     </div>
   </div>

@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "macros.html" import icon %}
 {% block title %}Settings · Isip{% endblock %}
 {% block body %}
 <div class="page-head"><h1>Settings</h1></div>
@@ -16,6 +17,21 @@
     <div class="row-end"><button class="btn btn-primary">Save</button></div>
   </form>
   <aside class="col-side">
+    <h2 class="label">Sync to GitHub</h2>
+    {% for r in repos %}
+    <div class="repo-sync small">
+      <b>{{ r.name or r.repo|base }}</b>{% if r.error %} <span class="tool-missing">{{ r.error }}</span>{% else %}
+      <span class="muted">{{ r.branch }} · {{ r.changed }} unsaved change{{ 's' if r.changed != 1 }} · last commit {{ r.last_commit or 'never' }}</span>
+      {% if not r.remote %}<span class="tool-missing">no GitHub remote</span>{% endif %}{% endif %}
+    </div>
+    {% else %}<p class="small muted">The Isip folder isn't in a git repo yet. Put it in your Obsidian vault (which syncs to GitHub) and start Isip with <code>--home</code>.</p>{% endfor %}
+    {% if repos %}
+    <form method="post" action="/sync" data-busy="Syncing…" class="sync-card"><input type="hidden" name="next" value="/settings">
+      <button class="btn btn-primary btn-sm">{{ icon('sync') }} Sync now</button></form>
+    <p class="small muted">Commits everything in {{ 'these repos' if repos|length > 1 else 'this repo' }}, pulls what your other computer pushed, then pushes. If both changed the same lines it stops and tells you; nothing is overwritten.</p>
+    {% if last_sync %}<p class="small muted">Last sync {{ last_sync.at.replace('T', ' ') }}:</p>
+    <ul class="small plain">{% for r in last_sync.results %}<li><b>{{ r.repo|base }}</b>: {{ r.summary }}{% if r.detail %}<pre class="sync-detail">{{ r.detail }}</pre>{% endif %}</li>{% endfor %}</ul>{% endif %}
+    {% endif %}
     <h2 class="label">Your data</h2>
     <p class="small"><code>{{ home }}</code></p>
     <p class="small muted">Plain Markdown and one activity file per computer. Put this folder in your vault or a git repo to
