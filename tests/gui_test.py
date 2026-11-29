@@ -9,14 +9,14 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 if os.name == "nt":
     os.environ.setdefault("QT_QPA_FONTDIR", r"C:\Windows\Fonts")
-os.environ.setdefault("VERITY_DATA", tempfile.mkdtemp())
+os.environ.setdefault("SULAT_DATA", tempfile.mkdtemp())
 
 from PySide6.QtGui import QTextCursor  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 import make_samples  # noqa: E402
-from verity.desktop import app as dapp  # noqa: E402
-from verity.desktop import docio  # noqa: E402
+from sulat.desktop import app as dapp  # noqa: E402
+from sulat.desktop import docio  # noqa: E402
 
 shots = sys.argv[1] if len(sys.argv) > 1 else None
 root = make_samples.main(tempfile.mkdtemp())
@@ -100,7 +100,7 @@ print("insert quote ok")
 # round-trip save as docx
 out = os.path.join(root, "saved.docx")
 docio.save(out, w.editor.document())
-from verity.text import extract_text  # noqa: E402
+from sulat.text import extract_text  # noqa: E402
 saved = extract_text(open(out, "rb").read(), out)
 assert "Cities, Work and Everyday Mobility" in saved and "Nguyen, T. (2017)" in saved
 import docx  # noqa: E402

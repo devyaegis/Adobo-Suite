@@ -199,7 +199,7 @@ def load(path: str, doc: QTextDocument) -> list[str]:
     if ext in (".md", ".markdown"):
         # Source mode: the exact Markdown text (Obsidian-safe round trip)
         crlf = chr(13) + chr(10) in text
-        doc.setProperty("verity_crlf", crlf)
+        doc.setProperty("sulat_crlf", crlf)
         doc.setPlainText(text.replace(chr(13) + chr(10), chr(10)))
     elif ext in (".html", ".htm"):
         doc.setHtml(text)
@@ -879,7 +879,7 @@ def save(path: str, doc: QTextDocument, source_mode: bool = False):
         return
     if source_mode and ext in (".md", ".markdown", ".txt"):
         data = doc.toPlainText()
-        if doc.property("verity_crlf"):
+        if doc.property("sulat_crlf"):
             data = data.replace(chr(10), chr(13) + chr(10))
         with open(path, "w", encoding="utf-8", newline="") as f:
             f.write(data)

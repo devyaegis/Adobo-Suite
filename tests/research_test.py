@@ -12,20 +12,20 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 if os.name == "nt":
     os.environ.setdefault("QT_QPA_FONTDIR", r"C:\Windows\Fonts")
-os.environ.setdefault("VERITY_DATA", tempfile.mkdtemp())
+os.environ.setdefault("SULAT_DATA", tempfile.mkdtemp())
 
 import pymupdf  # noqa: E402
 from PySide6.QtCore import QSettings  # noqa: E402
 from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
 
 import make_samples  # noqa: E402
-from verity import sourcenote as sn  # noqa: E402
+from sulat import sourcenote as sn  # noqa: E402
 
 shots = sys.argv[1] if len(sys.argv) > 1 else None
 root = make_samples.main(tempfile.mkdtemp())
 refs = os.path.join(root, "references")
 
-# --- an Obsidian vault with one source note (as Adobo / Gisa would write it)
+# --- an Obsidian vault with one source note (as Pagbabasa / Gisa would write it)
 vault = os.path.join(root, "Vault")
 os.makedirs(os.path.join(vault, ".obsidian"))
 notes = os.path.join(vault, "Sources")
@@ -40,7 +40,7 @@ sn.write_note(note_path, m, {"folio:highlights": ("Highlights", sn.format_highli
 with open(note_path, "a", encoding="utf-8") as f:
     f.write("\nMy own thinking about [[Heat justice]].\n")
 
-# --- a highlight made in a PDF viewer (stored inside the PDF, like Adobo does)
+# --- a highlight made in a PDF viewer (stored inside the PDF, like Pagbabasa does)
 lee_pdf = os.path.join(refs, "Lee_2019_remote_work.pdf")
 d = pymupdf.open(lee_pdf)
 pg = d[2]
@@ -71,7 +71,7 @@ qapp = QApplication(sys.argv[:1])
 s = QSettings("Verity", "VerityWrite")
 s.setValue("notes_dirs", [notes])
 s.setValue("style", "APA 7")
-from verity.desktop import app as dapp  # noqa: E402
+from sulat.desktop import app as dapp  # noqa: E402
 qapp.setStyleSheet(dapp.STYLE)
 QMessageBox.question = staticmethod(lambda *a, **k: QMessageBox.Yes)
 for _n in ("information", "warning", "critical"):
@@ -145,9 +145,9 @@ print("markdown save ok")
 w._insert_at_cursor("[@smith2020urban, p. 203]")
 out = os.path.join(root, "export.docx")
 doc = w._export_document()
-from verity.desktop import docio  # noqa: E402
+from sulat.desktop import docio  # noqa: E402
 docio.save(out, doc)
-from verity.text import extract_text  # noqa: E402
+from sulat.text import extract_text  # noqa: E402
 x = extract_text(open(out, "rb").read(), out)
 assert "title:" not in x and "<!--" not in x and "[[" not in x and "Heat justice" in x, x[:300]
 assert "(Smith and Jones 203)" in x, x

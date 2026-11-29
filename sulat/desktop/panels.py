@@ -44,7 +44,7 @@ class ReviewPanel(QWidget):
         self.c_web = QCheckBox("Search the web too")
         self.c_web.setToolTip("Sends a few short excerpts to DuckDuckGo/Bing to find online sources. Slower.")
         self.c_lib = QCheckBox("Compare with my saved papers")
-        self.c_lib.setToolTip("Past papers and readings saved by Adobo Write (~/.verity)")
+        self.c_lib.setToolTip("Past papers and readings saved by Sulat (~/.sulat)")
         self.progress = QProgressBar()
         self.progress.setRange(0, 100)
         self.progress.setTextVisible(False)

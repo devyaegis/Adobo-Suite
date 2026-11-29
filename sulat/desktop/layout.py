@@ -95,7 +95,7 @@ def match_size(w_in: float, h_in: float) -> str:
 
 # ------------------------------------------------------------------ metadata stored on the document
 def get_meta(doc: QTextDocument, key: str, default=None):
-    raw = doc.property(f"adobo_{key}")
+    raw = doc.property(f"sulat_{key}")
     if not raw:
         return default
     try:
@@ -105,7 +105,7 @@ def get_meta(doc: QTextDocument, key: str, default=None):
 
 
 def set_meta(doc: QTextDocument, key: str, value):
-    doc.setProperty(f"adobo_{key}", json.dumps(value) if value is not None else "")
+    doc.setProperty(f"sulat_{key}", json.dumps(value) if value is not None else "")
 
 
 def get_setup(doc: QTextDocument) -> PageSetup:
@@ -131,7 +131,7 @@ def apply_margins(doc: QTextDocument, s: PageSetup):
 def copy_meta(src: QTextDocument, dst: QTextDocument):
     for name in src.dynamicPropertyNames():
         n = bytes(name).decode()
-        if n.startswith("adobo_"):
+        if n.startswith("sulat_"):
             dst.setProperty(n, src.property(n))
     apply_margins(dst, get_setup(src))
 

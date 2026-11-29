@@ -5,6 +5,8 @@ import os
 import re
 from pathlib import Path
 
+from ..paths import data_dir
+
 from PySide6.QtGui import QColor, QSyntaxHighlighter, QTextCharFormat
 
 try:  # optional: pip install pyspellchecker
@@ -18,7 +20,7 @@ INSTALL_HINT = "Spell check needs the optional pyspellchecker package: pip insta
 
 
 def dictionary_path() -> Path:
-    return Path(os.environ.get("VERITY_DATA", Path.home() / ".verity")) / "dictionary.txt"
+    return data_dir() / "dictionary.txt"
 
 
 class Speller:

@@ -19,7 +19,7 @@ from . import comments as cm
 from . import dialogs, docio, icons, layout, notes, outline, spell, tables
 from .recovery import INTERVAL_MS, Recovery
 
-APP = "Adobo Write"
+APP = "Sulat"
 SPACINGS = (1.0, 1.15, 1.5, 2.0, 2.5, 3.0)
 SIZES = (8, 9, 10, 10.5, 11, 12, 14, 16, 18, 20, 22, 24, 26, 28, 36, 48, 72)
 IMAGE_FILTER = "Pictures (*.png *.jpg *.jpeg *.gif *.bmp *.webp *.tif *.tiff);;All files (*)"
@@ -564,7 +564,7 @@ class WordMixin:
     def insert_image_data(self, data: bytes) -> bool:
         img = QImage.fromData(QByteArray(data))
         if img.isNull():
-            QMessageBox.warning(self, APP, "That file isn't a picture Adobo Write can read.")
+            QMessageBox.warning(self, APP, "That file isn't a picture Sulat can read.")
             return False
         ok = data[:8] == b"\x89PNG\r\n\x1a\n" or data[:3] == b"\xff\xd8\xff" or data[:4] == b"GIF8" or \
             data[:2] == b"BM"
@@ -577,7 +577,7 @@ class WordMixin:
             buf.open(QIODevice.WriteOnly)
             img.save(buf, "PNG")
             data = bytes(ba)
-        name = f"adobo-img:{uuid.uuid4().hex[:12]}{ext}"
+        name = f"sulat-img:{uuid.uuid4().hex[:12]}{ext}"
         doc = self.editor.document()
         doc.addResource(QTextDocument.ImageResource, QUrl(name), QByteArray(data))
         dpi = img.dotsPerMeterX() * 0.0254 if img.dotsPerMeterX() > 0 else 96

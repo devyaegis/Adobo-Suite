@@ -11,7 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 if os.name == "nt":
     os.environ.setdefault("QT_QPA_FONTDIR", r"C:\Windows\Fonts")
-os.environ["VERITY_DATA"] = tempfile.mkdtemp()
+os.environ["SULAT_DATA"] = tempfile.mkdtemp()
 os.environ["OLLAMA_HOST"] = "http://127.0.0.1:9"
 
 import docx  # noqa: E402
@@ -21,9 +21,9 @@ from PySide6.QtGui import QColor, QImage, QTextCursor, QTextDocument, QTextForma
 from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
 
 app = QApplication(sys.argv[:1])
-from verity.desktop import app as dapp  # noqa: E402
-from verity.desktop import comments as cm  # noqa: E402
-from verity.desktop import docio, layout, notes, outline, recovery, spell, tables  # noqa: E402
+from sulat.desktop import app as dapp  # noqa: E402
+from sulat.desktop import comments as cm  # noqa: E402
+from sulat.desktop import docio, layout, notes, outline, recovery, spell, tables  # noqa: E402
 
 dapp.apply_look(app)
 QMessageBox.question = staticmethod(lambda *a, **k: QMessageBox.Yes)
@@ -436,8 +436,8 @@ print("autosave ok")
 if spell.AVAILABLE:
     sp = spell.Speller()
     assert sp.bad("recieve") and not sp.bad("receive") and "receive" in sp.suggestions("recieve")
-    sp.add("Adobo")
-    assert not sp.bad("Adobo") and "adobo" in open(spell.dictionary_path(), encoding="utf-8").read()
+    sp.add("Pagbabasa")
+    assert not sp.bad("Pagbabasa") and "pagbabasa" in open(spell.dictionary_path(), encoding="utf-8").read()
     print("spelling ok")
 else:
     assert not w.a_spell.isEnabled()

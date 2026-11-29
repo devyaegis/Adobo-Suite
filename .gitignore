@@ -4,4 +4,5 @@ __pycache__/
 *.db
 samples/
 *.verity.json
+*.sulat.json
 *.adobo.json

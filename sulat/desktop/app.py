@@ -1,4 +1,4 @@
-"""Adobo Write: a research word processor that checks citations, quotes and copied text."""
+"""Sulat: a research word processor that checks citations, quotes and copied text."""
 from __future__ import annotations
 
 import os
@@ -27,7 +27,7 @@ from .sources_ui import SourcesPanel
 from .viewer import SourcePane
 from .word import WordMixin, count_words
 
-APP = "Adobo Write"
+APP = "Sulat"
 WORD_BLUE = "#2b579a"
 
 
@@ -648,7 +648,7 @@ class MainWindow(WordMixin, ResearchMixin, QMainWindow):
         rev = self.editor.document().revision()
         store = None
         if self.review_panel.c_lib.isChecked():
-            from ..app import store as web_store  # the same library the web app uses (~/.verity)
+            from ..app import store as web_store  # the same library the web app uses (~/.sulat)
             store = web_store
         args = self._review_args()
         job = Job(run_review, self._review_text(), args["pdfs"], args["links"], plagiarism=True,
@@ -1101,7 +1101,7 @@ def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     app = QApplication.instance() or QApplication(sys.argv[:1])
     app.setApplicationName(APP)
-    app.setOrganizationName("Adobo")
+    app.setOrganizationName("Adobo")       # the suite
     apply_look(app)
     w = MainWindow(argv[0] if argv else None)
     w.show()

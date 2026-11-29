@@ -40,7 +40,7 @@ class SourcesPanel(QWidget):
         self.b_add = QPushButton("Add PDFs…")
         self.b_notes = QPushButton("Notes folder…")
         self.b_notes.setToolTip("A folder of Markdown source notes, e.g. your Obsidian vault's Sources folder. "
-                                "Adobo and Gisa write notes there.")
+                                "Pagbabasa and Gisa write notes there.")
         row.addWidget(self.b_add)
         row.addWidget(self.b_notes)
         lay.addLayout(row)
@@ -232,7 +232,7 @@ class SourcesPanel(QWidget):
             it.setData(Qt.UserRole, h)
             self.hl.addItem(it)
         if not hls:
-            self.hl.addItem(QListWidgetItem("No highlights yet. Highlight the PDF in Adobo (or here), or add "
+            self.hl.addItem(QListWidgetItem("No highlights yet. Highlight the PDF in Pagbabasa (or here), or add "
                                             "“quote” (p. 5) lines to the source note."))
         for b in (self.b_ins, self.b_para, self.b_show):
             b.setEnabled(bool(hls))

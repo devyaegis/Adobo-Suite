@@ -18,7 +18,7 @@ from . import docio, layout
 from .markdown import MarkdownHighlighter, render_for_export
 from .sources_ui import SourceDialog
 
-APP = "Adobo Write"
+APP = "Sulat"
 
 
 def blank_out(text: str) -> str:

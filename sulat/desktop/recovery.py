@@ -1,6 +1,6 @@
 """Autosave to a recovery file every few minutes; offer it back after a crash.
 
-Files live in <data dir>/recovery (the same data dir as the library, ~/.verity or $VERITY_DATA). Each running window
+Files live in <data dir>/recovery (the same data dir as the library, ~/.sulat or $SULAT_DATA). Each running window
 owns one pair: <id>.docx|.md (the content) and <id>.json (original path, mode, time). A clean save, close or new
 document deletes them; a pair whose heartbeat is stale belonged to a session that died.
 """
@@ -12,11 +12,13 @@ import time
 import uuid
 from pathlib import Path
 
+from ..paths import data_dir
+
 INTERVAL_MS = 3 * 60 * 1000
 
 
 def recovery_dir() -> Path:
-    return Path(os.environ.get("VERITY_DATA", Path.home() / ".verity")) / "recovery"
+    return data_dir() / "recovery"
 
 
 class Recovery:

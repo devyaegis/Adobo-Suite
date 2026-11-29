@@ -1,4 +1,4 @@
-"""Reference PDF pane, built on Adobo's DocView (github.com/devyaegis/adobo; Python package `folio`)."""
+"""Reference PDF pane, built on Pagbabasa's DocView (github.com/devyaegis/Pagbabasa; Python package `folio`)."""
 from __future__ import annotations
 
 import os
@@ -11,8 +11,8 @@ from PySide6.QtCore import QSettings, Qt, Signal
 from PySide6.QtWidgets import (QHBoxLayout, QLabel, QPushButton, QStackedWidget, QToolButton, QVBoxLayout, QWidget)
 
 try:
-    from folio.document import DocModel
-    from folio.view import DocView
+    from pagbabasa.document import DocModel
+    from pagbabasa.view import DocView
     HAVE_FOLIO = True
 except ImportError:  # pragma: no cover - shown in the UI instead
     HAVE_FOLIO = False
@@ -53,7 +53,7 @@ class SourcePane(QWidget):
                                 "with the citation and correct page number.")
         self.b_ai = QPushButton("Check support")
         self.b_ai.setToolTip("Ask Gisa (local AI) whether this passage supports the sentence that cites it.")
-        self.b_folio = QToolButton(text="Adobo ↗")
+        self.b_folio = QToolButton(text="Pagbabasa ↗")
         self.b_prev.setToolTip("Previous page")
         self.b_next.setToolTip("Next page")
         # page navigation on one line, actions on the next, so nothing is clipped when the pane is narrow
@@ -73,7 +73,7 @@ class SourcePane(QWidget):
         self.stack = QStackedWidget()
         self.empty = QLabel("Reference PDFs open here.\n\nAdd PDFs from the Sources tab, or put them in a "
                             "“references” folder next to your document." if HAVE_FOLIO else
-                            "Adobo isn't installed, so PDFs can't be shown.\npip install -e ../adobo",
+                            "Pagbabasa isn't installed, so PDFs can't be shown.\npip install -e ../pagbabasa",
                             alignment=Qt.AlignCenter, objectName="muted")
         self.empty.setWordWrap(True)
         self.stack.addWidget(self.empty)
@@ -83,7 +83,7 @@ class SourcePane(QWidget):
         self.b_next.clicked.connect(lambda: self._step(1))
         self.b_quote.clicked.connect(self._quote)
         self.b_ai.clicked.connect(self.ask_support)
-        self.b_folio.setToolTip("Open this PDF in Adobo to annotate or edit it")
+        self.b_folio.setToolTip("Open this PDF in Pagbabasa to annotate or edit it")
         self.b_folio.clicked.connect(self._open_folio)
         self._set_enabled(False)
 
@@ -168,6 +168,6 @@ class SourcePane(QWidget):
     def _open_folio(self):
         if not self.current:
             return
-        exe = shutil.which("adobo") or shutil.which("folio")      # Adobo was called Folio
-        cmd = [exe, self.current] if exe else [sys.executable, "-m", "folio", self.current]
+        exe = shutil.which("pagbabasa") or shutil.which("adobo") or shutil.which("folio")   # older names
+        cmd = [exe, self.current] if exe else [sys.executable, "-m", "pagbabasa", self.current]
         subprocess.Popen(cmd, close_fds=True)

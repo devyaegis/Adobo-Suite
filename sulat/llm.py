@@ -8,7 +8,7 @@ import requests
 HOST = os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434").rstrip("/")
 if not HOST.startswith("http"):
     HOST = "http://" + HOST
-DEFAULT_MODEL = os.environ.get("VERITY_MODEL", "llama3.2")
+DEFAULT_MODEL = os.environ.get("SULAT_MODEL") or os.environ.get("VERITY_MODEL", "llama3.2")
 
 # Prompts adapted from Gisa's Llama-Writer Modelfile.
 WRITER = ("You are an elite technical writer and research analyst. Be direct. Identify structural weaknesses, "

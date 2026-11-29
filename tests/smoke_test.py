@@ -1,10 +1,10 @@
 """Headless smoke test: python tests/smoke_test.py"""
 import io, os, sys, tempfile, time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-os.environ["VERITY_DATA"] = tempfile.mkdtemp()
+os.environ["SULAT_DATA"] = tempfile.mkdtemp()
 
-from verity.app import app, store
-from verity.matcher import analyze
+from sulat.app import app, store
+from sulat.matcher import analyze
 
 SRC = ("The industrial revolution transformed the economic and social structure of Britain during the late eighteenth "
        "century. Factories replaced cottage industries, and workers migrated from rural villages to rapidly growing "
@@ -55,7 +55,7 @@ print("api ok")
 # file extraction
 import pymupdf as fitz, docx
 pdf = fitz.open(); pdf.new_page().insert_text((72, 72), "Hello from a PDF document with several words in it.")
-from verity.text import extract_text
+from sulat.text import extract_text
 assert "PDF document" in extract_text(pdf.tobytes(), "a.pdf")
 d = docx.Document(); d.add_paragraph("Hello from a Word document."); b = io.BytesIO(); d.save(b)
 assert "Word document" in extract_text(b.getvalue(), "a.docx")

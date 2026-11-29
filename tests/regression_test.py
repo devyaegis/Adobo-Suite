@@ -7,7 +7,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 if os.name == "nt":
     os.environ.setdefault("QT_QPA_FONTDIR", r"C:\Windows\Fonts")
-os.environ.setdefault("VERITY_DATA", tempfile.mkdtemp())
+os.environ.setdefault("SULAT_DATA", tempfile.mkdtemp())
 os.environ["OLLAMA_HOST"] = "http://127.0.0.1:9"   # nothing listens here: Gisa must fail politely
 
 import docx  # noqa: E402
@@ -16,8 +16,8 @@ from PySide6.QtGui import QTextDocument  # noqa: E402
 from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
 
 import make_samples  # noqa: E402
-from verity import llm  # noqa: E402
-from verity.review import _page_range, run_review  # noqa: E402
+from sulat import llm  # noqa: E402
+from sulat.review import _page_range, run_review  # noqa: E402
 
 root = make_samples.main(tempfile.mkdtemp())
 
@@ -37,7 +37,7 @@ assert any("Wrong page" in i.message for i in bad.issues), [i.message for i in b
 print("abbreviated page ranges ok")
 
 # --- "Search the web too" in the desktop app runs without a library store (used to crash on the cache)
-from verity import web  # noqa: E402
+from sulat import web  # noqa: E402
 
 
 class _Page:
@@ -68,8 +68,8 @@ except Exception as e:  # noqa: BLE001
 print("ollama error message ok")
 
 app = QApplication(sys.argv[:1])
-from verity.desktop import app as dapp  # noqa: E402
-from verity.desktop import docio  # noqa: E402
+from sulat.desktop import app as dapp  # noqa: E402
+from sulat.desktop import docio  # noqa: E402
 
 dapp.apply_look(app)
 

@@ -1,4 +1,4 @@
-"""Per-document project file (<document>.adobo.json; formerly .verity.json): reference PDFs and links."""
+"""Per-document project file (<document>.sulat.json; formerly .adobo.json / .verity.json): reference PDFs and links."""
 from __future__ import annotations
 
 import json
@@ -19,17 +19,18 @@ class Project:
 
     @property
     def sidecar(self) -> str | None:
-        return os.path.splitext(self.doc_path)[0] + ".adobo.json" if self.doc_path else None
+        return os.path.splitext(self.doc_path)[0] + ".sulat.json" if self.doc_path else None
 
     @property
-    def legacy_sidecar(self) -> str | None:
-        """The name used before Adobo Write was renamed from Verity Write."""
-        return os.path.splitext(self.doc_path)[0] + ".verity.json" if self.doc_path else None
+    def legacy_sidecars(self) -> list[str]:
+        """Names used before the renames (Verity Write -> Adobo Write -> Sulat), newest first."""
+        base = os.path.splitext(self.doc_path)[0] if self.doc_path else None
+        return [base + ext for ext in (".adobo.json", ".verity.json")] if base else []
 
     @classmethod
     def for_document(cls, doc_path: str | None) -> "Project":
         p = cls(doc_path=os.path.abspath(doc_path) if doc_path else None)
-        path = p.sidecar if p.sidecar and os.path.exists(p.sidecar) else p.legacy_sidecar
+        path = next((x for x in [p.sidecar, *p.legacy_sidecars] if x and os.path.exists(x)), None)
         if path and os.path.exists(path):
             try:
                 with open(path, encoding="utf-8") as f:
@@ -98,9 +99,9 @@ class Project:
                 "meta": {rel(k): v for k, v in self.meta.items()}}
         with open(self.sidecar, "w", encoding="utf-8") as f:
             json.dump(data, f, indent=2)
-        old = self.legacy_sidecar
-        if old and os.path.exists(old):
-            try:
-                os.remove(old)           # replaced by <document>.adobo.json
-            except OSError:
-                pass
+        for old in self.legacy_sidecars:
+            if os.path.exists(old):
+                try:
+                    os.remove(old)       # replaced by <document>.sulat.json
+                except OSError:
+                    pass

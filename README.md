@@ -1,8 +1,8 @@
-# Adobo Write
+# Sulat
 
-*Part of [Adobo Learn](https://github.com/devyaegis/adobo-learn). Formerly Verity Write; the code is in the `verity` Python package.*
+*Part of [Adobo](https://github.com/devyaegis/Adobo). Formerly Adobo Write, and before that Verity Write; the code is in the `sulat` Python package.*
 
-A word processor for researchers. Write or open your paper (.docx, .md, .txt) in a Word-style editor, and Adobo Write
+A word processor for researchers. Write or open your paper (.docx, .md, .txt) in a Word-style editor, and Sulat
 checks it as you go.
 
 ## The editor
@@ -31,35 +31,35 @@ headers/footers with page-number fields, TOC field, footnotes and comments. File
 
 - **Citations:** every in-text citation is matched to your reference list and your sources. That covers APA/Harvard, Chicago author-date, MLA `(Smith 12)`, numeric `[1]`, and Pandoc/Obsidian `[@citekey, p. 12]`. It flags citations missing from the list, year mismatches, entries you never cite, wrong use of “et al.”, and a reference list out of alphabetical order.
 - **Citation styles & bibliography:** choose APA 7, MLA 9, Chicago (author-date), Harvard or IEEE. **Update bibliography** builds the reference list from what you cite. **Convert citations** rewrites every in-text citation in the new style (one undo step).
-- **Sources:** your reference PDFs plus Markdown source notes (e.g. an Obsidian vault folder), merged. Highlights come from the notes and from the PDFs themselves (made in Adobo or any viewer), with page numbers. Insert one as a quote, have Gisa, the local AI, **paraphrase** it with the citation attached, or show it in the PDF. **Details…** edits title/authors/year (with Crossref lookup), and **Note** opens the source note in Obsidian or creates one.
+- **Sources:** your reference PDFs plus Markdown source notes (e.g. an Obsidian vault folder), merged. Highlights come from the notes and from the PDFs themselves (made in Pagbabasa or any viewer), with page numbers. Insert one as a quote, have Gisa, the local AI, **paraphrase** it with the citation attached, or show it in the PDF. **Details…** edits title/authors/year (with Crossref lookup), and **Note** opens the source note in Obsidian or creates one.
 - **Markdown & Obsidian:** .md files are edited as source, byte-for-byte safe: frontmatter, `[[wikilinks]]` and comments are kept. **Export** renders them to Word or PDF with citations formatted and a bibliography added.
 - **Jump to the exact page:** link your reference PDFs and click any citation. The PDF opens on the right at the cited page with the supporting passage highlighted. It understands printed journal page numbers (e.g. p. 203 on PDF page 3).
 - **Quotes:** each quotation is looked up in the cited PDF. It tells you if the page number is wrong, missing, or the quote isn't word-for-word.
-- **Plagiarism:** finds wording copied from your reference PDFs (and optionally your Adobo Write library and the web) and tells you whether it's uncited, or cited but missing quotation marks.
+- **Plagiarism:** finds wording copied from your reference PDFs (and optionally your Sulat library and the web) and tells you whether it's uncited, or cited but missing quotation marks.
 - **Insert as quote:** select text in a PDF and insert it as a quotation with the right citation and page number.
 - **Gisa, the local AI (optional):** uses Ollama (`llama3.2`, as in [Gisa](https://github.com/devyaegis/gisa)) to check whether a cited passage actually supports your sentence, or to critique a paragraph. Nothing leaves your computer.
 
-The PDF pane is [Adobo](https://github.com/devyaegis/adobo). Click **Adobo ↗** to annotate a source in the full editor.
+The PDF pane is [Pagbabasa](https://github.com/devyaegis/Pagbabasa). Click **Pagbabasa ↗** to annotate a source in the full editor.
 
-## Adobo Learn
+## Adobo
 Each app works on its own. Together they share one plain-Markdown **source note** per source ([SOURCE_NOTES.md](SOURCE_NOTES.md)), kept in your Obsidian vault:
 
-1. **Read & highlight in Adobo.** Its *Export Highlights & Notes to Markdown* (Ctrl+Shift+M) writes the highlights, with page numbers, into the note.
+1. **Read & highlight in Pagbabasa.** Its *Export Highlights & Notes to Markdown* (Ctrl+Shift+M) writes the highlights, with page numbers, into the note.
 2. **Analyse with Gisa.** `python research_note.py paper.pdf` adds the details and an AI reading summary, with every finding page-cited.
 3. **Think in Obsidian.** Link notes and add your own thoughts. No tool overwrites your text.
-4. **Write in Adobo Write.** Set the notes folder in Sources, cite with `[@citekey]` or the Insert citation dialog, pull quotes and paraphrases from highlights, check everything (F7), and build the bibliography in your style.
+4. **Write in Sulat.** Set the notes folder in Sources, cite with `[@citekey]` or the Insert citation dialog, pull quotes and paraphrases from highlights, check everything (F7), and build the bibliography in your style.
 
 ## Install & run
-Adobo Write runs on its own. To get Adobo and Gisa set up alongside it in one go, install
-[Adobo Learn](https://github.com/devyaegis/adobo-learn) instead (Adobo Write is included).
+Sulat runs on its own. To get Pagbabasa and Gisa set up alongside it in one go, install
+[Adobo](https://github.com/devyaegis/Adobo) instead (Sulat is included).
 
 ### Windows 10 / 11
 In **PowerShell** (install Git and Python first if needed: `winget install Git.Git` and `winget install Python.Python.3.12`,
 then open a new PowerShell):
 ```powershell
 cd $HOME
-git clone https://github.com/devyaegis/Adobo-Write.git
-cd Adobo-Write
+git clone https://github.com/devyaegis/Sulat.git
+cd Sulat
 powershell -ExecutionPolicy Bypass -File .\install.ps1
 .\run.bat                     # or: .\run.bat "C:\path\to\paper.docx"
 ```
@@ -70,35 +70,35 @@ sudo apt install python3 python3-venv git libxcb-cursor0     # Ubuntu / Debian /
 sudo dnf install python3 git xcb-util-cursor                 # Fedora
 sudo pacman -S --needed python git xcb-util-cursor           # Arch / CachyOS / Manjaro
 cd ~
-git clone https://github.com/devyaegis/Adobo-Write.git
-cd Adobo-Write
+git clone https://github.com/devyaegis/Sulat.git
+cd Sulat
 ./install.sh
 ./run.sh                      # or: ./run.sh ~/paper.docx
 ```
 
-The installers create a `.venv` in the folder and install Adobo (the PDF pane) from GitHub. If an Adobo checkout sits
-next to it (`../adobo`, as in Adobo Learn), that one is used instead. For the AI features, install
+The installers create a `.venv` in the folder and install Pagbabasa (the PDF pane) from GitHub. If an Pagbabasa checkout sits
+next to it (`../pagbabasa`, as in Adobo), that one is used instead. For the AI features, install
 [Ollama](https://ollama.com) and run `ollama pull llama3.2`. Everything else works without it.
 
 **Updating:** `git pull`, then run the installer again.
 
-By hand: `pip install -r requirements.txt`, then `python -m verity [paper.docx]`.
+By hand: `pip install -r requirements.txt`, then `python -m sulat [paper.docx]`.
 
-The older web checker (upload papers, Turnitin-style reports) is still there: `python -m verity --web` / `run-web.bat`.
+The older web checker (upload papers, Turnitin-style reports) is still there: `python -m sulat --web` / `run-web.bat`.
 
 ## Reference PDFs
-Put them in a `references/` (or `refs/`, `sources/`, `papers/`) folder next to your document and they're picked up automatically. You can also use **References → Add PDFs**, or drag PDFs onto the window. Entries are matched to PDFs by author, year and title. Use **Link PDF…** to fix a wrong match. Links are saved in `<document>.adobo.json` beside the document (older `.verity.json` files are read and replaced).
+Put them in a `references/` (or `refs/`, `sources/`, `papers/`) folder next to your document and they're picked up automatically. You can also use **References → Add PDFs**, or drag PDFs onto the window. Entries are matched to PDFs by author, year and title. Use **Link PDF…** to fix a wrong match. Links are saved in `<document>.sulat.json` beside the document (older `.adobo.json` and `.verity.json` files are read and replaced).
 
 ## Try it
 ```
 python tests/make_samples.py         # creates samples/ with a paper + 3 reference PDFs
-python -m verity "samples/Literature Review.docx"
+python -m sulat "samples/Literature Review.docx"
 ```
 
 ## Limits
 - .docx: text formatting, styles, lists, tables, pictures, hyperlinks, page setup, headers/footers, TOC, footnotes and
   comments are kept. Tracked changes are accepted when a file is opened (insertions kept, deletions dropped). Text boxes,
-  charts and equations aren't supported, and only the first section's page setup is used. When Adobo Write notices
+  charts and equations aren't supported, and only the first section's page setup is used. When Sulat notices
   content it can't keep, it says so on open, and saving over that file first makes `<name>.original.docx`.
 - Footnotes are shown and printed at the end of the document (in Word they're per-page footnotes).
 - At zoom levels other than 100%, paragraph indents are drawn slightly off-scale on screen; saved files, PDF and print are exact.

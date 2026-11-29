@@ -10,16 +10,17 @@ from pathlib import Path
 from flask import Flask, jsonify, request, send_from_directory
 
 from .matcher import DEFAULTS, analyze
+from .paths import data_dir, library_db
 from .store import Store
 from .text import SUPPORTED, clean, extract_text
 
 HERE = Path(__file__).parent
-DATA_DIR = Path(os.environ.get("VERITY_DATA", Path.home() / ".verity"))
+DATA_DIR = data_dir()
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 
 app = Flask(__name__, static_folder=str(HERE / "static"), static_url_path="/static")
 app.config["MAX_CONTENT_LENGTH"] = 100 * 1024 * 1024
-store = Store(str(DATA_DIR / "verity.db"))
+store = Store(str(library_db()))
 JOBS: dict[str, dict] = {}
 
 
@@ -163,9 +164,9 @@ def library_delete(doc_id):
 def main():
     import webbrowser
 
-    port = int(os.environ.get("VERITY_PORT", 5055))
+    port = int(os.environ.get("SULAT_PORT", 5055))
     url = f"http://127.0.0.1:{port}"
-    print(f"Adobo Write (web checker) running at {url}  (data: {DATA_DIR})")
-    if not os.environ.get("VERITY_NO_BROWSER"):
+    print(f"Sulat (web checker) running at {url}  (data: {DATA_DIR})")
+    if not os.environ.get("SULAT_NO_BROWSER"):
         threading.Timer(1.0, lambda: webbrowser.open(url)).start()
     app.run(host="127.0.0.1", port=port, threaded=True)
