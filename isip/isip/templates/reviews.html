@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon %}
+{% block title %}Reviews · Isip{% endblock %}
+{% block body %}
+<div class="page-head"><h1>Weekly reviews</h1></div>
+<div class="two-col">
+  <section class="col-main">
+    <div class="box">
+      <h2 class="label">This week · {{ current }}</h2>
+      <pre class="stats">{{ stats }}</pre>
+      <form method="post" action="/reviews" data-busy="Gisa is reviewing your week…">
+        <button class="btn btn-primary">{{ icon('spark') }} {{ 'Rewrite' if current in files else 'Write' }} this week's review</button>
+      </form>
+    </div>
+  </section>
+  <aside class="col-side">
+    <h2 class="label">Past reviews</h2>
+    <ul class="plain">
+      {% for f in files %}<li><a href="/reviews/{{ f }}">{{ f }}</a></li>{% else %}<li class="muted">None yet.</li>{% endfor %}
+    </ul>
+    <p class="small muted">Saved as Markdown in <code>reviews/</code>, so they're in your vault too.</p>
+  </aside>
+</div>
+{% endblock %}

@@ -1,13 +1,14 @@
 # Adobo
 
-Free, local tools for doing research: **read → annotate → analyse → think → write → check**.
+Free, local tools for learning and research: **plan → read → annotate → analyse → write → check → see your progress**.
 Each app works on its own. Together they share one plain-Markdown **source note** per source, kept in your
 [Obsidian](https://obsidian.md) vault (or any folder).
 
 | | App | What it does | On its own |
 |---|---|---|---|
+| 🌱 | **[Isip](https://github.com/devyaegis/Isip)** (`isip/`) | Your learning hub: each skill is a repo with a goal, a curriculum and a contribution chart with streaks. Gisa drafts curricula, quizzes you and reviews your week. Reading, writing and notes in the other apps count automatically | A GitHub for learning skills |
 | 📄 | **[Pagbabasa](https://github.com/devyaegis/Pagbabasa)** (`pagbabasa/`) | Fast PDF reader & editor. Highlight, note and annotate, then export highlights with page numbers to Markdown | A complete Adobe Acrobat alternative |
-| 🤖 | **[Gisa](https://github.com/devyaegis/gisa)** (`gisa/`) | Local AI assistant (Ollama). Turns a PDF into a source note with a summary and page-cited key findings | Chat agents with memory, PDF → Markdown |
+| 🤖 | **[Gisa](https://github.com/devyaegis/Gisa)** (`gisa/`) | Local AI assistant (Ollama). Turns a PDF into a source note with a summary and page-cited key findings | Chat agents with memory, PDF → Markdown |
 | ✍️ | **[Sulat](https://github.com/devyaegis/Sulat)** (`sulat/`) | Word processor for researchers: tables, pictures, page layout, headers/footers, TOC, footnotes, comments, spell check. Checks citations, quotes, page numbers and copied text; builds bibliographies in APA / MLA / Chicago / Harvard / IEEE | A Word alternative + Turnitin-style checker |
 | 🗂️ | **Obsidian** (not included) | Link and organise your source notes | — |
 
@@ -19,6 +20,9 @@ the writer was Adobo Write and Verity Write (now Sulat), and the research bot is
 files made under the old names keep working.*
 
 ## How they fit together
+**Isip** is the front door: pick a skill, follow its curriculum, and watch the green squares fill in. The other
+apps feed it as you work.
+
 ```
            PDF ──► Pagbabasa ── highlights & notes (p. N) ──┐
             │                                           ▼
@@ -35,10 +39,13 @@ files made under the old names keep working.*
    - Insert highlights as quotes or Gisa paraphrases.
    - Press **F7** to check everything: missing references, wrong page numbers, misquotes, copied text. Click a citation to open the source PDF at that exact page.
    - Click **Update bibliography** to build the reference list in your style.
+5. **See your progress in Isip.** Pages read in Pagbabasa, Gisa's notes, words written in Sulat, study sessions
+   (press **L**), finished lessons, quizzes and commits all count toward the skill they belong to. A source note's
+   `tags` or a skill's folders decide which one. Anything unmatched waits in the Inbox.
 
 The shared format is documented in [SOURCE_NOTES.md](SOURCE_NOTES.md). Each app ships the same single-file
-implementation, `sourcenote.py`. Run `python sync_sourcenote.py` to check the copies match, or `--fix` to copy
-Sulat's version to the others.
+implementation, `sourcenote.py`, and the same `activity.py` for learning events. Run `python sync_sourcenote.py` to
+check the copies match, or `--fix` to copy the canonical versions to the others.
 
 ## Install
 
@@ -71,6 +78,7 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1
 
 **5. Start an app** by double-clicking its launcher in the `Adobo` folder, or from PowerShell:
 ```powershell
+.\isip.bat                          # Isip      (opens in your browser)
 .\sulat.bat                         # Sulat     (or: .\sulat.bat "C:\path\paper.docx")
 .\pagbabasa.bat                     # Pagbabasa (or: .\pagbabasa.bat "C:\path\file.pdf")
 .\gisa.bat paper.pdf --notes "D:\Vault\Sources"     # Gisa reading note
@@ -108,6 +116,7 @@ cd Adobo
 
 **5. Start an app:**
 ```bash
+./isip.sh                           # Isip      (opens in your browser)
 ./sulat.sh                          # Sulat     (or: ./sulat.sh ~/paper.docx)
 ./pagbabasa.sh                      # Pagbabasa (or: ./pagbabasa.sh ~/file.pdf)
 ./gisa.sh paper.pdf --notes ~/Vault/Sources         # Gisa reading note
@@ -127,8 +136,9 @@ see [pagbabasa/README.md](pagbabasa/README.md).
 ### Use one app on its own
 | App | Repository | Guide |
 |---|---|---|
+| Isip | [devyaegis/Isip](https://github.com/devyaegis/Isip) | Windows and Linux, Python (Flask) |
 | Pagbabasa | [devyaegis/Pagbabasa](https://github.com/devyaegis/Pagbabasa) | Windows installer, Arch installer, any Linux via `run.sh` |
-| Gisa | [devyaegis/gisa](https://github.com/devyaegis/gisa) | Windows and Linux, Python + Ollama |
+| Gisa | [devyaegis/Gisa](https://github.com/devyaegis/Gisa) | Windows and Linux, Python + Ollama |
 | Sulat | [devyaegis/Sulat](https://github.com/devyaegis/Sulat) | Windows and Linux, Python (Pagbabasa installed automatically) |
 
 ## Try it without your own files

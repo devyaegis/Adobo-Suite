@@ -1,0 +1,694 @@
+"""Isip's local web app: profile, skills, curriculum, insights, quizzes, inbox and weekly reviews."""
+from __future__ import annotations
+
+import datetime as dt
+import glob
+import json
+import os
+import re
+from collections import defaultdict
+from dataclasses import dataclass
+from urllib.parse import urlparse
+
+import markdown as md
+from flask import Flask, abort, redirect, render_template, request, url_for
+from markupsafe import Markup
+
+from . import ai, contrib, gitsrc, store
+from . import activity as act
+from . import sourcenote as sn
+from .contrib import KIND_LABEL
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+app = Flask(__name__, template_folder=os.path.join(HERE, "templates"), static_folder=os.path.join(HERE, "static"))
+app.config["TEMPLATES_AUTO_RELOAD"] = True
+
+
+# ------------------------------------------------------------------ safety: only this computer's browser
+@app.before_request
+def same_origin_only():
+    host = (request.host or "").split(":")[0]
+    if host not in ("127.0.0.1", "localhost") and not app.testing:
+        abort(403)                                     # blocks DNS-rebinding pages
+    if request.method == "POST":
+        src = request.headers.get("Origin") or request.headers.get("Referer")
+        if src and urlparse(src).netloc != request.host:
+            abort(403)                                 # blocks other websites posting to Isip
+
+
+# ------------------------------------------------------------------ state
+@dataclass
+class State:
+    skills: list
+    by_slug: dict
+    events: list
+    git_errors: dict
+    cfg: dict
+    today: dt.date
+
+
+def today() -> dt.date:
+    fixed = os.environ.get("ISIP_TODAY")              # tests pin the date
+    return dt.date.fromisoformat(fixed) if fixed else dt.date.today()
+
+
+_NAME = None
+
+
+def user_name() -> str:
+    global _NAME
+    if _NAME is None:
+        import subprocess
+        try:
+            _NAME = subprocess.run(["git", "config", "--global", "user.name"], capture_output=True, text=True,
+                                   timeout=5).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            _NAME = ""
+    return _NAME or "You"
+
+
+def load() -> State:
+    home = store.home()
+    skills = store.skills()
+    cfg = store.settings()
+    commits, errors = gitsrc.commit_events(skills, home, cfg.get("git_email", ""), cfg.get("github_user", ""))
+    attributor = contrib.Attributor(skills, cfg.get("notes_dirs", []))
+    events = contrib.effective(act.read_events(home) + commits, attributor)
+    return State(skills, {s.slug: s for s in skills}, events, errors, cfg, today())
+
+
+def record(kind: str, **kw):
+    return act.record("isip", kind, home=store.home(), **kw)
+
+
+# ------------------------------------------------------------------ formatting
+def fmt_minutes(m) -> str:
+    m = int(round(float(m or 0)))
+    h, mm = divmod(m, 60)
+    return (f"{h}h {mm:02d}m" if mm else f"{h}h") if h else f"{mm}m"
+
+
+def fmt_num(n) -> str:
+    n = float(n or 0)
+    return f"{n:,.0f}" if n >= 10 or n == int(n) else f"{n:.1f}"
+
+
+def base(ref: str) -> str:
+    return os.path.basename(str(ref).rstrip("/\\")) or str(ref)
+
+
+def describe(e: dict) -> str:
+    k, a, note, ref = e["kind"], e.get("amount") or 0, e.get("note") or "", e.get("ref") or ""
+    if k == "log":
+        return f"Studied for {fmt_minutes(a)}" + (f": {note}" if note else "")
+    if k == "lesson":
+        return f"Completed “{note}”"
+    if k == "quiz":
+        return f"Quiz on “{note}”: {round(float(a) * 100)}%"
+    if k == "read":
+        return f"Read {fmt_num(a)} pages of {base(ref)}"
+    if k == "highlight":
+        return f"Made {fmt_num(a)} highlight{'s' if a != 1 else ''} in {base(ref)}"
+    if k == "write":
+        return f"Wrote {fmt_num(a)} words in {base(ref)}"
+    if k == "source-note":
+        return f"Source note for {base(ref)}" + (f" ({note})" if note else "")
+    if k == "commit":
+        return f"{note}"
+    return note or k
+
+
+def summarize(events: list[dict], st: State) -> list[str]:
+    """GitHub-style lines for a month: 'Studied Statistics for 3h 20m in 5 sessions'."""
+    groups: dict[tuple, list] = defaultdict(list)
+    for e in events:
+        groups[(e["skill"], e["kind"])].append(e)
+    lines = []
+    for (slug, kind), evs in sorted(groups.items(), key=lambda kv: -sum(x["score"] for x in kv[1])):
+        name = st.by_slug[slug].title if slug in st.by_slug else "Unsorted"
+        n, amt = len(evs), sum(float(x.get("amount") or 0) for x in evs)
+        s = "s" if n != 1 else ""
+        text = {
+            "log": f"Studied {name} for {fmt_minutes(amt)} in {n} session{s}",
+            "lesson": f"Completed {n} lesson{s} in {name}",
+            "quiz": f"Took {n} quiz{'zes' if n != 1 else ''} in {name}, averaging {round(amt / n * 100)}%",
+            "read": f"Read {fmt_num(amt)} pages for {name}",
+            "highlight": f"Made {fmt_num(amt)} highlights for {name}",
+            "write": f"Wrote {fmt_num(amt)} words for {name}",
+            "source-note": f"Created {n} source note{s} for {name}",
+            "commit": f"Made {n} commit{s} in {name}'s repos",
+        }.get(kind, f"{n} × {kind} in {name}")
+        if slug not in st.by_slug:
+            text = text.replace(f" for {name}", " (in Inbox)").replace(f" in {name}'s repos", "").replace(f" in {name}", " (in Inbox)")
+        lines.append({"text": text, "slug": slug, "kind": kind,
+                      "color": st.by_slug[slug].color if slug in st.by_slug else "var(--muted)"})
+    return lines
+
+
+def render_md(text: str) -> Markup:
+    return Markup(md.markdown(text or "", extensions=["extra", "sane_lists"]))
+
+
+app.jinja_env.filters.update(minutes=fmt_minutes, num=fmt_num, md=render_md, base=base)
+app.jinja_env.globals.update(KIND_LABEL=KIND_LABEL, describe=describe)
+
+
+@app.context_processor
+def common():
+    try:
+        st = _cached_state()
+        inbox, sk = sum(1 for e in st.events if not e["skill"]), st.skills
+        lessons = {s.slug: [{"id": lsn.id, "title": lsn.title, "module": m.title}
+                            for m in store.curriculum(s) for lsn in m.lessons if not lsn.done] for s in sk}
+    except Exception:  # noqa: BLE001
+        inbox, sk, lessons = 0, [], {}
+    return {"nav_inbox": inbox, "nav_skills": sk, "nav_lessons": lessons, "path": request.path}
+
+
+def _cached_state() -> State:
+    from flask import g
+    if "state" not in g:
+        g.state = load()
+    return g.state
+
+
+# ------------------------------------------------------------------ pieces shared by pages
+def totals(events: list[dict], since: str = "") -> dict:
+    t = defaultdict(float)
+    for e in events:
+        if e["ts"][:10] >= since:
+            t[e["kind"]] += float(e.get("amount") or 0) if e["kind"] in ("log", "read", "write", "highlight") else 1
+    return t
+
+
+def grid_for(st: State, skill: str | None, year: int | None):
+    days = contrib.daily(st.events, skill)
+    counts = contrib.counts_by_day(st.events, skill)
+    if year:
+        start, end = dt.date(year, 1, 1), min(dt.date(year, 12, 31), st.today)
+    else:
+        start, end = st.today - dt.timedelta(days=364), st.today
+    weeks, months = contrib.year_grid(days, counts, end, start)
+    total = sum(c.count for w in weeks for c in w)
+    return {"weeks": weeks, "months": months, "total": total, "days": days}
+
+
+def next_up(s) -> store.Lesson | None:
+    for mod in store.curriculum(s):
+        for lsn in mod.lessons:
+            if not lsn.done:
+                return lsn
+    return None
+
+
+def progress(s) -> tuple[int, int]:
+    mods = store.curriculum(s)
+    return sum(m.done for m in mods), sum(len(m.lessons) for m in mods)
+
+
+def last_active(st: State, slug: str) -> str:
+    for e in reversed(st.events):
+        if e["skill"] == slug:
+            return e["ts"][:10]
+    return ""
+
+
+def ago(day: str, ref: dt.date) -> str:
+    if not day:
+        return "no activity yet"
+    n = (ref - dt.date.fromisoformat(day)).days
+    return "today" if n <= 0 else "yesterday" if n == 1 else f"{n} days ago" if n < 30 else f"on {day}"
+
+
+app.jinja_env.globals.update(ago=ago, user_name=user_name, raw_curriculum=store.read_curriculum)
+
+
+def skill_rows(st: State):
+    rows = []
+    for s in st.skills:
+        days = contrib.daily(st.events, s.slug)
+        done, total = progress(s)
+        rows.append({"s": s, "done": done, "total": total, "spark": contrib.weekly(days, st.today, 12),
+                     "last": last_active(st, s.slug), "score": sum(days.values()),
+                     "streak": contrib.streaks(days, st.today)[0]})
+    return rows
+
+
+def share_bars(st: State, since: str):
+    by_skill = [(st.by_slug[k].title if k in st.by_slug else "Unsorted",
+                 st.by_slug[k].color if k in st.by_slug else "var(--heat-1)", v, k)
+                for k, v in contrib.share(st.events, "skill", since)]
+    by_kind = [(KIND_LABEL.get(k, k), v, k) for k, v in contrib.share(st.events, "kind", since)]
+    total = sum(v for _, _, v, _ in by_skill) or 1
+    return {"skills": [(n, c, v, v / total * 100, k) for n, c, v, k in by_skill],
+            "kinds": [(n, v, v / total * 100, k) for n, v, k in by_kind], "total": total}
+
+
+# ------------------------------------------------------------------ pages
+@app.get("/")
+def profile():
+    st = _cached_state()
+    year = request.args.get("year", type=int)
+    day = request.args.get("day", "")
+    grid = grid_for(st, None, year)
+    days = grid["days"]
+    cur, longest = contrib.streaks(days, st.today)
+    since = (st.today - dt.timedelta(days=364)).isoformat()
+    years = sorted({int(e["ts"][:4]) for e in st.events} | {st.today.year}, reverse=True)
+    rows = skill_rows(st)
+    pinned = [r for r in rows if r["s"].pinned] or sorted(rows, key=lambda r: -r["score"])[:6]
+    months = []
+    shown = [e for e in st.events if not day or e["ts"][:10] == day]
+    by_month: dict[str, list] = defaultdict(list)
+    for e in shown:
+        by_month[e["ts"][:7]].append(e)
+    for m in sorted(by_month, reverse=True)[:4]:
+        lines = summarize(by_month[m], st)
+        months.append((dt.date.fromisoformat(m + "-01").strftime("%B %Y"), lines[:6], len(lines) - 6))
+    return render_template("profile.html", st=st, grid=grid, year=year, years=years, cur=cur, longest=longest,
+                           totals=totals(st.events, since), pinned=pinned[:6], share=share_bars(st, since),
+                           months=months, day=day, day_events=[e for e in shown][::-1][:50] if day else [])
+
+
+@app.get("/skills")
+def skills_page():
+    st = _cached_state()
+    q = request.args.get("q", "").strip().lower()
+    sort = request.args.get("sort", "recent")
+    rows = [r for r in skill_rows(st) if not q or q in (r["s"].title + " " + " ".join(r["s"].tags)).lower()]
+    key = {"recent": lambda r: r["last"] or "", "name": lambda r: r["s"].title.lower(),
+           "progress": lambda r: r["done"] / r["total"] if r["total"] else 0, "effort": lambda r: r["score"]}
+    rows.sort(key=key.get(sort, key["recent"]), reverse=sort != "name")
+    return render_template("skills.html", st=st, rows=rows, q=q, sort=sort)
+
+
+@app.post("/skills/new")
+def new_skill():
+    title = request.form.get("title", "").strip()
+    if not title:
+        return redirect(url_for("skills_page"))
+    s = store.create_skill(title, request.form.get("goal", ""), request.form.get("level", "new"),
+                           request.form.get("tags", ""))
+    return redirect(url_for("skill_page", slug=s.slug, tab="curriculum"))
+
+
+TABS = ["overview", "curriculum", "activity", "insights", "evaluate", "settings"]
+
+
+def get_skill(st: State, slug: str):
+    s = st.by_slug.get(slug)
+    if not s:
+        abort(404)
+    return s
+
+
+@app.get("/s/<slug>")
+def skill_page(slug):
+    st = _cached_state()
+    s = get_skill(st, slug)
+    tab = request.args.get("tab", "overview")
+    if tab not in TABS:
+        tab = "overview"
+    days = contrib.daily(st.events, slug)
+    evs = [e for e in st.events if e["skill"] == slug]
+    mods = store.curriculum(s)
+    done, total = progress(s)
+    ctx = dict(st=st, s=s, tab=tab, tabs=TABS, mods=mods, done=done, total=total, nxt=next_up(s),
+               streak=contrib.streaks(days, st.today), evs=evs, t=totals(evs))
+    if tab == "overview":
+        ctx["grid"] = grid_for(st, slug, None)
+        ctx["recent"] = evs[::-1][:8]
+    elif tab == "activity":
+        ctx["recent"] = evs[::-1][:300]
+    elif tab == "insights":
+        ctx["weeks"] = contrib.weekly(days, st.today, 26)
+        ctx["kinds"] = [(KIND_LABEL.get(k, k), v) for k, v in contrib.share(evs, "kind")]
+        by_app = defaultdict(float)
+        for e in evs:
+            by_app[e.get("app", "")] += e["score"]
+        names = {"isip": "Isip", "pagbabasa": "Pagbabasa", "sulat": "Sulat", "gisa": "Gisa", "git": "Git commits"}
+        ctx["apps"] = [(names.get(k, k), v) for k, v in sorted(by_app.items(), key=lambda kv: -kv[1])]
+        ctx["modtime"] = module_time(s, mods, evs)
+    elif tab == "evaluate":
+        ctx["mastery"] = mastery(mods, evs)
+        ctx["attempts"] = sorted(glob.glob(os.path.join(s.folder, "quizzes", "*.md")), reverse=True)[:12]
+    elif tab == "settings":
+        ctx["git_errors"] = {k: v for k, v in st.git_errors.items() if k in s.repos}
+    ctx["draft"] = None
+    return render_template("skill.html", **ctx)
+
+
+def module_time(s, mods, evs):
+    """Minutes per module: estimated minutes of finished lessons plus study logs tagged with a lesson."""
+    where = {lsn.id: m.title for m in mods for lsn in m.lessons}
+    est = {lsn.id: lsn.minutes for m in mods for lsn in m.lessons}
+    out = defaultdict(float)
+    for e in evs:
+        lid = e.get("lesson")
+        if lid in where:
+            out[where[lid]] += float(e.get("amount") or 0) if e["kind"] == "log" else (est[lid] if e["kind"] == "lesson" else 0)
+    return [(m.title, out.get(m.title, 0)) for m in mods]
+
+
+def mastery(mods, evs):
+    quiz = defaultdict(list)
+    for e in evs:
+        if e["kind"] == "quiz" and e.get("module"):
+            quiz[e["module"]].append(float(e.get("amount") or 0))
+    rows = []
+    for m in mods:
+        pct = m.done / len(m.lessons) if m.lessons else 0
+        qs = quiz.get(m.title, [])
+        best = max(qs) if qs else None
+        # finishing lessons gets you to 60%; quizzes prove the rest
+        score = 0.6 * pct + (0.4 * best if best is not None else 0)
+        rows.append({"m": m, "pct": pct, "quizzes": len(qs), "best": best, "score": score,
+                     "label": "Mastered" if score >= 0.9 else "Solid" if score >= 0.7 else
+                     "Learning" if score >= 0.3 else "Not started" if score == 0 else "Started"})
+    return rows
+
+
+@app.post("/s/<slug>/lesson/<lid>")
+def toggle_lesson(slug, lid):
+    st = _cached_state()
+    s = get_skill(st, slug)
+    done = request.form.get("done") == "1"
+    lsn = store.set_lesson(s, lid, done)
+    if lsn:
+        if done:
+            record("lesson", amount=1, unit="lesson", note=lsn.title, skill=slug, lesson=lid, module=lsn.module)
+        else:
+            for e in reversed(act.read_events(store.home())):
+                if e.get("kind") == "lesson" and e.get("lesson") == lid:
+                    record("undo", amount=0, target=e["id"])
+                    break
+    return back(url_for("skill_page", slug=slug, tab="curriculum"))
+
+
+@app.post("/s/<slug>/settings")
+def skill_settings(slug):
+    st = _cached_state()
+    s = get_skill(st, slug)
+    f = request.form
+    s.title = f.get("title", s.title).strip() or s.title
+    s.goal = f.get("goal", "").strip()
+    s.level = f.get("level", s.level) if f.get("level") in store.LEVELS else s.level
+    s.tags = [t.strip().lstrip("#") for t in re.split(r"[,\n]", f.get("tags", "")) if t.strip()]
+    s.paths = [p.strip() for p in f.get("paths", "").splitlines() if p.strip()]
+    s.repos = [p.strip() for p in f.get("repos", "").splitlines() if p.strip()]
+    if re.fullmatch(r"#[0-9a-fA-F]{6}", f.get("color", "")):
+        s.color = f["color"]
+    s.pinned = f.get("pinned") == "on"
+    store.save_skill(s)
+    return redirect(url_for("skill_page", slug=slug, tab="settings", saved=1))
+
+
+@app.post("/s/<slug>/pin")
+def pin(slug):
+    s = get_skill(_cached_state(), slug)
+    s.pinned = not s.pinned
+    store.save_skill(s)
+    return back(url_for("skill_page", slug=slug))
+
+
+@app.post("/log")
+def log():
+    st = _cached_state()
+    slug = request.form.get("skill", "")
+    minutes = request.form.get("minutes_other", type=float) or request.form.get("minutes", type=float) or 0
+    note = request.form.get("note", "").strip()[:300]
+    lid = request.form.get("lesson") or None
+    if slug in st.by_slug and minutes > 0:
+        s = st.by_slug[slug]
+        lsn = store.find_lesson(s, lid) if lid else None
+        record("log", amount=minutes, unit="min", note=note or (lsn.title if lsn else ""), skill=slug,
+               lesson=lsn.id if lsn else None, module=lsn.module if lsn else None)
+        if lsn and request.form.get("finished") == "on" and not lsn.done:
+            store.set_lesson(s, lsn.id, True)
+            record("lesson", amount=1, unit="lesson", note=lsn.title, skill=slug, lesson=lsn.id, module=lsn.module)
+    return back(url_for("profile"))
+
+
+@app.post("/undo/<eid>")
+def undo(eid):
+    record("undo", amount=0, target=eid)
+    return back(url_for("profile"))
+
+
+def back(default: str):
+    nxt = request.form.get("next") or request.args.get("next") or ""
+    return redirect(nxt if nxt.startswith("/") and not nxt.startswith("//") else default)
+
+
+# ------------------------------------------------------------------ curriculum with Gisa
+@app.post("/s/<slug>/curriculum/draft")
+def curriculum_draft(slug):
+    st = _cached_state()
+    s = get_skill(st, slug)
+    hours = request.form.get("hours", type=float) or 4
+    sources = source_titles(st, s)
+    done = [lsn.title for m in store.curriculum(s) for lsn in m.lessons if lsn.done]
+    try:
+        draft, error = ai.draft_curriculum(s.title, s.goal, s.level, hours, sources, done), ""
+    except ai.AIError as e:
+        draft, error = "", str(e)
+    mods = store.curriculum(s)
+    d, t = progress(s)
+    return render_template("skill.html", st=st, s=s, tab="curriculum", tabs=TABS, mods=mods, done=d, total=t,
+                           nxt=next_up(s), streak=contrib.streaks(contrib.daily(st.events, slug), st.today),
+                           evs=[], t={}, draft={"text": draft, "error": error, "hours": hours})
+
+
+@app.post("/s/<slug>/curriculum")
+def curriculum_save(slug):
+    s = get_skill(_cached_state(), slug)
+    text = request.form.get("text", "")
+    if request.form.get("mode") == "append" and text.strip():
+        old = store.read_curriculum(s).rstrip()
+        body = "\n".join(line for line in text.splitlines() if not line.startswith("# "))
+        text = old + "\n\n" + body.strip() + "\n"
+    if text.strip():
+        store.save_curriculum(s, text)
+    return redirect(url_for("skill_page", slug=slug, tab="curriculum"))
+
+
+def source_titles(st: State, s) -> list[str]:
+    """Titles of source notes that belong to this skill (by tag), for Gisa to build lessons around."""
+    out = []
+    tags = {t.lower() for t in s.tags} | {s.slug}
+    for d in st.cfg.get("notes_dirs", []):
+        d = os.path.expanduser(d)
+        if not os.path.isdir(d):
+            continue
+        for path in sn.find_notes(d)[:500]:
+            try:
+                fm = sn.read_frontmatter(open(path, encoding="utf-8").read())
+            except OSError:
+                continue
+            vals = []
+            for k in ("tags", "skills", "skill"):
+                v = fm.get(k)
+                vals += v if isinstance(v, list) else [v] if v else []
+            if tags & {str(v).lower().lstrip("#") for v in vals}:
+                out.append(str(fm.get("title") or os.path.splitext(os.path.basename(path))[0]))
+    return out
+
+
+# ------------------------------------------------------------------ quizzes
+def lesson_context(st: State, s, lsn) -> str:
+    """The lesson's own lines from CURRICULUM.md plus highlights from this skill's source notes."""
+    text = store.read_curriculum(s).splitlines()
+    ctx = []
+    if lsn:
+        ctx.append(text[lsn.line])
+        for line in text[lsn.line + 1:]:
+            if not line.startswith((" ", "\t")):
+                break
+            ctx.append(line.strip())
+    tags = {t.lower() for t in s.tags} | {s.slug}
+    for d in st.cfg.get("notes_dirs", []):
+        d = os.path.expanduser(d)
+        if not os.path.isdir(d):
+            continue
+        for path in sn.find_notes(d)[:300]:
+            try:
+                m, hls, _ = sn.read_note(path)
+                fm = sn.read_frontmatter(open(path, encoding="utf-8").read())
+            except (OSError, ValueError):
+                continue
+            vals = [str(v).lower() for k in ("tags", "skills") for v in (fm.get(k) if isinstance(fm.get(k), list) else [fm.get(k)] if fm.get(k) else [])]
+            if tags & set(vals):
+                ctx += [f"[{m.title}, p. {h.page}] {h.text}" for h in hls[:15]]
+    return "\n".join(ctx)
+
+
+@app.post("/s/<slug>/quiz")
+def quiz_start(slug):
+    st = _cached_state()
+    s = get_skill(st, slug)
+    lsn = store.find_lesson(s, request.form.get("lesson", ""))
+    module = request.form.get("module", "")
+    topic = lsn.title if lsn else module or s.title
+    context = lesson_context(st, s, lsn)
+    if not lsn and module:
+        mod = next((m for m in store.curriculum(s) if m.title == module), None)
+        if mod:
+            context = "\n".join(f"- {x.title}" for x in mod.lessons) + "\n" + context
+    try:
+        questions, error = ai.make_quiz(s.title, topic, context), ""
+    except ai.AIError as e:
+        questions, error = [], str(e)
+    return render_template("quiz.html", st=st, s=s, lesson=lsn, module=(lsn.module if lsn else module), topic=topic,
+                           questions=questions, error=error, result=None, answers=[])
+
+
+@app.post("/s/<slug>/quiz/grade")
+def quiz_grade(slug):
+    st = _cached_state()
+    s = get_skill(st, slug)
+    questions = json.loads(request.form.get("questions", "[]"))
+    answers = [request.form.get(f"a{i}", "") for i in range(len(questions))]
+    lsn = store.find_lesson(s, request.form.get("lesson", ""))
+    module, topic = request.form.get("module", ""), request.form.get("topic", s.title)
+    try:
+        result, error = ai.grade_quiz(s.title, topic, questions, answers, lesson_context(st, s, lsn)), ""
+    except ai.AIError as e:
+        result, error = None, str(e)
+    if result:
+        record("quiz", amount=result["score"], unit="score", note=topic, skill=slug,
+               lesson=lsn.id if lsn else None, module=module or None)
+        save_attempt(s, topic, questions, answers, result)
+    return render_template("quiz.html", st=st, s=s, lesson=lsn, module=module, topic=topic, questions=questions,
+                           answers=answers, error=error, result=result)
+
+
+def save_attempt(s, topic, questions, answers, result):
+    folder = os.path.join(s.folder, "quizzes")
+    os.makedirs(folder, exist_ok=True)
+    name = f"{dt.datetime.now():%Y-%m-%d-%H%M}-{store.slugify(topic)[:40]}.md"
+    lines = [f"# Quiz: {topic}", "", f"Score: **{round(result['score'] * 100)}%**", ""]
+    for i, q in enumerate(questions):
+        it = result["grades"][i]
+        lines += [f"## {i + 1}. {q}", "", answers[i] or "_(no answer)_", "", f"> {it['score']}/2 · {it['feedback']}", ""]
+    if result.get("next"):
+        lines += ["## Review next", "", result["next"], ""]
+    with open(os.path.join(folder, name), "w", encoding="utf-8") as f:
+        f.write("\n".join(lines))
+
+
+@app.get("/s/<slug>/quiz/<name>")
+def quiz_attempt(slug, name):
+    s = get_skill(_cached_state(), slug)
+    path = os.path.join(s.folder, "quizzes", os.path.basename(name))
+    if not os.path.isfile(path):
+        abort(404)
+    return render_template("page.html", title=f"{s.title} · quiz", back=url_for("skill_page", slug=slug, tab="evaluate"),
+                           body=open(path, encoding="utf-8").read())
+
+
+# ------------------------------------------------------------------ inbox
+@app.get("/inbox")
+def inbox():
+    st = _cached_state()
+    items = [e for e in st.events if not e["skill"]][::-1]
+    return render_template("inbox.html", st=st, items=items[:200], more=max(0, len(items) - 200))
+
+
+@app.post("/inbox/assign")
+def inbox_assign():
+    st = _cached_state()
+    slug = request.form.get("skill", "")
+    ids = request.form.getlist("id")
+    if slug in st.by_slug:
+        s = st.by_slug[slug]
+        for eid in ids:
+            record("assign", amount=0, target=eid, skill=slug)
+        if request.form.get("rule") == "on":
+            refs = {e.get("ref") for e in st.events if e.get("id") in ids and e.get("ref")}
+            for folder in sorted({os.path.dirname(r) for r in refs if os.path.isabs(r)}):
+                if folder and folder not in s.paths:
+                    s.paths.append(folder)
+            store.save_skill(s)
+    return redirect(url_for("inbox"))
+
+
+# ------------------------------------------------------------------ weekly reviews
+def week_name(d: dt.date) -> str:
+    y, w, _ = d.isocalendar()
+    return f"{y}-W{w:02d}"
+
+
+def week_stats(st: State) -> str:
+    monday = st.today - dt.timedelta(days=st.today.weekday())
+    since, prev = monday.isoformat(), (monday - dt.timedelta(days=7)).isoformat()
+    week = [e for e in st.events if e["ts"][:10] >= since]
+    last = [e for e in st.events if prev <= e["ts"][:10] < since]
+    days = contrib.daily(st.events)
+    lines = [f"Week of {since} (today is {st.today}). Points this week: {sum(e['score'] for e in week):.1f}, "
+             f"last week: {sum(e['score'] for e in last):.1f}. Current streak: {contrib.streaks(days, st.today)[0]} days.",
+             "", "By skill this week:"]
+    for slug, v in contrib.share(week, "skill"):
+        name = st.by_slug[slug].title if slug in st.by_slug else "Unsorted"
+        lines.append(f"- {name}: {v:.1f} pts")
+    lines += ["", "What was done:"] + [f"- {x['text']}" for x in summarize(week, st)]
+    quiet = [s.title for s in st.skills if (last_active(st, s.slug) or "0") < (st.today - dt.timedelta(days=14)).isoformat()]
+    if quiet:
+        lines += ["", "No activity for 2+ weeks: " + ", ".join(quiet)]
+    lines += ["", "Next up lessons:"]
+    for s in st.skills:
+        n = next_up(s)
+        if n:
+            lines.append(f"- {s.title}: {n.title} ({n.module})")
+    return "\n".join(lines)
+
+
+@app.get("/reviews")
+def reviews():
+    st = _cached_state()
+    files = sorted(glob.glob(os.path.join(store.home(), "reviews", "*.md")), reverse=True)
+    current = week_name(st.today)
+    return render_template("reviews.html", st=st, files=[os.path.basename(f)[:-3] for f in files], current=current,
+                           stats=week_stats(st), error=request.args.get("error", ""))
+
+
+@app.post("/reviews")
+def review_write():
+    st = _cached_state()
+    stats = week_stats(st)
+    try:
+        notes, error = ai.weekly_review(stats), ""
+    except ai.AIError as e:
+        notes, error = "", str(e)
+    name = week_name(st.today)
+    text = f"# Week {name}\n\n## Numbers\n\n{stats}\n\n## Gisa's review\n\n{notes or '_Gisa was not available: ' + error + '_'}\n"
+    os.makedirs(os.path.join(store.home(), "reviews"), exist_ok=True)
+    with open(os.path.join(store.home(), "reviews", name + ".md"), "w", encoding="utf-8") as f:
+        f.write(text)
+    return redirect(url_for("review_page", name=name))
+
+
+@app.get("/reviews/<name>")
+def review_page(name):
+    path = os.path.join(store.home(), "reviews", os.path.basename(name) + ".md")
+    if not os.path.isfile(path):
+        abort(404)
+    return render_template("page.html", title=f"Week {name}", back=url_for("reviews"), body=open(path, encoding="utf-8").read())
+
+
+# ------------------------------------------------------------------ settings
+@app.route("/settings", methods=["GET", "POST"])
+def settings():
+    cfg = store.settings()
+    if request.method == "POST":
+        cfg["notes_dirs"] = [p.strip() for p in request.form.get("notes_dirs", "").splitlines() if p.strip()]
+        cfg["github_user"] = request.form.get("github_user", "").strip()
+        cfg["git_email"] = request.form.get("git_email", "").strip()
+        store.save_settings(cfg)
+        return redirect(url_for("settings", saved=1))
+    return render_template("settings.html", st=_cached_state(), cfg=cfg, home=store.home(), email=gitsrc.git_email(),
+                           pointer=act.pointer_file())
+
+
+@app.errorhandler(404)
+def not_found(_e):
+    return render_template("page.html", title="Not found", back="/", body="# Not found\n\nThat page doesn't exist."), 404

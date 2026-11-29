@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% from "macros.html" import progressbar, spark %}
+{% block title %}Skills · Isip{% endblock %}
+{% block body %}
+<div class="page-head">
+  <h1>Skills <span class="count">{{ st.skills|length }}</span></h1>
+  <button class="btn btn-primary" type="button" data-open="#new-skill">New skill</button>
+</div>
+
+<form class="filters" method="get">
+  <input type="search" name="q" value="{{ q }}" placeholder="Find a skill…" aria-label="Find a skill">
+  <label class="inline">Sort
+    <select name="sort" data-autosubmit>
+      {% for k, label in [('recent', 'Last active'), ('effort', 'Most effort'), ('progress', 'Progress'), ('name', 'Name')] %}
+      <option value="{{ k }}" {% if sort == k %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+  </label>
+</form>
+
+<ul class="repo-list">
+  {% for r in rows %}
+  <li class="repo">
+    <div class="repo-main">
+      <h2><a href="/s/{{ r.s.slug }}">{{ r.s.title }}</a> <span class="badge">{{ r.s.level }}</span>{% if r.s.pinned %} <span class="badge badge-quiet">pinned</span>{% endif %}</h2>
+      {% if r.s.goal %}<p class="muted">{{ r.s.goal }}</p>{% endif %}
+      <p class="tags">{% for t in r.s.tags %}<span class="tag">{{ t }}</span>{% endfor %}</p>
+      <p class="repo-meta small muted">
+        <span><i class="dot" style="background:{{ r.s.color }}"></i>{{ r.score|num }} pts</span>
+        <span class="prog">{{ progressbar(r.done, r.total) }} <span class="num">{{ r.done }}/{{ r.total }}</span> lessons</span>
+        {% if r.streak %}<span>{{ r.streak }}-day streak</span>{% endif %}
+        <span>Active {{ ago(r.last, st.today) }}</span>
+      </p>
+    </div>
+    <div class="repo-spark" title="Last 12 weeks">{{ spark(r.spark, r.s.color) }}</div>
+  </li>
+  {% else %}
+  <li class="empty muted">{{ 'No skills match.' if q else 'No skills yet. Create your first one.' }}</li>
+  {% endfor %}
+</ul>
+
+<dialog id="new-skill" aria-labelledby="new-title">
+  <form method="post" action="/skills/new" class="stack">
+    <h2 id="new-title">New skill</h2>
+    <label>Name <input name="title" required autofocus placeholder="e.g. Statistics"></label>
+    <label>Goal <input name="goal" placeholder="What will you be able to do?"></label>
+    <label>Level
+      <select name="level">{% for l in ['new', 'beginner', 'intermediate', 'advanced'] %}<option>{{ l }}</option>{% endfor %}</select>
+    </label>
+    <label>Tags <input name="tags" placeholder="stats, math"><small class="muted">Source notes with these tags count toward this skill.</small></label>
+    <div class="row-end"><button class="btn" type="button" data-close>Cancel</button><button class="btn btn-primary">Create</button></div>
+  </form>
+</dialog>
+{% endblock %}

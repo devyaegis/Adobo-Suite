@@ -1,0 +1,186 @@
+{% extends "base.html" %}
+{% from "macros.html" import heatmap, icon, progressbar, bars %}
+{% block title %}{{ s.title }} · Isip{% endblock %}
+{% block body %}
+<div class="skill-head">
+  <p class="crumbs small"><a href="/skills">Skills</a> /</p>
+  <div class="page-head">
+    <h1><i class="dot dot-lg" style="background:{{ s.color }}"></i>{{ s.title }} <span class="badge">{{ s.level }}</span></h1>
+    <div class="head-actions">
+      <form method="post" action="/s/{{ s.slug }}/pin"><input type="hidden" name="next" value="{{ request.full_path }}">
+        <button class="btn" type="submit" aria-pressed="{{ 'true' if s.pinned else 'false' }}">{{ icon('pin') }} {{ 'Pinned' if s.pinned else 'Pin' }}</button></form>
+      <button class="btn btn-primary" type="button" data-open-log>+ Log</button>
+    </div>
+  </div>
+  {% if s.goal %}<p class="goal">{{ s.goal }}</p>{% endif %}
+  <nav class="tabs" aria-label="Skill sections">
+    {% for t in tabs %}
+    <a href="/s/{{ s.slug }}?tab={{ t }}" {% if t == tab %}aria-current="page"{% endif %}>{{ t|capitalize }}{% if t == 'curriculum' and total %} <span class="count">{{ done }}/{{ total }}</span>{% endif %}</a>
+    {% endfor %}
+  </nav>
+</div>
+
+{% if tab == 'overview' %}
+<div class="two-col">
+  <div class="col-main">
+    {% if nxt %}
+    <div class="box next">
+      <div><p class="label">Next up · {{ nxt.module }}</p><p class="next-title">{{ nxt.title }}</p>{% if nxt.minutes %}<p class="small muted">about {{ nxt.minutes|minutes }}</p>{% endif %}</div>
+      <form method="post" action="/s/{{ s.slug }}/lesson/{{ nxt.id }}"><input type="hidden" name="done" value="1"><input type="hidden" name="next" value="{{ request.full_path }}"><button class="btn">Mark done</button></form>
+    </div>
+    {% elif total %}
+    <div class="box next"><p><b>Curriculum complete.</b> <span class="muted">Quiz yourself in Evaluate, or draft the next stage.</span></p></div>
+    {% endif %}
+    <h2 class="sec-title">{{ '{:,}'.format(grid.total) }} contribution{{ 's' if grid.total != 1 }} in the last year</h2>
+    <div class="box heat-box">{{ heatmap(grid, 'Contributions to ' ~ s.title, '/') }}</div>
+    {% if s.notes %}<article class="box prose">{{ s.notes|md }}</article>{% endif %}
+  </div>
+  <aside class="col-side">
+    <h2 class="label">About</h2>
+    <dl class="facts">
+      <div><dt>Progress</dt><dd>{{ progressbar(done, total) }} <span class="num">{{ done }}/{{ total }}</span></dd></div>
+      <div><dt>Streak</dt><dd class="num">{{ streak[0] }} now · {{ streak[1] }} best</dd></div>
+      <div><dt>Studied</dt><dd class="num">{{ (t.log or 0)|minutes }}</dd></div>
+      {% if s.tags %}<div><dt>Tags</dt><dd class="tags">{% for x in s.tags %}<span class="tag">{{ x }}</span>{% endfor %}</dd></div>{% endif %}
+      {% if s.repos %}<div><dt>Repos</dt><dd>{% for r in s.repos %}<code>{{ r|base }}</code> {% endfor %}</dd></div>{% endif %}
+      {% if s.created %}<div><dt>Started</dt><dd>{{ s.created }}</dd></div>{% endif %}
+    </dl>
+    <h2 class="label">Recent</h2>
+    <ul class="events compact">
+      {% for e in recent %}<li>{{ icon(e.kind) }}<span>{{ describe(e) }}</span><span class="muted small">{{ ago(e.ts[:10], st.today) }}</span></li>
+      {% else %}<li class="muted">Nothing yet.</li>{% endfor %}
+    </ul>
+  </aside>
+</div>
+
+{% elif tab == 'curriculum' %}
+<div class="cur-head">
+  <div class="cur-prog">{{ progressbar(done, total) }}<span class="num small">{{ done }} of {{ total }} lessons</span></div>
+  <form method="post" action="/s/{{ s.slug }}/curriculum/draft" class="inline-form" data-busy="Gisa is drafting… (about a minute)">
+    <label class="inline">Hours a week <input type="number" name="hours" min="1" max="60" value="{{ draft.hours if draft else 4 }}" class="w-num"></label>
+    <button class="btn">{{ icon('spark') }} Draft with Gisa</button>
+  </form>
+</div>
+
+{% if draft %}
+<div class="box draft">
+  {% if draft.error %}<p class="notice">{{ draft.error }}</p>
+  {% else %}
+  <h2>Gisa's draft</h2>
+  <p class="muted small">Edit it here or later in Obsidian (<code>{{ s.curriculum_path }}</code>). Replacing keeps nothing you've ticked; appending adds these modules after yours.</p>
+  <form method="post" action="/s/{{ s.slug }}/curriculum" class="stack">
+    <textarea name="text" rows="18" class="mono">{{ draft.text }}</textarea>
+    <div class="row-end">
+      <a class="btn" href="/s/{{ s.slug }}?tab=curriculum">Discard</a>
+      <button class="btn" name="mode" value="append">Append to mine</button>
+      <button class="btn btn-primary" name="mode" value="replace">Replace my curriculum</button>
+    </div>
+  </form>
+  {% endif %}
+</div>
+{% endif %}
+
+{% for m in mods %}
+<section class="module">
+  <h2 class="module-head"><span>{{ m.title }}</span><span class="small muted num">{{ m.done }}/{{ m.lessons|length }}</span></h2>
+  <ul class="lessons">
+    {% for l in m.lessons %}
+    <li class="{{ 'done' if l.done }}">
+      <form method="post" action="/s/{{ s.slug }}/lesson/{{ l.id }}">
+        <input type="hidden" name="done" value="{{ '0' if l.done else '1' }}"><input type="hidden" name="next" value="{{ request.full_path }}">
+        <button class="tick" aria-label="{{ 'Mark not done' if l.done else 'Mark done' }}: {{ l.title }}" aria-pressed="{{ 'true' if l.done else 'false' }}">{% if l.done %}<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="m3.5 8.3 3 3 6-6.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>{% endif %}</button>
+      </form>
+      <span class="l-title">{{ l.title }}</span>
+      {% if l.minutes %}<span class="small muted num">{{ l.minutes|minutes }}</span>{% endif %}
+      <form method="post" action="/s/{{ s.slug }}/quiz" data-busy="Gisa is writing questions…"><input type="hidden" name="lesson" value="{{ l.id }}"><button class="link small">Quiz me</button></form>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% else %}
+<p class="empty muted">No lessons yet. Draft a curriculum with Gisa, or write one below.</p>
+{% endfor %}
+
+<details class="box raw">
+  <summary>Edit as Markdown</summary>
+  <form method="post" action="/s/{{ s.slug }}/curriculum" class="stack">
+    <p class="small muted"><code>## Module</code> headings, <code>- [ ] Lesson (~45m)</code> lines. The <code>^l-…</code> ids keep your progress; leave them.</p>
+    <textarea name="text" rows="16" class="mono">{{ raw_curriculum(s) }}</textarea>
+    <div class="row-end"><button class="btn btn-primary" name="mode" value="replace">Save</button></div>
+  </form>
+</details>
+
+{% elif tab == 'activity' %}
+<ul class="events box">
+  {% for e in recent %}
+  <li>{{ icon(e.kind) }}
+    <span>{{ describe(e) }}{% if e.app and e.app != 'isip' %} <span class="badge badge-quiet">{{ e.app }}</span>{% endif %}</span>
+    <span class="muted small num">{{ e.ts[:10] }} · {{ e.score|num }} pts</span>
+    {% if e.id and not e.id.startswith('c-') %}<form method="post" action="/undo/{{ e.id }}"><input type="hidden" name="next" value="{{ request.full_path }}"><button class="link small" aria-label="Remove this entry">Remove</button></form>{% endif %}
+  </li>
+  {% else %}<li class="muted">Nothing yet. Log a session, tick a lesson, or read something tagged for this skill.</li>{% endfor %}
+</ul>
+
+{% elif tab == 'insights' %}
+<div class="grid-2">
+  <section class="box">
+    <h2 class="label">Points per week · last 26 weeks</h2>
+    {% set mx = (weeks|map(attribute=1)|max) or 1 %}
+    <svg class="weekbars" viewBox="0 0 {{ weeks|length * 14 }} 110" preserveAspectRatio="none" role="img" aria-label="Points per week">
+      {% for w, v in weeks %}<rect x="{{ loop.index0 * 14 + 2 }}" y="{{ 104 - v / mx * 100 }}" width="10" height="{{ [v / mx * 100, 1]|max }}" rx="2" fill="{{ s.color if v else 'var(--line)' }}" data-d="{{ w }}" data-v="{{ v }}" data-week="1"/>{% endfor %}
+    </svg>
+    <p class="small muted axis"><span>{{ weeks[0][0] }}</span><span>this week</span></p>
+  </section>
+  <section class="box"><h2 class="label">What kind of work</h2>{{ bars(kinds, 'pts', s.color) }}</section>
+  <section class="box"><h2 class="label">Where it happened</h2>{{ bars(apps, 'pts', 'var(--heat-2)') }}</section>
+  <section class="box"><h2 class="label">Time per module</h2>{{ bars(modtime, 'min', 'var(--heat-3)') }}</section>
+</div>
+
+{% elif tab == 'evaluate' %}
+<section class="box">
+  <h2 class="label">Mastery by module</h2>
+  <p class="small muted">Finishing a module's lessons takes it to 60%. Quizzes on the module prove the rest.</p>
+  <table class="table">
+    <thead><tr><th>Module</th><th>Mastery</th><th class="num">Lessons</th><th class="num">Best quiz</th><th></th></tr></thead>
+    <tbody>
+      {% for r in mastery %}
+      <tr>
+        <td>{{ r.m.title }}</td>
+        <td><span class="mastery">{{ progressbar((r.score * 100)|round|int, 100) }}<span class="small">{{ r.label }}</span></span></td>
+        <td class="num">{{ r.m.done }}/{{ r.m.lessons|length }}</td>
+        <td class="num">{{ ((r.best * 100)|round|int ~ '%') if r.best is not none else '—' }}</td>
+        <td><form method="post" action="/s/{{ s.slug }}/quiz" data-busy="Gisa is writing questions…"><input type="hidden" name="module" value="{{ r.m.title }}"><button class="btn btn-sm">Quiz me</button></form></td>
+      </tr>
+      {% else %}<tr><td colspan="5" class="muted">Add a curriculum first.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+{% if attempts %}
+<section class="box">
+  <h2 class="label">Past quizzes</h2>
+  <ul class="plain">{% for a in attempts %}{% set n = a|base %}<li><a href="/s/{{ s.slug }}/quiz/{{ n }}">{{ n[:-3] }}</a></li>{% endfor %}</ul>
+</section>
+{% endif %}
+
+{% elif tab == 'settings' %}
+{% if request.args.saved %}<p class="notice ok" role="status">Saved.</p>{% endif %}
+<form method="post" action="/s/{{ s.slug }}/settings" class="box stack settings-form">
+  <label>Name <input name="title" value="{{ s.title }}" required></label>
+  <label>Goal <input name="goal" value="{{ s.goal }}"></label>
+  <div class="row">
+    <label>Level <select name="level">{% for l in ['new', 'beginner', 'intermediate', 'advanced'] %}<option {% if l == s.level %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+    <label>Colour <input type="color" name="color" value="{{ s.color }}"></label>
+    <label class="check"><input type="checkbox" name="pinned" {% if s.pinned %}checked{% endif %}> Pin to profile</label>
+  </div>
+  <label>Tags <input name="tags" value="{{ s.tags|join(', ') }}">
+    <small class="muted">Source notes tagged with any of these (in their <code>tags</code> or <code>skills</code>) count here: reading their PDF in Pagbabasa, Gisa's analysis, citing them in Sulat.</small></label>
+  <label>Folders <textarea name="paths" rows="3" class="mono" placeholder="D:\Papers\Statistics&#10;~/Vault/Stats/**">{{ s.paths|join('\n') }}</textarea>
+    <small class="muted">One per line. Anything you read or write inside these folders counts here.</small></label>
+  <label>Repos <textarea name="repos" rows="3" class="mono" placeholder="C:\Users\me\code\rust-exercises&#10;github:devyaegis/Isip">{{ s.repos|join('\n') }}</textarea>
+    <small class="muted">One per line: a local folder (your commits, via git) or <code>github:owner/name</code>.</small></label>
+  {% for r, err in git_errors.items() %}<p class="notice">Couldn't read <code>{{ r }}</code>: {{ err }}</p>{% endfor %}
+  <p class="small muted">Stored in <code>{{ s.readme }}</code>.</p>
+  <div class="row-end"><button class="btn btn-primary">Save</button></div>
+</form>
+{% endif %}
+{% endblock %}

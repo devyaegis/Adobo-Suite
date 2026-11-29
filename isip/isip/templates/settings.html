@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Settings · Isip{% endblock %}
+{% block body %}
+<div class="page-head"><h1>Settings</h1></div>
+{% if request.args.saved %}<p class="notice ok" role="status">Saved.</p>{% endif %}
+<div class="two-col">
+  <form method="post" class="box stack col-main">
+    <label>Source-note folders
+      <textarea name="notes_dirs" rows="3" class="mono" placeholder="D:\Vault\Sources">{{ (cfg.notes_dirs or [])|join('\n') }}</textarea>
+      <small class="muted">Where Pagbabasa and Gisa keep source notes (your Obsidian folder). Isip reads their tags to match reading to skills,
+        and gives Gisa their titles and highlights for curricula and quizzes.</small></label>
+    <label>GitHub username <input name="github_user" value="{{ cfg.github_user or '' }}" placeholder="devyaegis">
+      <small class="muted">Used for <code>github:owner/name</code> repos. Set <code>GITHUB_TOKEN</code> to read private repos.</small></label>
+    <label>Git email <input name="git_email" value="{{ cfg.git_email or '' }}" placeholder="{{ email }}">
+      <small class="muted">Your commits in local repos. Empty uses git's own setting.</small></label>
+    <div class="row-end"><button class="btn btn-primary">Save</button></div>
+  </form>
+  <aside class="col-side">
+    <h2 class="label">Your data</h2>
+    <p class="small"><code>{{ home }}</code></p>
+    <p class="small muted">Plain Markdown and one activity file per computer. Put this folder in your vault or a git repo to
+      use it on several computers: start Isip with <code>--home &lt;folder&gt;</code> on each.</p>
+    <h2 class="label">Where activity comes from</h2>
+    <ul class="small plain">
+      <li><b>Pagbabasa</b>: pages read, highlights, exported notes</li>
+      <li><b>Sulat</b>: words written</li>
+      <li><b>Gisa</b>: source notes</li>
+      <li><b>Isip</b>: study sessions, lessons, quizzes</li>
+      <li><b>Git</b>: commits in linked repos</li>
+    </ul>
+    <p class="small muted">The apps find this folder through <code>{{ pointer }}</code>.</p>
+  </aside>
+</div>
+{% endblock %}

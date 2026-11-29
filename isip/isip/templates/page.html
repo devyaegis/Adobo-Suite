@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} · Isip{% endblock %}
+{% block body %}
+<p class="crumbs small"><a href="{{ back }}">← Back</a></p>
+<article class="box prose">{{ body|md }}</article>
+{% endblock %}

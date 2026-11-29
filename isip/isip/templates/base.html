@@ -1,0 +1,70 @@
+{% from "macros.html" import icon %}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Isip{% endblock %}</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='1' y='1' width='6' height='6' rx='1.5' fill='%2391c37a'/%3E%3Crect x='9' y='1' width='6' height='6' rx='1.5' fill='%233f7a35'/%3E%3Crect x='1' y='9' width='6' height='6' rx='1.5' fill='%233f7a35'/%3E%3Crect x='9' y='9' width='6' height='6' rx='1.5' fill='%231f4d1a'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="{{ url_for('static', filename='isip.css') }}">
+<script>try{var t=localStorage.getItem('isip-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <div class="wrap top-in">
+    <a class="brand" href="/" aria-label="Isip home">
+      <svg width="20" height="20" viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="1" width="6" height="6" rx="1.5" class="b1"/><rect x="9" y="1" width="6" height="6" rx="1.5" class="b2"/><rect x="1" y="9" width="6" height="6" rx="1.5" class="b2"/><rect x="9" y="9" width="6" height="6" rx="1.5" class="b3"/></svg>
+      <span>Isip</span>
+    </a>
+    <nav class="nav" aria-label="Main">
+      <a href="/" {% if path == '/' %}aria-current="page"{% endif %}>Profile</a>
+      <a href="/skills" {% if path.startswith('/skills') or path.startswith('/s/') %}aria-current="page"{% endif %}>Skills</a>
+      <a href="/inbox" {% if path == '/inbox' %}aria-current="page"{% endif %}>Inbox{% if nav_inbox %} <span class="count">{{ nav_inbox }}</span>{% endif %}</a>
+      <a href="/reviews" {% if path.startswith('/reviews') %}aria-current="page"{% endif %}>Reviews</a>
+    </nav>
+    <div class="top-actions">
+      {% if nav_skills %}<button class="btn btn-primary" type="button" data-open-log>+ Log <kbd>L</kbd></button>{% endif %}
+      <a class="iconbtn" href="/settings" aria-label="Settings" title="Settings">{{ icon('gear') }}</a>
+      <button class="iconbtn" type="button" data-theme-toggle aria-label="Switch light or dark theme" title="Theme">{{ icon('sun') }}</button>
+    </div>
+  </div>
+</header>
+
+<main id="main" class="wrap">
+{% block body %}{% endblock %}
+</main>
+
+{% if nav_skills %}
+<dialog id="log-dialog" aria-labelledby="log-title">
+  <form method="post" action="/log" class="log-form">
+    <input type="hidden" name="next" value="{{ request.full_path if request.method == 'GET' else '/' }}">
+    <h2 id="log-title">Log study time</h2>
+    <label>Skill
+      <select name="skill" data-skill-select required>
+        {% for s in nav_skills %}<option value="{{ s.slug }}" {% if s.slug == (request.view_args or {}).get('slug') %}selected{% endif %}>{{ s.title }}</option>{% endfor %}
+      </select>
+    </label>
+    <fieldset class="chips">
+      <legend>Minutes</legend>
+      {% for m in [15, 25, 45, 60, 90] %}<label class="chip"><input type="radio" name="minutes" value="{{ m }}" {% if m == 25 %}checked{% endif %}><span>{{ m }}</span></label>{% endfor %}
+      <label class="chip chip-other"><span class="sr">Other</span><input type="number" min="1" max="720" name="minutes_other" placeholder="other" data-minutes-other aria-label="Other minutes"></label>
+    </fieldset>
+    <label><span>Lesson <span class="muted">(optional)</span></span>
+      <select name="lesson" data-lesson-select><option value="">None</option></select>
+    </label>
+    <label class="check"><input type="checkbox" name="finished"> I finished this lesson</label>
+    <label>What did you do?
+      <input name="note" maxlength="300" placeholder="e.g. chapter 3 exercises" autocomplete="off">
+    </label>
+    <div class="row-end">
+      <button class="btn" type="button" data-close>Cancel</button>
+      <button class="btn btn-primary" type="submit">Log it</button>
+    </div>
+  </form>
+</dialog>
+<script id="lessons-data" type="application/json">{{ nav_lessons|tojson }}</script>
+{% endif %}
+<div id="tip" class="tip" role="tooltip" hidden></div>
+<script src="{{ url_for('static', filename='isip.js') }}"></script>
+</body>
+</html>

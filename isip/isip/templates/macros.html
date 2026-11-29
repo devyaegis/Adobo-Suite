@@ -1,0 +1,70 @@
+{% macro icon(kind, size=16) -%}
+<svg class="ico" width="{{ size }}" height="{{ size }}" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+{%- if kind == 'log' -%}<circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/>
+{%- elif kind == 'lesson' -%}<rect x="2" y="2" width="12" height="12" rx="2"/><path d="m5 8.2 2 2 4-4.4"/>
+{%- elif kind == 'quiz' -%}<circle cx="8" cy="8" r="6"/><path d="M6.3 6.2a1.8 1.8 0 1 1 2.4 1.7c-.5.2-.7.6-.7 1.1v.3"/><circle cx="8" cy="11.4" r=".3" fill="currentColor"/>
+{%- elif kind == 'read' -%}<path d="M2 3.5h4a2 2 0 0 1 2 2V13a1.5 1.5 0 0 0-1.5-1.5H2zM14 3.5h-4a2 2 0 0 0-2 2V13a1.5 1.5 0 0 1 1.5-1.5H14z"/>
+{%- elif kind == 'highlight' -%}<path d="m9.5 2.5 4 4-6 6H3.5v-4zM2 14h12"/>
+{%- elif kind == 'write' -%}<path d="M11 2.5 13.5 5 6 12.5H3.5V10zM2 14h12"/>
+{%- elif kind == 'source-note' -%}<path d="M4 1.8h5l3.5 3.5v8.9H4z"/><path d="M9 1.8v3.5h3.5M6 8.5h4.5M6 11h4.5"/>
+{%- elif kind == 'commit' -%}<circle cx="8" cy="8" r="2.6"/><path d="M1.5 8h3.9M10.6 8h3.9"/>
+{%- elif kind == 'pin' -%}<path d="M9.5 1.8 14.2 6.5l-2.4.6-2.6 2.6.2 3.3-1.4 1.4-2.3-3.7-3.2 3.2M4.4 8.6l2.6-2.6.6-2.4"/>
+{%- elif kind == 'gear' -%}<path d="M2 4.5h7M12.5 4.5H14M2 11.5h1.5M7 11.5h7"/><circle cx="10.8" cy="4.5" r="1.7"/><circle cx="5.2" cy="11.5" r="1.7"/>
+{%- elif kind == 'sun' -%}<circle cx="8" cy="8" r="3"/><path d="M8 1v1.6M8 13.4V15M1 8h1.6M13.4 8H15M3 3l1.1 1.1M11.9 11.9 13 13M3 13l1.1-1.1M11.9 4.1 13 3"/>
+{%- elif kind == 'inbox' -%}<path d="M2 9.5 3.8 3h8.4L14 9.5V13H2zM2 9.5h3.5l1 1.5h3l1-1.5H14"/>
+{%- elif kind == 'spark' -%}<path d="M8 1.8 9.4 6.6 14.2 8 9.4 9.4 8 14.2 6.6 9.4 1.8 8l4.8-1.4z"/>
+{%- else -%}<circle cx="8" cy="8" r="3"/>{%- endif -%}
+</svg>
+{%- endmacro %}
+
+{% set MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'] %}
+
+{% macro heatmap(grid, label, base_url='') -%}
+{% set W = grid.weeks|length %}
+<div class="heat-scroll" tabindex="0" aria-label="{{ label }}">
+<svg class="heat" viewBox="0 0 {{ 28 + W * 14 }} 118" style="min-width:{{ 28 + W * 14 }}px" role="img" aria-label="{{ label }}">
+  {%- for i, m in grid.months %}{% if i < W - 1 %}<text class="heat-m" x="{{ 28 + i * 14 }}" y="10">{{ MONTHS[m[5:7]|int - 1] }}</text>{% endif %}{% endfor %}
+  <text class="heat-d" x="0" y="{{ 18 + 1 * 14 + 9 }}">Mon</text>
+  <text class="heat-d" x="0" y="{{ 18 + 3 * 14 + 9 }}">Wed</text>
+  <text class="heat-d" x="0" y="{{ 18 + 5 * 14 + 9 }}">Fri</text>
+  {%- for w in grid.weeks %}{% set wi = loop.index0 %}{% for c in w %}{% if c.inside %}
+  <a href="{{ base_url }}?day={{ c.date }}" class="hc"><rect x="{{ 28 + wi * 14 }}" y="{{ 18 + loop.index0 * 14 }}" width="11" height="11" rx="2" class="l{{ c.level }}" data-d="{{ c.date }}" data-c="{{ c.count }}" data-v="{{ c.value }}"/></a>
+  {%- endif %}{% endfor %}{% endfor %}
+</svg>
+</div>
+<div class="heat-foot">
+  <span class="muted small">Points weigh what you did: 15 min of study is 1, a finished lesson 3, a quiz up to 4.</span>
+  <span class="legend small"><span class="muted">Less</span>{% for l in range(5) %}<i class="sw l{{ l }}"></i>{% endfor %}<span class="muted">More</span></span>
+</div>
+{%- endmacro %}
+
+{% macro spark(weeks, color) -%}
+{% set mx = (weeks|map(attribute=1)|max) or 1 %}
+<svg class="spark" viewBox="0 0 {{ weeks|length * 6 }} 22" width="{{ weeks|length * 6 }}" height="22" aria-hidden="true">
+  {%- for w, v in weeks %}<rect x="{{ loop.index0 * 6 }}" y="{{ 22 - [ (v / mx * 20)|round(1), (1 if v > 0 else 0.6) ]|max }}" width="4" height="{{ [ (v / mx * 20)|round(1), (1 if v > 0 else 0.6) ]|max }}" rx="1" fill="{{ color if v > 0 else 'var(--line)' }}"/>{% endfor %}
+</svg>
+{%- endmacro %}
+
+{% macro sharebar(items) -%}
+<div class="share" role="img" aria-label="Share of effort by skill">
+  {%- for name, color, v, pct, slug in items %}<span style="width:{{ pct }}%;background:{{ color }}" title="{{ name }} {{ pct|round(1) }}%"></span>{% endfor %}
+</div>
+<ul class="share-legend">
+  {%- for name, color, v, pct, slug in items %}
+  <li>{% if slug %}<a href="/s/{{ slug }}">{% endif %}<i class="dot" style="background:{{ color }}"></i><b>{{ name }}</b>{% if slug %}</a>{% endif %} <span class="muted num">{{ pct|round(1) }}%</span></li>
+  {%- endfor %}
+</ul>
+{%- endmacro %}
+
+{% macro bars(rows, unit='pts', color='var(--heat-3)') -%}
+{% set mx = (rows|map(attribute=1)|max) if rows else 0 %}
+<ul class="hbars">
+  {%- for name, v in rows %}
+  <li><span class="hb-name">{{ name }}</span><span class="hb-track"><span style="width:{{ (v / mx * 100) if mx else 0 }}%;background:{{ color }}"></span></span><span class="hb-val num">{{ v|num }} {{ unit }}</span></li>
+  {%- else %}<li class="muted">Nothing yet.</li>{% endfor %}
+</ul>
+{%- endmacro %}
+
+{% macro progressbar(done, total) -%}
+<span class="pbar" role="progressbar" aria-valuemin="0" aria-valuemax="{{ total }}" aria-valuenow="{{ done }}"><span style="width:{{ (done / total * 100) if total else 0 }}%"></span></span>
+{%- endmacro %}

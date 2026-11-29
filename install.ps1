@@ -1,4 +1,4 @@
-# Adobo: sets up Pagbabasa, Sulat and Gisa in one virtual environment (.venv).
+# Adobo: sets up Isip, Pagbabasa, Sulat and Gisa in one virtual environment (.venv).
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
 git submodule sync
@@ -13,5 +13,6 @@ $ErrorActionPreference = "Stop"
 # Sulat's requirements, minus the Pagbabasa line (installed above from the local checkout)
 Get-Content sulat\requirements.txt | Where-Object { $_ -notmatch '^\s*(pagbabasa|adobo|folio)\b' } | Set-Content -Encoding utf8 .venv\write-reqs.txt
 .venv\Scripts\pip install -r .venv\write-reqs.txt
+.venv\Scripts\pip install -r isip\requirements.txt
 .venv\Scripts\python sync_sourcenote.py
-Write-Host "`nDone. Start with sulat.bat (Sulat), pagbabasa.bat (Pagbabasa) or gisa.bat (Gisa). For AI features: install Ollama, then 'ollama pull llama3.2'."
+Write-Host "`nDone. Start with isip.bat (Isip, your learning hub), sulat.bat (Sulat), pagbabasa.bat (Pagbabasa) or gisa.bat (Gisa). For AI features: install Ollama, then 'ollama pull llama3.2'."

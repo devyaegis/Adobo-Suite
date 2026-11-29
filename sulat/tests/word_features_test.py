@@ -4,6 +4,7 @@ Covers .docx round trips (styles, spacing, tables, pictures, page breaks, links,
 footnotes, table of contents, properties), PDF output, and the editor commands behind the ribbon.
 """
 import os
+os.environ["ISIP_HOME"] = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".no-isip")   # never record test runs
 import sys
 import tempfile
 

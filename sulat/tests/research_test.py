@@ -3,6 +3,7 @@
 QT_QPA_PLATFORM=offscreen python tests/research_test.py [screenshot_dir]
 """
 import os
+os.environ["ISIP_HOME"] = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".no-isip")   # never record test runs
 import shutil
 import sys
 import tempfile

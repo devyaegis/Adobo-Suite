@@ -1,5 +1,6 @@
 """Headless smoke test: python tests/smoke_test.py"""
 import io, os, sys, tempfile, time
+os.environ["ISIP_HOME"] = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".no-isip")   # never record test runs
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ["SULAT_DATA"] = tempfile.mkdtemp()
 

@@ -1,5 +1,6 @@
 """Regression tests for fixed bugs: QT_QPA_PLATFORM=offscreen python tests/regression_test.py"""
 import os
+os.environ["ISIP_HOME"] = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".no-isip")   # never record test runs
 import sys
 import tempfile
 

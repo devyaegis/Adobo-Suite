@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% from "macros.html" import heatmap, icon, sharebar, progressbar, spark %}
+{% block title %}Isip · {{ user_name() }}{% endblock %}
+{% block body %}
+<div class="profile">
+  <aside class="me">
+    <div class="avatar" aria-hidden="true">{{ user_name()[:1]|upper }}</div>
+    <h1 class="me-name">{{ user_name() }}</h1>
+    <p class="muted">Learning {{ st.skills|length }} skill{{ 's' if st.skills|length != 1 }}</p>
+    <dl class="me-stats">
+      <div><dt>Current streak</dt><dd class="num">{{ cur }} <small>day{{ 's' if cur != 1 }}</small></dd></div>
+      <div><dt>Longest streak</dt><dd class="num">{{ longest }} <small>day{{ 's' if longest != 1 }}</small></dd></div>
+    </dl>
+    <h2 class="label">Past 12 months</h2>
+    <ul class="me-totals">
+      <li>{{ icon('log') }}<span class="num">{{ totals.log|minutes }}</span> studied</li>
+      <li>{{ icon('lesson') }}<span class="num">{{ totals.lesson|num }}</span> lessons done</li>
+      <li>{{ icon('quiz') }}<span class="num">{{ totals.quiz|num }}</span> quizzes</li>
+      <li>{{ icon('read') }}<span class="num">{{ totals.read|num }}</span> pages read</li>
+      <li>{{ icon('write') }}<span class="num">{{ totals.write|num }}</span> words written</li>
+      <li>{{ icon('commit') }}<span class="num">{{ totals.commit|num }}</span> commits</li>
+    </ul>
+  </aside>
+
+  <section class="feed">
+    {% if not st.skills %}
+    <div class="box onboard">
+      <h2>Start your first skill</h2>
+      <p class="muted">A skill works like a repo: a goal, a curriculum of small lessons, and a history of everything you did.
+        Study sessions, finished lessons, quizzes, pages read in Pagbabasa, words written in Sulat, source notes from Gisa and
+        commits all count as contributions.</p>
+      <form method="post" action="/skills/new" class="stack">
+        <label>Skill <input name="title" required placeholder="e.g. Statistics, Rust, Urban planning"></label>
+        <label>Goal <input name="goal" placeholder="What can you do when you've learned it?"></label>
+        <button class="btn btn-primary" type="submit">Create skill</button>
+      </form>
+    </div>
+    {% else %}
+    <div class="sec-head"><h2>{{ 'Pinned' if pinned|selectattr('s.pinned')|list else 'Most active' }}</h2><a class="small" href="/skills">All skills</a></div>
+    <ol class="cards">
+      {% for r in pinned %}
+      <li class="card">
+        <div class="card-top">
+          <a class="card-title" href="/s/{{ r.s.slug }}">{{ r.s.title }}</a>
+          <span class="badge">{{ r.s.level }}</span>
+        </div>
+        <p class="card-goal muted">{{ r.s.goal or 'No goal yet.' }}</p>
+        <div class="card-prog">{{ progressbar(r.done, r.total) }}<span class="small muted num">{{ r.done }}/{{ r.total }}</span></div>
+        <div class="card-foot small muted">
+          <span><i class="dot" style="background:{{ r.s.color }}"></i>{{ r.s.tags[:2]|join(', ') or r.s.slug }}</span>
+          {% if r.streak %}<span>{{ r.streak }}-day streak</span>{% endif %}
+          <span>{{ spark(r.spark, r.s.color) }}</span>
+        </div>
+      </li>
+      {% endfor %}
+    </ol>
+    {% endif %}
+
+    <div class="contrib">
+      <div class="contrib-main">
+        <h2 class="sec-title">{{ '{:,}'.format(grid.total) }} contribution{{ 's' if grid.total != 1 }} {{ 'in ' ~ year if year else 'in the last year' }}</h2>
+        <div class="box heat-box">{{ heatmap(grid, 'Contributions per day') }}</div>
+      </div>
+      <nav class="years" aria-label="Year">
+        <a href="/" {% if not year %}aria-current="true"{% endif %}>Last 12 months</a>
+        {% for y in years %}<a href="/?year={{ y }}" {% if year == y %}aria-current="true"{% endif %}>{{ y }}</a>{% endfor %}
+      </nav>
+    </div>
+
+    {% if share.skills %}
+    <h2 class="sec-title">Where your learning goes</h2>
+    <div class="box split">
+      <div>{{ sharebar(share.skills) }}</div>
+      <ul class="kinds">
+        {% for name, v, pct, k in share.kinds %}<li>{{ icon(k) }}<span>{{ name }}</span><span class="muted num">{{ pct|round|int }}%</span></li>{% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+
+    <h2 class="sec-title">Contribution activity</h2>
+    {% if day %}
+    <div class="box">
+      <div class="sec-head"><h3>{{ day }}</h3><a class="small" href="/">Show all</a></div>
+      <ul class="events">
+        {% for e in day_events %}<li>{{ icon(e.kind) }}<span>{{ describe(e) }}</span><span class="muted small">{{ st.by_slug[e.skill].title if e.skill in st.by_slug else 'Unsorted' }}</span></li>
+        {% else %}<li class="muted">Nothing on this day.</li>{% endfor %}
+      </ul>
+    </div>
+    {% else %}
+    <ol class="timeline">
+      {% for label, lines, more in months %}
+      <li>
+        <h3 class="tl-month"><span>{{ label }}</span></h3>
+        <ul>
+          {% for l in lines %}<li>{{ icon(l.kind) }}<span>{{ l.text }}</span><i class="dot" style="background:{{ l.color }}"></i></li>{% endfor %}
+          {% if more > 0 %}<li class="small muted more">and {{ more }} more kind{{ 's' if more != 1 }} of activity</li>{% endif %}
+        </ul>
+      </li>
+      {% else %}
+      <li class="muted empty">No activity yet. Press <kbd>L</kbd> to log your first study session.</li>
+      {% endfor %}
+    </ol>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,15 @@
+[project]
+name = "isip"
+version = "0.1.0"
+description = "Isip: a GitHub for learning skills. Part of Adobo."
+requires-python = ">=3.10"
+dependencies = ["flask>=3.0", "markdown>=3.5"]
+
+[project.scripts]
+isip = "isip.__main__:main"
+
+[tool.setuptools]
+packages = ["isip"]
+
+[tool.setuptools.package-data]
+isip = ["templates/*.html", "static/*"]

@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon %}
+{% block title %}Quiz · {{ topic }} · Isip{% endblock %}
+{% block body %}
+<p class="crumbs small"><a href="/skills">Skills</a> / <a href="/s/{{ s.slug }}?tab=evaluate">{{ s.title }}</a> /</p>
+<div class="page-head"><h1>Quiz: {{ topic }}</h1></div>
+{% if module and lesson %}<p class="muted">{{ module }}</p>{% endif %}
+
+{% if error %}<p class="notice">{{ error }}</p>{% endif %}
+
+{% if result %}
+<div class="box score-box">
+  <p class="score num">{{ (result.score * 100)|round|int }}%</p>
+  <p class="muted">Counted as {{ (1 + 3 * result.score)|round(1) }} points toward {{ s.title }}. Saved in <code>quizzes/</code>.</p>
+</div>
+<ol class="qa">
+  {% for q in questions %}{% set it = result.grades[loop.index0] %}
+  <li class="box">
+    <p class="q">{{ q }}</p>
+    <blockquote>{{ answers[loop.index0] or 'No answer' }}</blockquote>
+    <p class="grade g{{ it.score }}"><span class="num">{{ it.score }}/2</span> {{ it.feedback }}</p>
+  </li>
+  {% endfor %}
+</ol>
+{% if result.next %}<div class="box"><p class="label">Review next</p><p>{{ result.next }}</p></div>{% endif %}
+<div class="row-end"><a class="btn" href="/s/{{ s.slug }}?tab=evaluate">Back to {{ s.title }}</a></div>
+
+{% elif questions %}
+<form method="post" action="/s/{{ s.slug }}/quiz/grade" class="stack" data-busy="Gisa is grading…">
+  <input type="hidden" name="questions" value="{{ questions|tojson|forceescape }}">
+  <input type="hidden" name="lesson" value="{{ lesson.id if lesson else '' }}">
+  <input type="hidden" name="module" value="{{ module }}">
+  <input type="hidden" name="topic" value="{{ topic }}">
+  <ol class="qa">
+    {% for q in questions %}
+    <li class="box"><label for="a{{ loop.index0 }}" class="q">{{ q }}</label>
+      <textarea id="a{{ loop.index0 }}" name="a{{ loop.index0 }}" rows="4" placeholder="Answer in your own words"></textarea></li>
+    {% endfor %}
+  </ol>
+  <div class="row-end"><a class="btn" href="/s/{{ s.slug }}?tab=evaluate">Cancel</a><button class="btn btn-primary">Grade my answers</button></div>
+</form>
+{% else %}
+<div class="row-end"><a class="btn" href="/s/{{ s.slug }}?tab=evaluate">Back</a></div>
+{% endif %}
+{% endblock %}

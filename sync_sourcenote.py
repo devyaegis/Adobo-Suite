@@ -1,4 +1,5 @@
-"""Check that every app ships the same sourcenote.py (the shared note format). --fix copies Sulat's to the others."""
+"""Check that every app ships the same shared files: sourcenote.py (the note format), activity.py (Isip's learning
+events) and SOURCE_NOTES.md. --fix copies the canonical one (Sulat's, Isip's for activity.py) to the others."""
 import hashlib
 import os
 import shutil
@@ -7,7 +8,10 @@ import sys
 ROOT = os.path.dirname(os.path.abspath(__file__))
 CANON = os.path.join(ROOT, "sulat", "sulat", "sourcenote.py")
 COPIES = [os.path.join(ROOT, "pagbabasa", "pagbabasa", "sourcenote.py"),
-          os.path.join(ROOT, "gisa", "sourcenote.py")]
+          os.path.join(ROOT, "gisa", "sourcenote.py"), os.path.join(ROOT, "isip", "isip", "sourcenote.py")]
+ACTIVITY = os.path.join(ROOT, "isip", "isip", "activity.py")
+ACTIVITY_COPIES = [os.path.join(ROOT, d, "activity.py") for d in (os.path.join("pagbabasa", "pagbabasa"),
+                                                                  os.path.join("sulat", "sulat"), "gisa")]
 DOCS = [os.path.join(ROOT, d, "SOURCE_NOTES.md") for d in ("sulat", "pagbabasa", "gisa")]
 
 
@@ -19,7 +23,7 @@ def digest(p):
 def main():
     fix = "--fix" in sys.argv
     ok = True
-    for canon, copies in ((CANON, COPIES), (os.path.join(ROOT, "SOURCE_NOTES.md"), DOCS)):
+    for canon, copies in ((CANON, COPIES), (ACTIVITY, ACTIVITY_COPIES), (os.path.join(ROOT, "SOURCE_NOTES.md"), DOCS)):
         want = digest(canon)
         for c in copies:
             have = digest(c) if os.path.exists(c) else "missing"

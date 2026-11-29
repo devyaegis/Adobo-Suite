@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (QApplication, QColorDialog, QDialog, QDialogButto
                                QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMessageBox,
                                QPushButton, QSplitter, QTabWidget, QVBoxLayout, QWidget)
 
-from .. import llm
+from .. import activity, llm
 from ..project import Project
 from ..review import ERROR, run_review
 from . import docio, layout
@@ -314,6 +314,7 @@ class MainWindow(WordMixin, ResearchMixin, QMainWindow):
         docio.setup_document(self.editor.document())
         docio.set_line_height(self.editor.document())
         self.path, self.project, self.load_warnings = None, Project(), []
+        self.saved_words = 0
         self.set_md_mode(False)
         self.editor.apply_layout()
         self.editor.document().setModified(False)
@@ -366,6 +367,7 @@ class MainWindow(WordMixin, ResearchMixin, QMainWindow):
         self.editor.document().clearUndoRedoStacks()
         ext = os.path.splitext(path)[1].lower()
         self.path = path if ext != ".pdf" else None
+        self.saved_words = count_words(self.editor.document().toPlainText())   # Isip counts words added
         self.project = Project.for_document(path)
         self.load_warnings = warnings
         self.lossy_ok = False
@@ -461,6 +463,10 @@ class MainWindow(WordMixin, ResearchMixin, QMainWindow):
         self.editor.document().setModified(False)
         self.recovery.clear()
         self.statusBar().showMessage(f"Saved {os.path.basename(path)}", 3000)
+        words = count_words(self.editor.document().toPlainText())
+        if words > getattr(self, "saved_words", 0):
+            activity.record("sulat", "write", amount=words - getattr(self, "saved_words", 0), unit="words", ref=path)
+        self.saved_words = words
         return True
 
     def export_pdf(self):
