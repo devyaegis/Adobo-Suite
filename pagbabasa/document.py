@@ -43,6 +43,7 @@ class DocModel(QObject):
         self._redo: list[tuple[bytes, dict]] = []
         self._dirty = False
         self.revision = 0           # bumps on every change
+        self.marks_made = 0         # highlights/underlines since the last save (Isip counts them)
         self.epoch = 0              # bumps when every page must be redrawn
         self._page_rev: dict[int, int] = {}
         self.last_pages: frozenset | None = None

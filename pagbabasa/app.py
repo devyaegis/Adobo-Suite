@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 import sys
+import time
 
 import pymupdf
 from PySide6.QtCore import QSettings, QSize, Qt, QTimer
@@ -13,7 +14,7 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QDoubleSpinBox, QFileDia
                                QTabWidget, QToolBar, QToolButton, QVBoxLayout, QWidget, QHBoxLayout,
                                QProgressDialog)
 
-from . import __version__, fonts, ops
+from . import __version__, activity, fonts, ops
 from .dialogs import (ColorButton, MergeDialog, MetadataDialog, PageNumbersDialog, SecurityDialog,
                       SignatureDialog)
 from .document import DocModel, OPENABLE, PasswordError
@@ -45,8 +46,29 @@ class DocumentTab(QSplitter):
         self.setSizes([220, 1000])
         self.sidebar.page_clicked.connect(self.view.go_to_page)
         self.view.page_changed.connect(self.sidebar.thumbs.set_current)
+        # reading, for Isip: a page counts once it has been on screen for READ_SECONDS
+        self.opened_at = self._since = time.monotonic()
+        self._page, self.pages_read = 0, set()
+        self.view.page_changed.connect(self._track_page)
         if not self.sidebar.outline.is_empty():
             self.sidebar.setCurrentWidget(self.sidebar.outline)
+
+    READ_SECONDS = 8
+
+    def _track_page(self, i):
+        now = time.monotonic()
+        if now - self._since >= self.READ_SECONDS:
+            self.pages_read.add(self._page)
+        self._page, self._since = i, now
+
+    def record_reading(self):
+        """Tell Isip how many pages were read in this tab (does nothing if Isip isn't set up)."""
+        self._track_page(self._page)
+        if self.pages_read and self.model.path:
+            minutes = round((time.monotonic() - self.opened_at) / 60)
+            activity.record("pagbabasa", "read", amount=len(self.pages_read), unit="pages", ref=self.model.path,
+                            note=f"{minutes} min")
+        self.pages_read = set()
 
 
 class MainWindow(QMainWindow):
@@ -675,6 +697,7 @@ class MainWindow(QMainWindow):
                 return False
             if r == QMessageBox.Save and not self.save():
                 return False
+        t.record_reading()
         self.tabs.removeTab(idx)
         t.model.close()          # stops its background renderer, if any
         t.deleteLater()
@@ -778,6 +801,9 @@ class MainWindow(QMainWindow):
             QMessageBox.critical(self, "Couldn't save",
                                  f"{os.path.basename(path or m.path or m.title)} wasn't saved:\n{ex}")
             return False
+        if m.marks_made:
+            activity.record("pagbabasa", "highlight", amount=m.marks_made, unit="highlights", ref=path or m.path)
+            m.marks_made = 0
         return True
 
     def save(self):
@@ -844,6 +870,7 @@ class MainWindow(QMainWindow):
         from .notes_export import export_note
         path = export_note(self, self.model(), self.settings)
         if path:
+            activity.record("pagbabasa", "source-note", ref=path, note="highlights exported")
             self.statusBar().showMessage(f"Wrote {path}", 6000)
 
     def copy_notes(self):

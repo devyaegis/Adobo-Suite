@@ -1,5 +1,6 @@
 """Headless smoke test: builds a sample PDF, drives the UI like a user and checks every tool."""
 import os
+os.environ["ISIP_HOME"] = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".no-isip")   # never record test runs
 import sys
 import tempfile
 

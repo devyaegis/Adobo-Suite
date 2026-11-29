@@ -1774,6 +1774,7 @@ class DocView(QScrollArea):
         i, rects = self.sel_page, ops.merge_line_rects(self.sel_words)
         color = self.style["highlight"] if kind == "highlight" else self.style["stroke"]
         self._edit_page(i, lambda d: ops.add_markup(d[i], kind, rects, color))
+        self.model.marks_made += 1
         self.sel_words, self.sel_page = [], None
         self.selection_changed.emit(False)
         self.canvas.update()
