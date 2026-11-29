@@ -22,6 +22,7 @@ import time
 import urllib.request
 from datetime import date
 
+import activity
 import sourcenote as sn
 
 CONFIG = os.path.join(os.path.expanduser("~"), ".gisa.json")
@@ -199,6 +200,7 @@ def process(pdf: str, notes: str, model: str, use_ai: bool, online: bool, fullte
     if not meta.complete():
         log("  ! some details are missing (title/authors/year). Fill them in the note, or use --online.")
     sn.write_note(path, meta, blocks)
+    activity.record("gisa", "source-note", ref=path, note="AI analysis" if use_ai else "details")
     return path
 
 
