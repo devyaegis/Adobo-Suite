@@ -126,10 +126,15 @@ def cmd_find(a) -> int:
     if not q:
         print("Give some words to search for.", file=sys.stderr)
         return 2
-    hits = sorted(((score(q, m, t), p, m, t) for p, m, t in source_notes(notes_dirs(a.notes))), key=lambda h: -h[0])
+    dirs = notes_dirs(a.notes)
+    notes = list(source_notes(dirs))
+    hits = sorted(((score(q, m, t), p, m, t) for p, m, t in notes), key=lambda h: -h[0])
     hits = [h for h in hits if h[0]][:a.limit]
     if not hits:
         print(f"No source notes match: {' '.join(q)}")
+        print(f"Searched {len(notes)} source note(s) in:" + "".join(f"\n  {d}" for d in dirs))
+        if not notes:
+            print("No notes there have 'type: source' in their frontmatter. Make one: gisa note paper.pdf")
         return 1
     for _, p, m, t in hits:
         who = m.family() + (" et al." if len(m.authors) > 2 else f" & {m.family(1)}" if len(m.authors) == 2 else "")
