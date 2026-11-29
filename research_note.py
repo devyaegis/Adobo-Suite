@@ -158,7 +158,8 @@ def analyse(meta: sn.SourceMeta, pages, model: str, chunk_words: int, log) -> st
 
 
 # ------------------------------------------------------------------ main
-def process(pdf: str, notes: str, model: str, use_ai: bool, online: bool, fulltext: bool, chunk_words: int, log):
+def process(pdf: str, notes: str, model: str, use_ai: bool, online: bool, fulltext: bool, chunk_words: int, log,
+            tags=()):
     pdf = os.path.abspath(pdf)
     existing = sn.find_note_for_pdf(notes, pdf) if os.path.isdir(notes) else None
     if existing:
@@ -200,6 +201,14 @@ def process(pdf: str, notes: str, model: str, use_ai: bool, online: bool, fullte
     if not meta.complete():
         log("  ! some details are missing (title/authors/year). Fill them in the note, or use --online.")
     sn.write_note(path, meta, blocks)
+    if tags:                                    # e.g. the Isip skill this source belongs to
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        have = sn.read_frontmatter(text).get("tags")
+        have = have if isinstance(have, list) else [have] if have else []
+        merged = list(dict.fromkeys([str(t) for t in have] + [t for t in tags if t]))
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(sn.update_frontmatter(text, {"tags": merged}))
     activity.record("gisa", "source-note", ref=path, note="AI analysis" if use_ai else "details")
     return path
 
@@ -253,6 +262,9 @@ def main(argv=None):
     ap.add_argument("--no-ai", action="store_true", help="only details + links, no AI analysis")
     ap.add_argument("--online", action="store_true", help="fill details from Crossref (sends DOI/title only)")
     ap.add_argument("--fulltext", action="store_true", help="also write <citekey>.fulltext.md with page sections")
+    ap.add_argument("--tag", action="append", default=[], metavar="TAG",
+                    help="add a tag to the note's frontmatter, e.g. the Isip skill it belongs to (repeatable)")
+    ap.add_argument("--no-save", action="store_true", help=argparse.SUPPRESS)   # Isip: don't remember these choices
     ap.add_argument("--chunk-words", type=positive_int, default=1500, metavar="N",
                     help="words per AI reading step; smaller fits small models but is slower (default %(default)s)")
     a = ap.parse_args(argv)
@@ -290,15 +302,16 @@ def main(argv=None):
     except OSError as e:
         print(f"Can't use the notes folder {notes}: {e.strerror or e}", file=sys.stderr)
         return 1
-    cfg.update({"notes": notes, "model": a.model})
-    save_config(cfg)
+    if not a.no_save:
+        cfg.update({"notes": notes, "model": a.model})
+        save_config(cfg)
     print(f"Notes folder: {notes}")
     failed = 0
     try:
         for f in files:
             print(f"• {os.path.basename(f)}")
             try:
-                out = process(f, notes, a.model, use_ai, a.online, a.fulltext, a.chunk_words, print)
+                out = process(f, notes, a.model, use_ai, a.online, a.fulltext, a.chunk_words, print, a.tag)
                 print(f"  → {out}")
             except Exception as e:  # noqa: BLE001 - keep going with the other PDFs
                 failed += 1

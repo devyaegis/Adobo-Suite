@@ -27,4 +27,11 @@ path = research_note.process(pdf, notes, "llama3.2", use_ai=False, online=False,
 evs = activity.read_events(home)
 assert len(evs) == 1 and evs[0]["kind"] == "source-note" and evs[0]["app"] == "gisa", evs
 assert os.path.normcase(evs[0]["ref"]) == os.path.normcase(path) and path.endswith(".md")
+# --tag (used by Isip) adds the skill to the note's tags and keeps the existing ones; --no-save leaves settings alone
+cfg_before = research_note.load_config()
+assert research_note.main([pdf, "--notes", notes, "--no-ai", "--tag", "statistics", "--no-save"]) == 0
+text = open(path, encoding="utf-8").read()
+import sourcenote as sn  # noqa: E402
+assert sn.read_frontmatter(text)["tags"] == ["source", "statistics"], sn.read_frontmatter(text)
+assert research_note.load_config() == cfg_before
 print("ALL ACTIVITY TESTS PASSED")
