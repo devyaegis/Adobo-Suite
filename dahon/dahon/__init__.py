@@ -68,6 +68,17 @@ class Point:
     def __eq__(self, o):
         return tuple(self) == tuple(o)
 
+    def __mul__(self, m):
+        """The point moved by a Matrix (PyMuPDF: point * matrix)."""
+        m = Matrix(m)
+        return Point(self.x * m.a + self.y * m.c + m.e, self.x * m.b + self.y * m.d + m.f)
+
+    def __add__(self, o):
+        return Point(self.x + o[0], self.y + o[1])
+
+    def __sub__(self, o):
+        return Point(self.x - o[0], self.y - o[1])
+
     def __repr__(self):
         return f"Point({self.x:g}, {self.y:g})"
 
@@ -122,6 +133,18 @@ class Rect:
         o = Rect(o)
         r = Rect(max(self.x0, o.x0), max(self.y0, o.y0), min(self.x1, o.x1), min(self.y1, o.y1))
         return r if not r.is_empty else Rect()
+
+    def __mul__(self, m):
+        """The smallest rect around this one moved by a Matrix (PyMuPDF: rect * matrix)."""
+        if isinstance(m, (int, float)):
+            return Rect(self.x0 * m, self.y0 * m, self.x1 * m, self.y1 * m)
+        pts = [Point(x, y) * m for x in (self.x0, self.x1) for y in (self.y0, self.y1)]
+        return Rect(min(p.x for p in pts), min(p.y for p in pts), max(p.x for p in pts), max(p.y for p in pts))
+
+    def normalize(self) -> "Rect":
+        self.x0, self.x1 = min(self.x0, self.x1), max(self.x0, self.x1)
+        self.y0, self.y1 = min(self.y0, self.y1), max(self.y0, self.y1)
+        return self
 
     def intersects(self, o) -> bool:
         return not (self & o).is_empty
@@ -181,6 +204,26 @@ class Matrix:
     def __getitem__(self, i):
         return tuple(self)[i]
 
+    def __mul__(self, m):
+        """self, then m (PyMuPDF's order)."""
+        m = Matrix(m)
+        return Matrix(self.a * m.a + self.b * m.c, self.a * m.b + self.b * m.d,
+                      self.c * m.a + self.d * m.c, self.c * m.b + self.d * m.d,
+                      self.e * m.a + self.f * m.c + m.e, self.e * m.b + self.f * m.d + m.f)
+
+    def __invert__(self):
+        det = self.a * self.d - self.b * self.c
+        if not det:
+            return Matrix(0, 0, 0, 0, 0, 0)
+        a, b, c, d = self.d / det, -self.b / det, -self.c / det, self.a / det
+        return Matrix(a, b, c, d, -(self.e * a + self.f * c), -(self.e * b + self.f * d))
+
+    def __eq__(self, o):
+        try:
+            return all(abs(x - y) < 1e-9 for x, y in zip(self, Matrix(o)))
+        except (TypeError, ValueError):
+            return False
+
     def __repr__(self):
         return "Matrix(%g, %g, %g, %g, %g, %g)" % tuple(self)
 
@@ -236,6 +279,43 @@ def open(filename=None, stream=None, filetype=None, password=None) -> "Document"
     return Document(filename, stream, filetype, password)
 
 
+PDF_ENCRYPT_KEEP, PDF_ENCRYPT_NONE, PDF_ENCRYPT_RC4_40, PDF_ENCRYPT_RC4_128 = 0, 1, 2, 3
+PDF_ENCRYPT_AES_128, PDF_ENCRYPT_AES_256 = 4, 5
+PDF_PERM_PRINT, PDF_PERM_MODIFY, PDF_PERM_COPY, PDF_PERM_ANNOTATE = 4, 8, 16, 32
+PDF_PERM_FORM, PDF_PERM_ACCESSIBILITY, PDF_PERM_ASSEMBLE, PDF_PERM_PRINT_HQ = 256, 512, 1024, 2048
+TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER, TEXT_ALIGN_RIGHT, TEXT_ALIGN_JUSTIFY = 0, 1, 2, 3
+
+
+def _read(path) -> bytes:
+    with builtins.open(path, "rb") as f:
+        return f.read()
+
+
+def _head(path) -> bytes:
+    with builtins.open(path, "rb") as f:
+        return f.read(8)
+
+
+def _empty_pdf() -> bytes:
+    import io
+
+    import pikepdf
+    buf = io.BytesIO()
+    pikepdf.new().save(buf)
+    return buf.getvalue()
+
+
+def get_text_length(text: str, fontname: str = "helv", fontsize: float = 11, **_ignored) -> float:
+    """Width in points of `text` in a standard font (PyMuPDF's call)."""
+    from .pages import text_length
+    return text_length(text, fontname, fontsize)
+
+
+def paper_rect(name: str = "a4") -> "Rect":
+    from .pages import paper_rect as _paper
+    return _paper(name)
+
+
 def get_pdf_str(s: str) -> str:
     """`s` as PDF string source (for xref_set_key): (literal) when it fits Latin-1, else <FEFF...> UTF-16 hex."""
     try:
@@ -251,15 +331,31 @@ class Document:
     def __init__(self, filename=None, stream=None, filetype=None, password=None):
         if filename is not None and not isinstance(filename, (str, os.PathLike)) and stream is None:
             filename, stream = None, filename                     # open(bytes)
+        blank = filename is None and stream is None
+        if blank:                                                  # open(): a new, empty document
+            stream = _empty_pdf()
         src = bytes(stream) if stream is not None else os.fspath(filename)
         if stream is None and not os.path.isfile(src):
             raise FileNotFoundError(f"no such file: '{src}'")
+        self.is_pdf, self._image = True, None
+        head = src[:8] if isinstance(src, bytes) else _head(src)
+        if head[:8] == b"\x89PNG\r\n\x1a\n" or head[:2] == b"\xff\xd8":   # a picture: shown as a one-page PDF
+            from .pages import image_pdf
+            self._image = src if isinstance(src, bytes) else _read(src)
+            src, self.is_pdf = image_pdf(self._image), False
+        self.needs_pass = False
         try:
-            self._pdfium = self._open_pdfium(src, password)
+            # (PDFium won't open a document without pages: a new one has none until new_page)
+            self._pdfium = None if blank else self._open_pdfium(src, password)
         except _pdfium.PdfiumError as e:
-            raise FileDataError(f"cannot open {'document' if stream is not None else src!r}: {e}") from e
+            if getattr(e, "err_code", None) == _raw.FPDF_ERR_PASSWORD and not password:
+                self._pdfium, self.needs_pass = None, True           # locked: authenticate(password) opens it
+            else:
+                raise FileDataError(f"cannot open {'document' if stream is not None else src!r}: {e}") from e
         self._src, self._password = src, password                # for worker processes
-        self.name = "" if stream is not None else os.path.abspath(src)
+        self._keep_pw = password or None                         # saving keeps the password it was opened with
+        self.is_encrypted = bool(self.needs_pass or password)
+        self.name = "" if stream is not None or filename is None else os.path.abspath(os.fspath(filename))
         self._cache: OrderedDict[int, Page] = OrderedDict()
         self.is_closed = False
         self._ed = None                  # the editable (pikepdf) side, made on the first edit (see edit.py)
@@ -275,11 +371,26 @@ class Document:
             pdf.init_forms()                           # form fields are drawn by PDFium's form layer, which must
         return pdf                                     # exist before any page is loaded
 
+    def authenticate(self, password: str) -> int:
+        """Open a locked document with its password: non-zero if the password was right (PyMuPDF's call)."""
+        if not self.needs_pass:
+            return 1
+        try:
+            self._pdfium = self._open_pdfium(self._src, password)
+        except _pdfium.PdfiumError:
+            return 0
+        self._password = self._keep_pw = password
+        self.needs_pass = False
+        return 2
+
     @property
     def _pdf(self):
         """PDFium's document, reopened from the edited state first if there were edits."""
         if self._stale:
             self._sync()
+        if self._pdfium is None:
+            raise ValueError("document is locked: authenticate(password) first" if self.needs_pass else
+                             "document has no pages")
         return self._pdfium
 
     # -- editing (see edit.py)
@@ -299,7 +410,8 @@ class Document:
         self._cache.clear()
         old = self._pdfium
         self._pdfium = self._open_pdfium(data, None)   # the edited state is already decrypted
-        old.close()
+        if old is not None:
+            old.close()
         self._src, self._password = data, None
         self._gen += 1
         self._stale = False
@@ -308,30 +420,105 @@ class Document:
     def is_dirty(self) -> bool:
         return self._ed is not None
 
-    def tobytes(self, **_ignored) -> bytes:
-        """The document as PDF bytes: the edited state, or the bytes it was opened from."""
-        if self._ed is not None:
-            return self._ed.tobytes()
-        if isinstance(self._src, bytes):
+    def tobytes(self, encryption: int = 0, user_pw: str = "", owner_pw: str = "", permissions: int = -1,
+                use_objstms: int = 0, **_ignored) -> bytes:
+        """The document as PDF bytes (PyMuPDF's call): the edited state, or the bytes it was opened from.
+        encryption=PDF_ENCRYPT_AES_256 (etc.) with user_pw / owner_pw / permissions protects it; PDF_ENCRYPT_NONE
+        takes a password off; the default keeps it as it was opened. use_objstms=1 packs objects (smaller files)."""
+        if self._ed is None and encryption == PDF_ENCRYPT_KEEP and not use_objstms:
+            return _read(self._src) if not isinstance(self._src, bytes) else self._src
+        if encryption == PDF_ENCRYPT_KEEP and not use_objstms and not self._keep_pw:
+            # the edited state, written once: the same bytes PDFium reopens from (an edit, then an undo snapshot,
+            # then drawing costs one write, not two)
+            if self._stale:
+                self._sync()
             return self._src
-        with builtins.open(self._src, "rb") as f:
-            return f.read()
+        from .pages import to_bytes
+        return to_bytes(self, encryption=encryption, user_pw=user_pw, owner_pw=owner_pw, permissions=permissions,
+                        use_objstms=use_objstms)
 
-    def save(self, path, **_ignored):
-        data = self.tobytes()
+    def save(self, path, **kwargs):
+        data = self.tobytes(**kwargs)
         with builtins.open(path, "wb") as f:
             f.write(data)
 
+    def convert_to_pdf(self, *_args, **_kw) -> bytes:
+        """The document as PDF bytes (a picture becomes a one-page PDF)."""
+        return self.tobytes()
+
+    # -- pages: reorder, delete, copy, insert (see pages.py)
+    def select(self, order):
+        from .pages import select
+        select(self, list(order))
+
+    def delete_pages(self, *args, **kw):
+        from .pages import delete_pages
+        delete_pages(self, *args, **kw)
+
+    def delete_page(self, pno: int = -1):
+        self.delete_pages([pno])
+
+    def fullcopy_page(self, pno: int, to: int = -1):
+        from .pages import copy_page
+        copy_page(self, pno, to)
+
+    copy_page = fullcopy_page
+
+    def move_page(self, pno: int, to: int = -1):
+        from .pages import move_page
+        move_page(self, pno, to)
+
+    def new_page(self, pno: int = -1, width: float = 595, height: float = 842) -> "Page":
+        from .pages import new_page
+        return self[new_page(self, pno, width, height)]
+
+    def insert_pdf(self, docsrc, from_page: int = -1, to_page: int = -1, start_at: int = -1, rotate: int = -1,
+                   **kw):
+        from .pages import insert_pdf
+        insert_pdf(self, docsrc, from_page, to_page, start_at, rotate, **kw)
+
+    def insert_file(self, infile, from_page: int = -1, to_page: int = -1, start_at: int = -1, **kw):
+        src = infile if isinstance(infile, Document) else open(infile)
+        self.insert_pdf(src, from_page, to_page, start_at, **kw)
+
+    def set_metadata(self, meta: dict):
+        from .pages import set_metadata
+        set_metadata(self, meta)
+
+    def bake(self, annots: bool = True, widgets: bool = True):
+        from .pages import bake
+        bake(self, annots, widgets)
+
+    def get_toc(self, simple: bool = True) -> list:
+        """The outline: [[level, title, page number (from 1, -1 if none)], ...]."""
+        out = []
+        for item in self._pdf.get_toc():
+            dest = item.get_dest()
+            idx = dest.get_index() if dest is not None else None
+            out.append([item.level + 1, item.get_title(), (idx + 1) if idx is not None else -1])
+        return out
+
+    def xref_stream(self, xref: int) -> bytes:
+        return bytes(self._xref(xref).read_bytes())
+
+    def update_stream(self, xref: int, data: bytes, **_ignored):
+        self._xref(xref).write(bytes(data))
+        self._edited()
+
+    def xref_length(self) -> int:
+        return len(self._editable().pdf.objects) + 1
+
     # -- PyMuPDF surface
-    page_count = property(lambda s: len(s._pdf))
-    is_pdf = True
-    needs_pass = False
+    page_count = property(lambda s: 0 if s.needs_pass or (s._pdfium is None and not s._stale) else len(s._pdf))
 
     @property
     def metadata(self) -> dict:
+        if self.needs_pass:
+            return {}
         raw = self._pdf.get_metadata_dict(skip_empty=False)
         v = self._pdf.get_version()
-        out = {"format": "PDF %.1f" % (v / 10) if v else "PDF", "encryption": None, "trapped": ""}
+        out = {"format": "PDF %.1f" % (v / 10) if v else "PDF", "encryption": "Standard" if self._keep_pw else None,
+               "trapped": ""}
         out.update({_META[k]: (raw.get(k) or "") for k in _META})
         return out
 
@@ -859,6 +1046,36 @@ class Page:
     @property
     def mediabox(self) -> Rect:
         return Rect(*self._page.get_mediabox())
+
+    @property
+    def rotation_matrix(self) -> Matrix:
+        """Unrotated page coordinates -> the page as shown (PyMuPDF's)."""
+        l, b, r, t = self._box
+        w, h = r - l, t - b
+        return {0: Matrix(1, 0, 0, 1, 0, 0), 90: Matrix(0, 1, -1, 0, h, 0), 180: Matrix(-1, 0, 0, -1, w, h),
+                270: Matrix(0, -1, 1, 0, 0, w)}[self._rot]
+
+    @property
+    def derotation_matrix(self) -> Matrix:
+        """The page as shown -> unrotated page coordinates."""
+        return ~self.rotation_matrix
+
+    def set_rotation(self, rotation: int):
+        from .pages import set_rotation
+        set_rotation(self, rotation)
+
+    def insert_text(self, point, text, **kw) -> int:
+        """Text in a standard font, its first baseline at `point` (see pages.insert_text)."""
+        from .pages import insert_text
+        return insert_text(self, point, text, **kw)
+
+    def insert_textbox(self, rect, text, **kw) -> float:
+        from .pages import insert_textbox
+        return insert_textbox(self, rect, text, **kw)
+
+    def draw_rect(self, rect, **kw):
+        from .pages import draw_rect
+        draw_rect(self, rect, **kw)
 
     def _close(self):
         """Let go of PDFium's page and everything read from it (the document changed, or is closing)."""

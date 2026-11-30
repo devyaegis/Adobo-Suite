@@ -1,0 +1,527 @@
+"""Dahon's page tools, on the editable (pikepdf) side: reorder, delete, copy, insert, rotate and merge pages; write
+text and rectangles onto pages (page numbers, watermarks, white-out); document info; saving with a password.
+
+The calls are PyMuPDF's (doc.select, doc.insert_pdf, page.insert_text, doc.save(encryption=...), ...), and so are
+their coordinates and their results, which tests/pages_test.py checks against PyMuPDF.
+"""
+from __future__ import annotations
+
+import io
+import math
+
+import pikepdf
+from pikepdf import Array, Dictionary, Name
+
+from .edit import _f, _rgb_ops, Geometry, text_width, wrap, _pdf_text
+
+# PyMuPDF's short font names -> the standard PDF fonts, with MuPDF's ascender / descender for each
+FONTS = {"helv": "Helvetica", "hebo": "Helvetica-Bold", "heit": "Helvetica-Oblique", "hebi": "Helvetica-BoldOblique",
+         "tiro": "Times-Roman", "tibo": "Times-Bold", "tiit": "Times-Italic", "tibi": "Times-BoldItalic",
+         "cour": "Courier", "cobo": "Courier-Bold", "coit": "Courier-Oblique", "cobi": "Courier-BoldOblique"}
+METRICS = {"Helvetica": (1.075, -0.299), "Helvetica-Bold": (1.07, -0.307), "Helvetica-Oblique": (1.07, -0.284),
+           "Helvetica-BoldOblique": (1.073, -0.309), "Times-Roman": (1.053, -0.281), "Times-Bold": (1.044, -0.341),
+           "Times-Italic": (0.951, -0.27), "Times-BoldItalic": (0.972, -0.324), "Courier": (0.932, -0.317),
+           "Courier-Bold": (1.007, -0.393), "Courier-Oblique": (0.92, -0.317), "Courier-BoldOblique": (0.997, -0.393)}
+PAPER = {"a3": (842, 1191), "a4": (595, 842), "a5": (420, 595), "b4": (709, 1001), "b5": (499, 709),
+         "letter": (612, 792), "legal": (612, 1008), "tabloid": (792, 1224), "ledger": (1224, 792)}
+
+
+def font_of(fontname: str) -> tuple[str, str]:
+    """(resource name, standard font) for a PyMuPDF font name ("helv", "Helvetica", "tibo", ...)."""
+    n = (fontname or "helv").strip()
+    low = n.lower()
+    if low in FONTS:
+        return low, FONTS[low]
+    for short, full in FONTS.items():
+        if full.lower() == low:
+            return short, full
+    if low in ("times", "times-roman", "serif"):
+        return "tiro", "Times-Roman"
+    if low in ("courier", "mono", "monospace"):
+        return "cour", "Courier"
+    return "helv", "Helvetica"
+
+
+def text_length(text: str, fontname: str = "helv", fontsize: float = 11) -> float:
+    return text_width(text, font_of(fontname)[1], fontsize)
+
+
+def paper_rect(name: str = "a4"):
+    from . import Rect
+    n = (name or "a4").lower()
+    landscape = n.endswith("-l")
+    w, h = PAPER.get(n[:-2] if n.endswith(("-l", "-p")) else n, PAPER["a4"])
+    return Rect(0, 0, h, w) if landscape else Rect(0, 0, w, h)
+
+
+# ------------------------------------------------------------------ page order
+def _pages(doc):
+    return doc._editable().pdf.pages
+
+
+def _norm(doc, i: int) -> int:
+    n = len(_pages(doc))
+    if i < 0:
+        i += n
+    if not 0 <= i < n:
+        raise IndexError(f"page {i} not in document")
+    return i
+
+
+def _fresh_copy(pdf, obj):
+    """A copy of a page object: its own dictionary, contents and annotations; resources stay shared."""
+    new = Dictionary({k: obj[k] for k in obj.keys() if k not in ("/Contents", "/Annots", "/Parent")})
+    contents = obj.get("/Contents")
+    if contents is not None:
+        streams = contents if isinstance(contents, Array) else [contents]
+        copies = []
+        for s in streams:
+            c = pikepdf.Stream(pdf, s.read_raw_bytes())
+            for k in s.keys():
+                if k != "/Length":
+                    c[k] = s[k]
+            copies.append(pdf.make_indirect(c))
+        new.Contents = Array(copies) if isinstance(contents, Array) else copies[0]
+    ref = pdf.make_indirect(new)
+    annots = obj.get("/Annots")
+    if annots is not None:
+        mapping, out = {}, []
+        for a in annots:
+            if not isinstance(a, Dictionary):
+                continue
+            c = pdf.make_indirect(Dictionary({k: a[k] for k in a.keys()}))
+            c.P = ref
+            if "/NM" in c:
+                import uuid
+                c.NM = pikepdf.String("dahon-" + uuid.uuid4().hex[:12])
+            mapping[a.objgen] = c
+            out.append(c)
+        for c in out:                                   # keep note <-> pop-up links inside the copy
+            for key in ("/Popup", "/Parent", "/IRT"):
+                v = c.get(key)
+                if v is not None and v.objgen in mapping:
+                    c[key] = mapping[v.objgen]
+        ref.Annots = Array(out)
+    return ref
+
+
+def select(doc, order):
+    """Keep only the pages in `order`, in that order (a page may appear more than once)."""
+    pdf = doc._editable().pdf
+    n = len(pdf.pages)
+    order = [i + n if i < 0 else i for i in order]
+    if any(not 0 <= i < n for i in order):
+        raise ValueError("bad page numbers in select")
+    objs = [pdf.pages[i].obj for i in range(n)]
+    seen, wanted = set(), []
+    for i in order:
+        if i in seen:
+            wanted.append(_fresh_copy(pdf, objs[i]))
+        else:
+            seen.add(i)
+            wanted.append(objs[i])
+    for _ in range(n):
+        del pdf.pages[-1]
+    for o in wanted:
+        pdf.pages.append(pikepdf.Page(o))
+    doc._edited()
+
+
+def delete_pages(doc, *args, **kw):
+    """delete_pages([2, 5]), delete_pages(from_page=2, to_page=5), delete_pages(2, 5) or delete_pages(2)."""
+    n = len(_pages(doc))
+    if args and isinstance(args[0], (list, tuple, set, range)):
+        gone = {_norm(doc, i) for i in args[0]}
+    else:
+        a = kw.get("from_page", args[0] if args else -1)
+        b = kw.get("to_page", args[1] if len(args) > 1 else (a if args or "from_page" in kw else -1))
+        a, b = (n - 1 if a == -1 else a), (n - 1 if b == -1 else b)
+        a, b = min(a, b), max(a, b)
+        gone = {_norm(doc, i) for i in range(a, b + 1)}
+    pdf = doc._editable().pdf
+    for i in sorted(gone, reverse=True):                 # in place: much quicker than rebuilding a long book
+        del pdf.pages[i]
+    doc._edited()
+
+
+def copy_page(doc, pno: int, to: int = -1, full: bool = True):
+    """A copy of page `pno` put before page `to` (-1: at the end). PyMuPDF's fullcopy_page."""
+    pdf = doc._editable().pdf
+    src = pdf.pages[_norm(doc, pno)].obj
+    ref = _fresh_copy(pdf, src)
+    page = pikepdf.Page(ref)
+    if to == -1 or to >= len(pdf.pages):
+        pdf.pages.append(page)
+    else:
+        pdf.pages.insert(to, page)
+    doc._edited()
+
+
+def move_page(doc, pno: int, to: int = -1):
+    pdf = doc._editable().pdf
+    n = len(pdf.pages)
+    pno = _norm(doc, pno)
+    at = n - 1 if to == -1 or to >= n else (to if to <= pno else to - 1)
+    if at == pno:
+        return
+    obj = pdf.pages[pno].obj
+    del pdf.pages[pno]
+    if at >= len(pdf.pages):
+        pdf.pages.append(pikepdf.Page(obj))
+    else:
+        pdf.pages.insert(at, pikepdf.Page(obj))
+    doc._edited()
+
+
+def new_page(doc, pno: int = -1, width: float = 595, height: float = 842):
+    pdf = doc._editable().pdf
+    obj = pdf.make_indirect(Dictionary(Type=Name.Page, MediaBox=Array([0, 0, width, height]),
+                                       Resources=Dictionary(), Contents=pdf.make_stream(b"")))
+    page = pikepdf.Page(obj)
+    n = len(pdf.pages)
+    if pno == -1 or pno >= n:
+        pdf.pages.append(page)
+        at = n
+    else:
+        pdf.pages.insert(pno, page)
+        at = pno
+    doc._edited()
+    return at
+
+
+def insert_pdf(doc, src, from_page: int = -1, to_page: int = -1, start_at: int = -1, rotate: int = -1, **_ignored):
+    """Copy pages from_page..to_page (backwards if from_page > to_page) of `src` (a Document) before start_at."""
+    pdf = doc._editable().pdf
+    other = src._ed.pdf if (src._ed is not None and src is not doc) else pikepdf.open(
+        io.BytesIO(src._ed.tobytes() if src._ed is not None else src.tobytes()), password=src._keep_pw or "")
+    n = len(other.pages)
+    a = 0 if from_page == -1 else from_page
+    b = n - 1 if to_page == -1 else to_page
+    a, b = max(0, min(a, n - 1)), max(0, min(b, n - 1))
+    idx = list(range(a, b + 1)) if a <= b else list(range(a, b - 1, -1))
+    at = len(pdf.pages) if start_at == -1 or start_at >= len(pdf.pages) else start_at
+    for k, i in enumerate(idx):
+        pdf.pages.insert(at + k, other.pages[i])
+        if rotate in (0, 90, 180, 270):
+            pdf.pages[at + k].obj.Rotate = rotate
+    doc._edited()
+
+
+def set_rotation(page, r: int):
+    r = int(r) % 360
+    if r % 90:
+        raise ValueError("rotation must be a multiple of 90")
+    page._edit_obj().Rotate = r
+    page.parent._edited()
+
+
+# ------------------------------------------------------------------ drawing onto pages
+def _wrapped(page):
+    """Protect what's added from the page's own drawing state: its content goes inside q ... Q (once)."""
+    ed = page.parent._editable()
+    obj = page._edit_obj()
+    done = getattr(ed, "_wrapped", None)
+    if done is None:
+        done = ed._wrapped = set()
+    if obj.objgen in done:
+        return obj
+    p = pikepdf.Page(obj)
+    if obj.get("/Contents") is not None:
+        p.contents_add(ed.pdf.make_stream(b"q\n"), prepend=True)
+        p.contents_add(ed.pdf.make_stream(b"\nQ\n"), prepend=False)
+    done.add(obj.objgen)
+    return obj
+
+
+def _resource(obj, kind: str, prefix: str, value) -> str:
+    """Put `value` in the page's resources under a free name; returns the name (without /)."""
+    res = obj.get("/Resources")
+    if res is None:
+        res = obj.Resources = Dictionary()
+    elif res.is_indirect:                                # shared with other pages: give this page its own
+        res = obj.Resources = Dictionary({k: res[k] for k in res.keys()})
+    sub = res.get("/" + kind)
+    if sub is None:
+        sub = res["/" + kind] = Dictionary()
+    elif sub.is_indirect:
+        sub = res["/" + kind] = Dictionary({k: sub[k] for k in sub.keys()})
+    for k in sub.keys():                                 # the same thing already there: reuse its name
+        v = sub[k]
+        if kind == "Font" and isinstance(value, Dictionary) and isinstance(v, Dictionary) and \
+                str(v.get("/BaseFont")) == str(value.get("/BaseFont")) and str(v.get("/Subtype")) == "/Type1" \
+                and k[1:].startswith(prefix):
+            return k[1:]
+    name, n = prefix, 0
+    while ("/" + name) in sub:
+        n += 1
+        name = f"{prefix}{n}"
+    sub["/" + name] = value
+    return name
+
+
+def _font_ref(page, fontname: str) -> tuple[str, str]:
+    short, font = font_of(fontname)
+    pdf = page.parent._editable().pdf
+    fdict = Dictionary(Type=Name.Font, Subtype=Name.Type1, BaseFont=Name("/" + font), Encoding=Name.WinAnsiEncoding)
+    obj = page._edit_obj()
+    return _resource(obj, "Font", short, pdf.make_indirect(fdict)), font
+
+
+def _gs_name(page, fill_opacity: float, stroke_opacity: float) -> str | None:
+    if fill_opacity >= 1 and stroke_opacity >= 1:
+        return None
+    gs = Dictionary(Type=Name.ExtGState, ca=max(0.0, float(fill_opacity)), CA=max(0.0, float(stroke_opacity)))
+    return _resource(page._edit_obj(), "ExtGState", "fitzca", gs)
+
+
+def _add(page, content: str, overlay: bool = True):
+    obj = _wrapped(page)
+    pdf = page.parent._editable().pdf
+    pikepdf.Page(obj).contents_add(pdf.make_stream(("\nq\n" + content + "\nQ\n").encode("latin-1")),
+                                   prepend=not overlay)
+    page.parent._edited()
+
+
+def _rot_matrix(deg: float) -> tuple:
+    t = math.radians(deg)
+    c, s = round(math.cos(t), 12), round(math.sin(t), 12)
+    return c, s, -s, c
+
+
+def insert_text(page, point, text, fontsize: float = 11, fontname: str = "helv", color=None, rotate: int = 0,
+                fill_opacity: float = 1, stroke_opacity: float = 1, overlay: bool = True, fontfile=None,
+                lineheight=None, **_ignored) -> int:
+    """Write `text` with its first baseline starting at `point` (PyMuPDF coordinates), turned `rotate` degrees
+    anticlockwise; more lines (\\n) follow below it. Standard fonts only. Returns the number of lines."""
+    if fontfile:
+        raise NotImplementedError("Dahon writes text in the standard PDF fonts only (no fontfile yet)")
+    g = Geometry(page._edit_obj())
+    name, font = _font_ref(page, fontname)
+    asc, desc = METRICS[font]
+    step = fontsize * (lineheight if lineheight else (asc - desc))
+    x, y = g.pdf(*point)
+    a, b, c, d = _rot_matrix(rotate)
+    gs = _gs_name(page, fill_opacity, stroke_opacity)
+    ops = [f"/{gs} gs" if gs else "", "BT", f"/{name} {_f(fontsize)} Tf", _rgb_ops(color or (0, 0, 0), False)]
+    lines = text.split("\n")
+    for k, line in enumerate(lines):
+        # each next line moves along the text's own "down" (perpendicular to its direction)
+        lx, ly = x + k * step * b, y - k * step * a
+        ops.append(f"{_f(a)} {_f(b)} {_f(c)} {_f(d)} {_f(lx)} {_f(ly)} Tm {_pdf_text(line)} Tj")
+    ops.append("ET")
+    _add(page, "\n".join(o for o in ops if o), overlay)
+    return len(lines)
+
+
+def _box_frame(rect_pdf, rotate: int):
+    """(width, height as the text sees it, matrix from the box's own frame (top left as read, y down) to PDF)."""
+    x0, y0, x1, y1 = rect_pdf
+    rot = int(rotate) % 360
+    if rot in (90, 270):
+        bw, bh = y1 - y0, x1 - x0
+    else:
+        bw, bh = x1 - x0, y1 - y0
+    m = {0: (1, 0, 0, -1, x0, y1), 90: (0, 1, 1, 0, x0, y0), 180: (-1, 0, 0, 1, x1, y0),
+         270: (0, -1, -1, 0, x1, y1)}[rot]
+    return bw, bh, m
+
+
+def insert_textbox(page, rect, text, fontsize: float = 11, fontname: str = "helv", color=None, align: int = 0,
+                   rotate: int = 0, fill_opacity: float = 1, stroke_opacity: float = 1, overlay: bool = True,
+                   lineheight=None, fontfile=None, **_ignored) -> float:
+    """Write `text` wrapped into `rect` (PyMuPDF coordinates) like PyMuPDF: first baseline at the top plus the font's
+    ascender, lines (ascender - descender) apart. Returns the height left over; if it's negative the text didn't fit
+    and nothing was written (PyMuPDF's rule)."""
+    from . import Rect
+    if fontfile:
+        raise NotImplementedError("Dahon writes text in the standard PDF fonts only (no fontfile yet)")
+    if int(rotate) % 90:
+        raise ValueError("rotate must be a multiple of 90")
+    g = Geometry(page._edit_obj())
+    r = g.rect_pdf(Rect(rect))
+    rect_pdf = (min(r[0], r[2]), min(r[1], r[3]), max(r[0], r[2]), max(r[1], r[3]))
+    _, font = font_of(fontname)
+    asc, desc = METRICS[font]
+    step = fontsize * (lineheight if lineheight else (asc - desc))
+    bw, bh, m = _box_frame(rect_pdf, rotate)
+    lines = wrap(text, font, fontsize, bw)
+    used = len(lines) * step - desc * fontsize
+    spare = bh - used
+    if spare < -1e-3:
+        return spare
+    name, _ = _font_ref(page, fontname)
+    gs = _gs_name(page, fill_opacity, stroke_opacity)
+    ops = [f"/{gs} gs" if gs else "", " ".join(_f(v) for v in m) + " cm", "BT", f"/{name} {_f(fontsize)} Tf",
+           _rgb_ops(color or (0, 0, 0), False)]
+    for k, line in enumerate(lines):
+        w = text_width(line, font, fontsize)
+        x = {1: (bw - w) / 2, 2: bw - w}.get(int(align), 0)
+        y = asc * fontsize + k * step
+        ops.append(f"1 0 0 -1 {_f(x)} {_f(y)} Tm {_pdf_text(line)} Tj")
+    ops.append("ET")
+    _add(page, "\n".join(o for o in ops if o), overlay)
+    return spare
+
+
+def draw_rect(page, rect, color=None, fill=None, width: float = 1, overlay: bool = True, fill_opacity: float = 1,
+              stroke_opacity: float = 1, dashes=None, **_ignored):
+    from . import Rect
+    g = Geometry(page._edit_obj())
+    r = g.rect_pdf(Rect(rect))
+    x0, y0, x1, y1 = min(r[0], r[2]), min(r[1], r[3]), max(r[0], r[2]), max(r[1], r[3])
+    if color is None and fill is None:
+        return
+    gs = _gs_name(page, fill_opacity, stroke_opacity)
+    ops = [f"/{gs} gs" if gs else ""]
+    if fill is not None:
+        ops.append(_rgb_ops(fill, False))
+    if color is not None:
+        ops.append(_rgb_ops(color, True) + f"\n{_f(width)} w")
+        if dashes:
+            ops.append(str(dashes) + " d")
+    ops.append(f"{_f(x0)} {_f(y0)} {_f(x1 - x0)} {_f(y1 - y0)} re")
+    ops.append("B" if fill is not None and color is not None else "f" if fill is not None else "S")
+    _add(page, "\n".join(o for o in ops if o), overlay)
+
+
+# ------------------------------------------------------------------ document info, flattening, saving
+_INFO = {"title": "/Title", "author": "/Author", "subject": "/Subject", "keywords": "/Keywords",
+         "creator": "/Creator", "producer": "/Producer", "creationDate": "/CreationDate", "modDate": "/ModDate"}
+
+
+def set_metadata(doc, meta: dict):
+    pdf = doc._editable().pdf
+    info = pdf.trailer.get("/Info")
+    if info is None:
+        info = pdf.trailer.Info = pdf.make_indirect(Dictionary())
+    for k, key in _INFO.items():
+        if k not in meta:
+            continue
+        v = meta[k]
+        if v:
+            info[key] = pikepdf.String(str(v))
+        elif key in info:
+            del info[key]
+    doc._edited()
+
+
+def bake(doc, annots: bool = True, widgets: bool = True):
+    """Make annotations (and form fields) part of the page: they can no longer be changed."""
+    pdf = doc._editable().pdf
+    if widgets and "/AcroForm" in pdf.Root:
+        try:
+            pdf.generate_appearance_streams()
+        except Exception:                                # noqa: BLE001 - keep the appearances there are
+            pass
+    mode = "all" if annots and widgets else "screen" if annots else "all"
+    if annots and not widgets:
+        # flatten everything but form fields: hide widgets from qpdf, put them back afterwards
+        kept = {}
+        for i, p in enumerate(pdf.pages):
+            arr = p.obj.get("/Annots")
+            if arr is None:
+                continue
+            kept[i] = [a for a in arr if str(a.get("/Subtype", "")) == "/Widget"]
+            p.obj.Annots = Array([a for a in arr if str(a.get("/Subtype", "")) != "/Widget"])
+        pdf.flatten_annotations("all")
+        for i, ws in kept.items():
+            if ws:
+                pdf.pages[i].obj.Annots = Array(ws)
+    elif annots or widgets:
+        pdf.flatten_annotations(mode)
+        if widgets and "/AcroForm" in pdf.Root:
+            del pdf.Root["/AcroForm"]
+    for p in pdf.pages:                                  # pop-ups belonged to annotations that are gone
+        arr = p.obj.get("/Annots")
+        if arr is not None:
+            left = [a for a in arr if str(a.get("/Subtype", "")) != "/Popup"]
+            if left:
+                p.obj.Annots = Array(left)
+            else:
+                del p.obj["/Annots"]
+    doc._edited()
+
+
+ENCRYPT_KEEP, ENCRYPT_NONE, ENCRYPT_RC4_40, ENCRYPT_RC4_128, ENCRYPT_AES_128, ENCRYPT_AES_256 = 0, 1, 2, 3, 4, 5
+
+
+def _permissions(bits: int) -> pikepdf.Permissions:
+    if bits is None or bits == -1:
+        return pikepdf.Permissions()
+    on = lambda b: bool(bits & b)                         # noqa: E731
+    return pikepdf.Permissions(
+        accessibility=on(512), extract=on(16), modify_annotation=on(32), modify_assembly=on(1024),
+        modify_form=on(256), modify_other=on(8), print_lowres=on(4), print_highres=on(2048))
+
+
+def to_bytes(doc, encryption: int = ENCRYPT_KEEP, user_pw: str = "", owner_pw: str = "", permissions: int = -1,
+             garbage: int = 0, use_objstms: int = 0, **_ignored) -> bytes:
+    """The document as PDF bytes, optionally with a password (AES-256 by default for any encryption asked for)."""
+    pdf = doc._editable().pdf
+    kw = {"compress_streams": True}
+    kw["object_stream_mode"] = (pikepdf.ObjectStreamMode.generate if use_objstms
+                                else pikepdf.ObjectStreamMode.preserve)
+    if encryption == ENCRYPT_NONE:
+        kw["encryption"] = False
+    elif encryption and encryption != ENCRYPT_KEEP:
+        r, aes = {ENCRYPT_RC4_40: (2, False), ENCRYPT_RC4_128: (3, False), ENCRYPT_AES_128: (4, True)}.get(
+            encryption, (6, True))
+        kw["encryption"] = pikepdf.Encryption(user=user_pw or "", owner=owner_pw or user_pw or "", R=r, aes=aes,
+                                              allow=_permissions(permissions))
+    elif doc._keep_pw:                                   # keep the password it was opened with
+        kw["encryption"] = pikepdf.Encryption(user=doc._keep_pw, owner=doc._keep_pw, R=6)
+    else:
+        kw["encryption"] = False
+    buf = io.BytesIO()
+    pdf.save(buf, **kw)
+    return buf.getvalue()
+
+
+# ------------------------------------------------------------------ pictures as documents
+def image_pdf(data: bytes) -> bytes:
+    """A one-page PDF showing a PNG or JPEG at 96 dpi (as MuPDF converts pictures without a resolution)."""
+    from .edit import _jpeg_size, _png, image_xobject
+    pdf = pikepdf.new()
+    if data[:2] == b"\xff\xd8":
+        w, h, _ = _jpeg_size(data)
+    else:
+        w, h = _png(data)[:2]
+    dpi = _png_dpi(data) or _jpeg_dpi(data) or 96
+    pw, ph = w * 72 / dpi[0] if isinstance(dpi, tuple) else w * 72 / dpi, \
+        h * 72 / dpi[1] if isinstance(dpi, tuple) else h * 72 / dpi
+    img = image_xobject(pdf, data)
+    content = pdf.make_stream(f"q {_f(pw)} 0 0 {_f(ph)} 0 0 cm /Im0 Do Q".encode())
+    page = pdf.make_indirect(Dictionary(Type=Name.Page, MediaBox=Array([0, 0, pw, ph]), Contents=content,
+                                        Resources=Dictionary(XObject=Dictionary(Im0=img))))
+    pdf.pages.append(pikepdf.Page(page))
+    buf = io.BytesIO()
+    pdf.save(buf)
+    return buf.getvalue()
+
+
+def _png_dpi(data: bytes):
+    import struct
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        return None
+    pos = 8
+    while pos + 8 <= len(data):
+        n, tag = struct.unpack(">I4s", data[pos:pos + 8])
+        if tag == b"pHYs" and n == 9:
+            x, y, unit = struct.unpack(">IIB", data[pos + 8:pos + 17])
+            if unit == 1 and x and y:
+                return (round(x * 0.0254), round(y * 0.0254))
+        if tag in (b"IDAT", b"IEND"):
+            return None
+        pos += 12 + n
+    return None
+
+
+def _jpeg_dpi(data: bytes):
+    if data[:2] != b"\xff\xd8" or data[6:11] != b"JFIF\x00":
+        return None
+    unit, x, y = data[13], int.from_bytes(data[14:16], "big"), int.from_bytes(data[16:18], "big")
+    if unit == 1 and x and y:
+        return (x, y)
+    if unit == 2 and x and y:
+        return (round(x * 2.54), round(y * 2.54))
+    return None

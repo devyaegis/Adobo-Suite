@@ -96,7 +96,10 @@ class Editable:
     def tobytes(self) -> bytes:
         import io
         buf = io.BytesIO()
-        self.pdf.save(buf, object_stream_mode=pikepdf.ObjectStreamMode.preserve, compress_streams=True)
+        # PDFium reopens this without a password: the edited state is kept decrypted (saving can encrypt again)
+        self.pdf.save(buf, object_stream_mode=pikepdf.ObjectStreamMode.preserve, compress_streams=True,
+                      stream_decode_level=pikepdf.StreamDecodeLevel.none,      # copy streams as they are
+                      encryption=False)
         return buf.getvalue()
 
 

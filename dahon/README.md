@@ -26,7 +26,9 @@ text as plain text, words, blocks or spans with font sizes (`dict`); search; ima
 drawing pages (`page.get_pixmap(matrix=dahon.Matrix(s, s) | dpi=, alpha=, annots=, clip=)`, form fields
 included); text recognition for scans (`dahon.ocr`, with the Tesseract program); `Rect`, `Quad`, `Point`, `Matrix`,
 `Pixmap` and the `TEXT_*` flags.
-**Not in (yet):** editing and saving PDFs. Kulo still uses PyMuPDF for those.
+**Editing (in progress):** annotations, text boxes and image stamps; page tools; document info; passwords; see
+Editing below. **Not in (yet):** removing text (redaction, editing a line), form filling, Kulo's OCR text layer.
+Kulo still uses PyMuPDF until those are done.
 
 **Drawing** is checked by `python dahon/tests/render_test.py [your.pdf ...]`: same image sizes as PyMuPDF, the same
 picture within anti-aliasing (compared over 8 x 8 pixel blocks), rotated and cropped pages, clips, transparency,
@@ -97,3 +99,18 @@ Appearances are drawn here, matching MuPDF's. `annot.get_pixmap()` draws one ann
 so it composes into the page drawing exactly (Kulo's edit previews). Checked by `python dahon/tests/edit_test.py`:
 PyMuPDF reads Dahon's annotations back the same as its own, they look the same, and drawn-alone + composed equals the
 page drawing to within 3/255, rotated pages included.
+
+Text boxes (`page.add_freetext_annot`, rich text with a CSS-like style, in the standard PDF fonts; Charis is shown in
+Times) and image stamps (`page.add_stamp_annot(rect, stamp=png_or_jpeg_bytes)`) are drawn the same way, and
+`doc.xref_get_key` / `xref_set_key` / `xref_object` / `xref_stream` / `update_stream` reach any object by number.
+
+**Pages and documents** (`python dahon/tests/pages_test.py` runs Kulo's page tools through both libraries and compares
+the files): `doc.select`, `delete_pages`, `fullcopy_page` (the copy gets its own annotations), `move_page`,
+`new_page`, `insert_pdf`, `insert_file`; `page.set_rotation`; `page.insert_text`, `insert_textbox`, `draw_rect` in
+the standard fonts (page numbers, watermarks, white-out; `rotation_matrix` / `derotation_matrix` as PyMuPDF's);
+`doc.set_metadata`, `get_toc`, `bake()` (flatten); `doc.save` / `tobytes` with `encryption=PDF_ENCRYPT_AES_256`,
+`user_pw`, `owner_pw`, `permissions` (or `PDF_ENCRYPT_NONE` to take a password off; by default a document opened with
+a password keeps it); locked files open with `needs_pass` and `authenticate(password)`; PNG and JPEG pictures open
+as one-page documents (`is_pdf` False, `convert_to_pdf()`). `dahon.open()` makes a new, empty document.
+On a 900-page, 199 MB book, deleting or moving a page takes a few milliseconds; the next drawing writes the document
+once (about a second there), and that same write is what `tobytes()` returns, so an undo snapshot costs nothing more.
