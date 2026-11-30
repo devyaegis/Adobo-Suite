@@ -14,6 +14,7 @@ PY=.venv/bin/python
 $PY -m pip install --upgrade pip
 # Kulo's package used to be called "pagbabasa", "adobo" and "folio"; drop an old install so the new path is used
 $PY -m pip uninstall -y pagbabasa folio adobo >/dev/null 2>&1 || true
+$PY -m pip install -e ./dahon
 $PY -m pip install -e ./kulo
 grep -Ev '^[[:space:]]*(kulo|pagbabasa|adobo|folio)' hain/requirements.txt > .venv/write-reqs.txt
 $PY -m pip install -r .venv/write-reqs.txt

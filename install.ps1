@@ -22,6 +22,7 @@ Invoke-Step "update pip" { & $Py -m pip install --upgrade pip }
 $ErrorActionPreference = "Continue"     # pip warns on stderr when a package isn't installed
 & $Py -m pip uninstall -y -q pagbabasa folio adobo 2>&1 | Out-Null
 $ErrorActionPreference = "Stop"
+Invoke-Step "install Dahon" { & $Py -m pip install -e .\dahon }
 Invoke-Step "install Kulo" { & $Py -m pip install -e .\kulo }
 # Hain's requirements, minus the Kulo line (installed above from this folder)
 Get-Content hain\requirements.txt | Where-Object { $_ -notmatch '^\s*(kulo|pagbabasa|adobo|folio)\b' } | Set-Content -Encoding utf8 .venv\write-reqs.txt
