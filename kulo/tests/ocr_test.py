@@ -13,8 +13,9 @@ os.environ["SARSA_HOME"] = os.path.join(os.path.dirname(os.path.abspath(__file__
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
-import pymupdf  # noqa: E402
+import pymupdf  # noqa: E402  (makes the test scans; Kulo itself runs on Dahon)
 
+import dahon  # noqa: E402
 from kulo import ocr  # noqa: E402
 
 tmp = tempfile.mkdtemp()
@@ -43,11 +44,11 @@ d.insert_page(-1, text="This page already has plenty of real text in it, so it i
 d.save(mixed)
 
 # ---- which pages need it
-with pymupdf.open(mixed) as doc:
+with dahon.open(mixed) as doc:
     assert ocr.scanned_pages(doc) == [0, 1], ocr.scanned_pages(doc)
 
 # ---- the text layer itself (words faked): invisible, searchable, positioned
-with pymupdf.open(scan) as doc:
+with dahon.open(scan) as doc:
     pg = doc[0]
     n = ocr.add_text_layer(pg, [(73.0, 87.0, 102.0, 104.0, "Bus"), (108.0, 87.0, 173.0, 104.0, "dispatch")])
     assert n == 2 and pg.get_text().split() == ["Bus", "dispatch"], pg.get_text()
@@ -55,7 +56,7 @@ with pymupdf.open(scan) as doc:
     assert abs(w[0] - 108) < 1 and abs(w[2] - 173) < 4, w        # the word box lines up with the scan
     assert pg.search_for("dispatch"), "searchable"
     # invisible: the page looks the same as before
-    before = pymupdf.open(scan)[0].get_pixmap(dpi=50).samples
+    before = dahon.open(scan)[0].get_pixmap(dpi=50).samples
     assert pg.get_pixmap(dpi=50).samples == before, "the text layer must not change how the page looks"
 
 # ---- no Tesseract: a clear message, not a crash

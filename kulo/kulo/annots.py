@@ -8,7 +8,7 @@ from __future__ import annotations
 import html
 import re
 
-import pymupdf
+import dahon as pymupdf  # the suite's PDF engine (PDFium + pikepdf), with PyMuPDF's names
 
 from . import fonts
 

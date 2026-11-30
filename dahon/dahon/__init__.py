@@ -1,6 +1,6 @@
-"""Dahon: a lean, permissively licensed stand-in for the part of PyMuPDF the Adobo Suite uses to *read* PDFs.
+"""Dahon: the Adobo Suite's PDF engine, with PyMuPDF's interface on permissively licensed engines.
 
-Built on pypdfium2 (PDFium, the PDF engine in Chrome; BSD-3/Apache-2.0). The names, shapes and coordinates match
+Built on pypdfium2 (PDFium, the PDF engine in Chrome; BSD-3/Apache-2.0) and pikepdf (qpdf; MPL-2.0) for editing. The names, shapes and coordinates match
 PyMuPDF's, so code moves over by changing the import:
 
     import dahon as pymupdf
@@ -14,7 +14,7 @@ text in the four forms above with the dehyphenate / mediabox-clip flags, sorting
 and Rect / Quad / Point. Coordinates are PyMuPDF's: origin at the top left of the unrotated page, y growing
 downwards (page.rect is the page as shown, so a rotated page's width and height are swapped).
 
-Not here (yet): rendering, editing, saving, OCR. Kulo keeps using PyMuPDF for those for now.
+Editing (annotations, pages, redaction, fonts, forms) is in edit.py, pages.py, redact.py, fonts.py and forms.py.
 """
 from __future__ import annotations
 
@@ -481,6 +481,9 @@ class Document:
             from .pages import image_pdf
             self._image = src if isinstance(src, bytes) else _read(src)
             src, self.is_pdf = image_pdf(self._image), False
+        elif head[:4] == b"PK\x03\x04":                  # a zip: a comic book (CBZ), or an EPUB / XPS book
+            from .pages import zip_pdf
+            src, self.is_pdf = zip_pdf(src if isinstance(src, bytes) else _read(src)), False
         self.needs_pass = False
         try:
             # (PDFium won't open a document without pages: a new one has none until new_page)
@@ -558,16 +561,21 @@ class Document:
     def is_dirty(self) -> bool:
         return self._ed is not None
 
-    def tobytes(self, encryption: int = 0, user_pw: str = "", owner_pw: str = "", permissions: int = -1,
-                use_objstms: int = 0, **_ignored) -> bytes:
+    def tobytes(self, encryption: int = 1, user_pw: str = "", owner_pw: str = "", permissions: int = -1,
+                use_objstms: int = 0, garbage: int = 0, **_ignored) -> bytes:
         """The document as PDF bytes (PyMuPDF's call): the edited state, or the bytes it was opened from.
-        encryption=PDF_ENCRYPT_AES_256 (etc.) with user_pw / owner_pw / permissions protects it; PDF_ENCRYPT_NONE
-        takes a password off; the default keeps it as it was opened. use_objstms=1 packs objects (smaller files)."""
-        if self._ed is None and encryption == PDF_ENCRYPT_KEEP and not use_objstms:
+        As in PyMuPDF, the default (PDF_ENCRYPT_NONE) writes it without a password; PDF_ENCRYPT_KEEP keeps the one
+        it was opened with; PDF_ENCRYPT_AES_256 (etc.) with user_pw / owner_pw / permissions sets a new one.
+        use_objstms=1 packs objects (smaller files)."""
+        # garbage=0 (an undo snapshot): every object keeps its number, and objects nothing uses any more stay in.
+        # garbage >= 1 (and every save to disk): those are dropped (removed text and pictures with them), and the
+        # objects renumbered, as PyMuPDF does
+        plain = encryption in (PDF_ENCRYPT_KEEP, PDF_ENCRYPT_NONE) and not use_objstms and not garbage and             not (encryption == PDF_ENCRYPT_KEEP and self._keep_pw)
+        if plain and self._ed is None and not self.is_encrypted:
             return _read(self._src) if not isinstance(self._src, bytes) else self._src
-        if encryption == PDF_ENCRYPT_KEEP and not use_objstms and not self._keep_pw:
+        if plain and self._ed is not None and (self._stale or self._gen or not self.is_encrypted):
             # the edited state, written once: the same bytes PDFium reopens from (an edit, then an undo snapshot,
-            # then drawing costs one write, not two)
+            # then drawing costs one write, not two); it is kept without a password
             if self._stale:
                 self._sync()
             return self._src if isinstance(self._src, bytes) else _read(self._src)
@@ -576,6 +584,9 @@ class Document:
                         use_objstms=use_objstms)
 
     def save(self, path, **kwargs):
+        """Write the document to a file. Always compacted (garbage >= 1): what was removed (redacted text, old
+        pictures) never stays in a saved file."""
+        kwargs["garbage"] = max(1, int(kwargs.get("garbage") or 0))
         data = self.tobytes(**kwargs)
         with builtins.open(path, "wb") as f:
             f.write(data)
@@ -618,6 +629,11 @@ class Document:
     def insert_file(self, infile, from_page: int = -1, to_page: int = -1, start_at: int = -1, **kw):
         src = infile if isinstance(infile, Document) else open(infile)
         self.insert_pdf(src, from_page, to_page, start_at, **kw)
+
+    def rewrite_images(self, dpi_threshold=None, dpi_target=0, quality=0, lossy=True, lossless=True, **kw) -> int:
+        """Smaller pictures: those shown above dpi_threshold resampled to dpi_target (see images.py)."""
+        from .images import rewrite_images
+        return rewrite_images(self, dpi_threshold, dpi_target, quality, lossy, lossless, **kw)
 
     def set_metadata(self, meta: dict):
         from .pages import set_metadata
@@ -811,7 +827,8 @@ class Document:
             for p in self._cache.values():
                 p._close()
             self._cache.clear()
-            self._pdfium.close()
+            if self._pdfium is not None:
+                self._pdfium.close()
             self.is_closed = True
 
     def __enter__(self):
@@ -1331,7 +1348,27 @@ class Page:
         from .forms import widgets
         return widgets(self, types)
 
+    def add_widget(self, widget):
+        """Put a new form field on the page (see forms.py)."""
+        from .forms import add_widget
+        return add_widget(self, widget)
+
+    @property
     def first_widget(self):
+        """The page's first form field, or None (PyMuPDF's property). PDFium answers "none" without making the
+        document editable."""
+        if self.parent._ed is None:
+            raw = self._page.raw
+            has = False
+            for i in range(_raw.FPDFPage_GetAnnotCount(raw)):
+                h = _raw.FPDFPage_GetAnnot(raw, i)
+                if h:
+                    has = _raw.FPDFAnnot_GetSubtype(h) == _raw.FPDF_ANNOT_WIDGET
+                    _raw.FPDFPage_CloseAnnot(h)
+                    if has:
+                        break
+            if not has:
+                return None
         return next(iter(self.widgets()), None)
 
     def get_fonts(self, full: bool = False) -> list:
@@ -2181,7 +2218,7 @@ class Page:
             if handle:
                 sub = _raw.FPDFAnnot_GetSubtype(handle)
                 _raw.FPDFPage_CloseAnnot(handle)
-                if _ANNOT_NAMES[sub - 1:sub] not in (["Link"], ["Widget"], ["Popup"]):
+                if _PDFIUM_SUBTYPES[sub - 1:sub] not in (["Link"], ["Widget"], ["Popup"]):
                     return True
         return False
 
@@ -2202,6 +2239,7 @@ class Page:
                 continue
             try:
                 a = Annot(self, handle)
+                a._index = i                             # its place in the page's /Annots (for xref)
             finally:
                 _raw.FPDFPage_CloseAnnot(handle)
             if a.type[1] in ("Link", "Widget", "Popup"):  # PyMuPDF's annots() leaves these out too
@@ -2209,6 +2247,7 @@ class Page:
             if types is None or a.type[0] in types:
                 yield a
 
+    @property
     def first_annot(self):
         return next(self.annots(), None)
 
@@ -2217,9 +2256,13 @@ class Page:
 
 
 # ------------------------------------------------------------------ annotations (read only)
-_ANNOT_NAMES = ["Text", "Link", "FreeText", "Line", "Square", "Circle", "Polygon", "PolyLine", "Highlight",
-                "Underline", "Squiggly", "StrikeOut", "Stamp", "Caret", "Ink", "Popup", "FileAttachment", "Sound",
-                "Movie", "Widget", "Screen", "PrinterMark", "TrapNet", "Watermark", "3D", "Redact"]
+_PDFIUM_SUBTYPES = ["Text", "Link", "FreeText", "Line", "Square", "Circle", "Polygon", "PolyLine", "Highlight",
+                    "Underline", "Squiggly", "StrikeOut", "Stamp", "Caret", "Ink", "Popup", "FileAttachment", "Sound",
+                    "Movie", "Widget", "Screen", "PrinterMark", "TrapNet", "Watermark", "3D", "RichMedia",
+                    "XFAWidget", "Redact"]                       # PDFium's FPDF_ANNOT_* numbers, from 1
+_ANNOT_NAMES = ["Text", "Link", "FreeText", "Line", "Square", "Circle", "Polygon", "PolyLine", "Highlight", "Underline",
+                "Squiggly", "StrikeOut", "Redact", "Stamp", "Caret", "Ink", "Popup", "FileAttachment", "Sound", "Movie",
+                "RichMedia", "Widget", "Screen", "PrinterMark", "TrapNet", "Watermark", "3D", "Projection"]
 
 
 def _annot_string(handle, key: str) -> str:
@@ -2255,11 +2298,36 @@ class Annot:
         self.__dict__.update(state)
         self.parent = None
 
+    _index = -1
+
+    def __getattr__(self, name):
+        """Anything a read-only snapshot doesn't have (border, set_colors, update, ...) comes from the live
+        annotation, which makes the document editable (as PyMuPDF's annotations always are)."""
+        if name.startswith("_") or name in ("parent", "type", "rect", "xref"):
+            raise AttributeError(name)
+        page = self.__dict__.get("parent")
+        live = page.load_annot(self.xref) if page is not None and self.xref else None
+        if live is None:
+            raise AttributeError(name)
+        return getattr(live, name)
+
+    @property
+    def xref(self) -> int:
+        """Its object number (PyMuPDF's xref); asking makes the document's editable side (pikepdf) available."""
+        if self.parent is None or self._index < 0:
+            return 0
+        from .edit import annots_array
+        arr = annots_array(self.parent.parent._editable().pdf, self.parent._edit_obj())
+        if arr is None or self._index >= len(arr):
+            return 0
+        ref = arr[self._index]
+        return ref.objgen[0] if ref.is_indirect else 0
+
     def __init__(self, page: Page, handle):
         self.parent = page
         sub = _raw.FPDFAnnot_GetSubtype(handle)
-        name = _ANNOT_NAMES[sub - 1] if 1 <= sub <= len(_ANNOT_NAMES) else "Unknown"
-        self.type = (sub - 1, name)
+        name = _PDFIUM_SUBTYPES[sub - 1] if 1 <= sub <= len(_PDFIUM_SUBTYPES) else "Unknown"
+        self.type = (_ANNOT_NAMES.index(name) if name in _ANNOT_NAMES else -1, name)    # PyMuPDF's numbers
         box = _raw.FS_RECTF()
         self.rect = page._rect(box.left, box.bottom, box.right, box.top) if _raw.FPDFAnnot_GetRect(handle, box) else Rect()
         verts = []

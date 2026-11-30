@@ -25,7 +25,7 @@ if [[ "${1:-}" == "--uninstall" ]]; then
 fi
 
 echo "==> Installing dependencies (needs sudo)"
-sudo pacman -S --needed --noconfirm python python-pymupdf pyside6 fontconfig desktop-file-utils
+sudo pacman -S --needed --noconfirm python pyside6 python-pikepdf python-pillow fontconfig desktop-file-utils
 
 was_default=""
 if [[ "$(xdg-mime query default application/pdf 2>/dev/null || true)" =~ ^(pagbabasa|adobo|folio)\.desktop$ ]]; then
@@ -43,12 +43,17 @@ echo "==> Copying Kulo to $APP"
 mkdir -p "$APP" "$(dirname "$BIN")" "$(dirname "$DESKTOP")" "$(dirname "$ICON")"
 rm -rf "$APP/kulo" "$APP/folio"
 cp -r "$SRC/kulo" "$APP/"
+# Dahon, the suite's PDF engine (next to Kulo in the Adobo Suite), and PDFium for it
+if [[ -d "$SRC/../dahon/dahon" ]]; then rm -rf "$APP/dahon"; cp -r "$SRC/../dahon/dahon" "$APP/"; else
+  echo "Dahon (../dahon) isn't next to Kulo: use the Adobo Suite's folder"; exit 1; fi
+python -m venv --system-site-packages "$APP/.venv"
+"$APP/.venv/bin/python" -m pip install --quiet --upgrade "pypdfium2>=4.30"
 find "$APP" -name "__pycache__" -type d -prune -exec rm -rf {} +
 cp "$SRC/kulo/icon.svg" "$ICON"
 
 cat > "$BIN" <<LAUNCH
 #!/usr/bin/env bash
-PYTHONPATH="$APP\${PYTHONPATH:+:\$PYTHONPATH}" exec python -m kulo "\$@"
+PYTHONPATH="$APP\${PYTHONPATH:+:\$PYTHONPATH}" exec "$APP/.venv/bin/python" -m kulo "\$@"
 LAUNCH
 chmod +x "$BIN"
 
@@ -62,7 +67,7 @@ Exec=$BIN %F
 Icon=kulo
 Terminal=false
 Categories=Office;Viewer;Graphics;
-MimeType=application/pdf;application/oxps;application/vnd.ms-xpsdocument;application/epub+zip;image/png;image/jpeg;image/tiff;
+MimeType=application/pdf;application/vnd.comicbook+zip;image/png;image/jpeg;
 StartupWMClass=kulo
 DESK
 

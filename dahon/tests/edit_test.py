@@ -194,8 +194,8 @@ sq.set_rect((60, 400, 170, 460))
 sq.update()
 sq.set_colors(stroke=(0, 0, 1), fill=(1, 0.8, 0.8))
 sq.update()
-check(dp.load_annot(xref) is not None and dp.load_annot(xref).rect == dahon.Rect(60, 400, 170, 460),
-      "moved: same xref, new place")
+check(dp.load_annot(xref) is not None and dp.load_annot(xref).rect == dahon.Rect(58.5, 398.5, 171.5, 461.5),
+      "moved: same xref, new place (the outline runs along the given rect, as in PyMuPDF)")
 pix = arr(dp.get_pixmap(matrix=dahon.Matrix(1, 1)))
 check(pix[430, 115].tolist() != [255, 255, 255] and pix[140, 105].tolist() == [255.0, 255.0, 255.0],
       "PDFium draws it at the new place (and not the old one)")
@@ -212,7 +212,7 @@ popups = [x for x in range(1, e.xref_length()) if "/Popup" in (e.xref_object(x) 
           in e.xref_object(x, compressed=True)]
 check(not any(ep.annots(types=[pymupdf.PDF_ANNOT_POPUP])), "no stray pop-up left on the page")
 moved = next(a for a in ep.annots() if a.type[1] == "Square")
-check(abs(moved.rect.x0 - 60) < 0.01 and abs(moved.rect.y0 - 400) < 0.01, f"PyMuPDF reads the moved rect {moved.rect}")
+check(abs(moved.rect.x0 - 58.5) < 0.01 and abs(moved.rect.y0 - 398.5) < 0.01, f"PyMuPDF reads the moved rect {moved.rect}")
 
 # ---- 5. a file made elsewhere: Dahon's xrefs are the file's object numbers, like PyMuPDF's
 od = dahon.open(ref_path)

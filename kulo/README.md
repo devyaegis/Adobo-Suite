@@ -2,7 +2,7 @@
 
 *Part of the [Adobo Suite](https://github.com/devyaegis/Adobo-Suite). Formerly Pagbabasa, before that Adobo, and before that Folio; the code is in the `kulo` Python package.*
 
-A fast, free PDF reader and editor for Windows and Linux. It's built on MuPDF, which renders faster than Adobe and opens instantly. There are no accounts, no ads and no subscription.
+A fast, free PDF reader and editor for Windows and Linux. It's built on Dahon, the suite's own PDF engine (Chrome's PDFium for reading and drawing, qpdf for editing), and opens instantly. There are no accounts, no ads and no subscription.
 
 ## Features
 
@@ -14,7 +14,7 @@ A fast, free PDF reader and editor for Windows and Linux. It's built on MuPDF, w
 - Smooth on heavy files: when pages are slow to draw (e.g. scanned books), they're rendered in the background by two helper processes, so scrolling, zooming and editing never freeze. Pages near the view are prepared ahead of time, and only the pages an edit touches are redrawn.
 - Clickable links, text selection and copy, and double-click to select a line
 - Dark, light or system theme, plus **Night reading** (inverts pages)
-- Opens PDF, XPS, EPUB, CBZ, MOBI, FB2, SVG and images (non-PDFs are converted to PDF)
+- Opens PDF, CBZ comic books and PNG / JPEG pictures (non-PDFs are converted to PDF); EPUB and XPS too with the optional converter (`pip install pymupdf`)
 
 **Editing (works like macOS Preview)**
 - Everything you add stays a live object. **Click** to select it, **drag** to move it, pull the **handles** to resize it (Shift keeps proportions), and use the arrow keys to nudge it (Shift moves 10 pt). **Ctrl+D** duplicates and **Del** deletes.
@@ -99,10 +99,10 @@ cd Adobo/kulo
 ```zsh
 ./install-arch.sh
 ```
-It asks for your password once to install `python-pymupdf` and `pyside6` from the official repos. Then it:
+It asks for your password once to install `pyside6`, `python-pikepdf` and `python-pillow` from the official repos (PDFium comes from pip). Then it:
 - copies Kulo to `~/.local/share/kulo`
 - adds the `kulo` command (`~/.local/bin/kulo`)
-- adds **Kulo** to your app menu, with PDF/EPUB/XPS file associations
+- adds **Kulo** to your app menu, with PDF, CBZ and picture file associations
 
 **3. Make it your default PDF app (optional):**
 ```zsh
@@ -196,4 +196,4 @@ Help → Keyboard Shortcuts lists them all.
 other noncommercial purposes. Commercial use needs a written agreement with the author: open an issue at
 [devyaegis/Adobo-Suite](https://github.com/devyaegis/Adobo-Suite/issues) to ask.
 
-Kulo uses PyMuPDF/MuPDF, which comes under its own license (AGPL-3.0, or a commercial license from Artifex).
+Dahon, the suite's PDF engine, is built on PDFium (BSD-3 / Apache-2.0) and pikepdf / qpdf (MPL-2.0 / Apache-2.0), so no part of the suite needs PyMuPDF or its AGPL licence. Opening EPUB and XPS books in Kulo is an optional add-on: it uses PyMuPDF (AGPL-3.0) only if you install it yourself (`pip install pymupdf`).

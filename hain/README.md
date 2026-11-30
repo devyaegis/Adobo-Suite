@@ -115,4 +115,4 @@ python -m hain "samples/Literature Review.docx"
 other noncommercial purposes. Commercial use needs a written agreement with the author: open an issue at
 [devyaegis/Adobo-Suite](https://github.com/devyaegis/Adobo-Suite/issues) to ask.
 
-Hain uses PyMuPDF/MuPDF, which comes under its own license (AGPL-3.0, or a commercial license from Artifex).
+Hain reads PDFs with Dahon, the suite's PDF engine (PDFium and pikepdf, under permissive licences).

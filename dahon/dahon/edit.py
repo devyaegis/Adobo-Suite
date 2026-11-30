@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import datetime
 import math
+import re
 import uuid
 
 import pikepdf
@@ -18,8 +19,8 @@ from pikepdf import Array, Dictionary, Name, String
 
 # PyMuPDF's numbers for annotation types and line ends, so existing code keeps working
 TYPES = ["Text", "Link", "FreeText", "Line", "Square", "Circle", "Polygon", "PolyLine", "Highlight", "Underline",
-         "Squiggly", "StrikeOut", "Stamp", "Caret", "Ink", "Popup", "FileAttachment", "Sound", "Movie", "Widget",
-         "Screen", "PrinterMark", "TrapNet", "Watermark", "3D", "Redact"]
+         "Squiggly", "StrikeOut", "Redact", "Stamp", "Caret", "Ink", "Popup", "FileAttachment", "Sound", "Movie",
+         "RichMedia", "Widget", "Screen", "PrinterMark", "TrapNet", "Watermark", "3D", "Projection"]
 LINE_ENDS = ["None", "Square", "Circle", "Diamond", "OpenArrow", "ClosedArrow", "Butt", "ROpenArrow",
              "RClosedArrow", "Slash"]
 SKIPPED = ("Link", "Widget", "Popup")                # page.annots() leaves these out, like PyMuPDF
@@ -94,13 +95,73 @@ class Editable:
         return self.pdf.pages[i].obj
 
     def tobytes(self) -> bytes:
-        import io
-        buf = io.BytesIO()
-        # PDFium reopens this without a password: the edited state is kept decrypted (saving can encrypt again)
-        self.pdf.save(buf, object_stream_mode=pikepdf.ObjectStreamMode.preserve, compress_streams=True,
-                      stream_decode_level=pikepdf.StreamDecodeLevel.none,      # copy streams as they are
-                      encryption=False)
-        return buf.getvalue()
+        """The edited document as PDF bytes, every object keeping its number (so xrefs held by an app, e.g. Kulo's
+        selection, still mean the same objects after an undo snapshot is reopened; qpdf's writer renumbers).
+        Written without a password (PDFium reopens it; saving can encrypt again) and without object streams."""
+        return write_numbered(self.pdf)
+
+
+_LENGTH = re.compile(rb"/Length(?=[\s/\[<(])\s*(?:\d+\s+\d+\s+R|\d+)")
+
+
+def write_numbered(pdf) -> bytes:
+    """A PDF file of `pdf` with every object under its own number and generation (a classic xref table)."""
+    parts = [b"%PDF-" + pdf.pdf_version.encode() + b"\n%\xe2\xe3\xcf\xd3\n"]
+    pos = len(parts[0])
+    offsets = {}
+    known, plain = {}, 0
+    for o in pdf.objects:
+        og = getattr(o, "objgen", None)
+        if og is None:
+            plain += 1                                   # an indirect number: pikepdf gives just its value
+        elif og[0]:
+            known[og[0]] = og[1]
+    top = (max(known) if known else 0) + plain
+    null = pikepdf.ObjectType.null
+    for num in range(1, top + 1):
+        gen = known.get(num, 0)
+        try:
+            obj = pdf.get_object((num, gen))
+        except (ValueError, pikepdf.PdfError):
+            continue
+        if obj is None:
+            continue
+        if not isinstance(obj, pikepdf.Object):
+            txt = ("true" if obj else "false") if isinstance(obj, bool) else _f(obj) if not isinstance(obj, int) \
+                else str(obj)
+            chunk = b"%d %d obj\n%s\nendobj\n" % (num, gen, txt.encode())
+        elif obj._type_code == null:
+            continue
+        elif isinstance(obj, pikepdf.Stream):
+            t = obj.get("/Type")
+            if t is not None and str(t) in ("/ObjStm", "/XRef"):     # their objects are written one by one
+                continue
+            raw = obj.read_raw_bytes()
+            head, n = _LENGTH.subn(b"/Length %d" % len(raw), obj.stream_dict.unparse(resolved=True), count=1)
+            if not n:
+                head = head.rstrip()[:-2] + b" /Length %d >>" % len(raw)
+            offsets[num] = (pos, gen)
+            for c in (b"%d %d obj\n" % (num, gen), head, b"\nstream\n", raw, b"\nendstream\nendobj\n"):
+                parts.append(c)
+                pos += len(c)
+            continue
+        else:
+            chunk = b"%d %d obj\n" % (num, gen) + obj.unparse(resolved=True) + b"\nendobj\n"
+        offsets[num] = (pos, gen)
+        parts.append(chunk)
+        pos += len(chunk)
+    size = (max(offsets) + 1) if offsets else 1
+    rows = [b"xref\n0 %d\n0000000000 65535 f \n" % size]
+    for k in range(1, size):
+        o = offsets.get(k)
+        rows.append(b"%010d %05d n \n" % o if o else b"0000000000 00001 f \n")
+    tr = Dictionary(Size=size)
+    for k in ("/Root", "/Info", "/ID"):
+        if k in pdf.trailer:
+            tr[k] = pdf.trailer[k]
+    rows.append(b"trailer\n" + tr.unparse(resolved=True) + b"\nstartxref\n%d\n%%%%EOF\n" % pos)
+    parts += rows
+    return b"".join(parts)
 
 
 def annots_array(pdf, page_obj, make: bool = False):
@@ -277,10 +338,15 @@ class LiveAnnot:
 
     def set_rect(self, rect):
         """Move / resize. For rectangles, circles, notes, text boxes and stamps the rect is the visible box."""
-        x0, y0, x1, y1 = self._g.rect_pdf(rect)
         name = self.type[1]
+        if name in ("Polygon", "PolyLine", "Ink", "Line"):      # (PyMuPDF: these are moved by their points)
+            return
+        x0, y0, x1, y1 = self._g.rect_pdf(rect)
         if name in ("Square", "Circle"):
-            self.obj.RD = Array([max(1.0, self._width() / 2)] * 4)
+            # PyMuPDF's rule: the given rect is where the outline runs; /Rect grows by the margin (/RD) around it
+            rd = max(1.0, self._width() / 2)
+            self.obj.RD = Array([rd] * 4)
+            x0, y0, x1, y1 = min(x0, x1) - rd, min(y0, y1) - rd, max(x0, x1) + rd, max(y0, y1) + rd
         self.obj.Rect = Array([x0, y0, x1, y1])
         self._touch()
 
@@ -338,6 +404,17 @@ class LiveAnnot:
         if multiply:
             gs["/BM"] = Name.Multiply
         return gs or None
+
+    def _setAP(self, buffer, rect=0):                     # noqa: N802 - PyMuPDF's name
+        """Replace the drawing of the annotation's look (PyMuPDF's _setAP), as another app might have made it."""
+        ap = self.obj.get("/AP")
+        n = ap.get("/N") if ap is not None else None
+        if not isinstance(n, pikepdf.Stream):
+            r = [float(x) for x in self.obj.Rect]
+            self._set_ap((min(r[0], r[2]), min(r[1], r[3]), max(r[0], r[2]), max(r[1], r[3])), "")
+            n = self.obj.AP.N
+        n.write(bytes(buffer))
+        self._touch()
 
     def get_pixmap(self, matrix=None, dpi=None, alpha=True, **_ignored):
         """This annotation drawn on its own (no page content), positioned like PyMuPDF's: x, y in page pixels."""
@@ -951,7 +1028,10 @@ def obj_kind(v) -> tuple:
         return "name", str(v)
     src = v.unparse().decode("latin-1")
     if isinstance(v, Array):
-        return "array", src
+        import re
+        if all(isinstance(x, (int, float)) or type(x).__name__ == "Decimal" for x in v):
+            return "array", "[" + " ".join(_f(x) for x in v) + "]"     # PyMuPDF's way of writing it
+        return "array", re.sub(r"\s+\]", "]", re.sub(r"\[\s+", "[", src))
     if isinstance(v, Dictionary):
         return "dict", src
     return "unknown", src

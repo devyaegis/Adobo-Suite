@@ -45,7 +45,14 @@ def _full_name(obj) -> str:
 class Widget:
     """One form field's widget on a page, PyMuPDF-style: change field_value, then update()."""
 
-    def __init__(self, page, obj):
+    def __init__(self, page=None, obj=None):
+        if page is None:                                 # Widget(): a new field, filled in, then page.add_widget(w)
+            from . import Rect
+            self.parent, self._obj, self.xref = None, None, 0
+            self.field_type, self.field_type_string, self.field_name, self.field_label = 0, "unknown", "", None
+            self.field_value, self.field_flags, self.choice_values = "", 0, None
+            self.text_font, self.text_fontsize, self.rect = "Helv", 0.0, Rect()
+            return
         self.parent, self._obj = page, obj
         pdf = page.parent._editable().pdf
         self._acro = pdf.Root.get("/AcroForm")
@@ -180,3 +187,71 @@ def widgets(page, types=None):
         w = Widget(page, a)
         if types is None or w.field_type in types:
             yield w
+
+
+_FT = {TEXT: "/Tx", CHECKBOX: "/Btn", RADIOBUTTON: "/Btn", BUTTON: "/Btn", COMBOBOX: "/Ch", LISTBOX: "/Ch",
+       SIGNATURE: "/Sig"}
+
+
+def add_widget(page, w: Widget) -> Widget:
+    """Put a new form field on the page (PyMuPDF's page.add_widget): text, check box, combo / list box."""
+    from pikepdf import Array, String
+    from .edit import Geometry, annots_array
+    doc = page.parent
+    pdf = doc._editable().pdf
+    obj = page._edit_obj()
+    g = Geometry(obj)
+    r = g.rect_pdf(w.rect)
+    rect = [min(r[0], r[2]), min(r[1], r[3]), max(r[0], r[2]), max(r[1], r[3])]
+    size = w.text_fontsize or 0
+    ff = int(w.field_flags or 0)
+    if w.field_type == COMBOBOX:
+        ff |= 1 << 17
+    elif w.field_type == RADIOBUTTON:
+        ff |= 1 << 15
+    d = Dictionary(Type=Name.Annot, Subtype=Name.Widget, Rect=Array(rect), F=4, P=obj,
+                   FT=Name(_FT.get(w.field_type, "/Tx")), T=String(w.field_name or f"field{len(rect)}"),
+                   DA=String(f"0 0 0 rg /Helv {size:g} Tf"), Ff=ff)
+    if w.field_label:
+        d.TU = String(w.field_label)
+    if w.choice_values:
+        d.Opt = Array([String(str(c)) for c in w.choice_values])
+    ref = pdf.make_indirect(d)
+    if w.field_type in (CHECKBOX, RADIOBUTTON):
+        wdt, hgt = rect[2] - rect[0], rect[3] - rect[1]
+        k = min(wdt, hgt) * 0.8
+        zadb = pdf.make_indirect(Dictionary(Type=Name.Font, Subtype=Name.Type1, BaseFont=Name.ZapfDingbats))
+
+        def look(on):
+            body = (f"q BT /ZaDb {k:g} Tf 0 g {wdt * 0.15:g} {hgt * 0.2:g} Td (4) Tj ET Q" if on else "")
+            st = pikepdf.Stream(pdf, body.encode())
+            st.Type, st.Subtype, st.BBox = Name.XObject, Name.Form, Array([0, 0, wdt, hgt])
+            st.Resources = Dictionary(Font=Dictionary(ZaDb=zadb))
+            return pdf.make_indirect(st)
+        ref.AP = Dictionary(N=Dictionary(Yes=look(True), Off=look(False)))
+        on = w.field_value not in (False, None, "", "Off", 0)
+        ref.AS = Name.Yes if on else Name.Off
+        ref.V = Name.Yes if on else Name.Off
+    else:
+        val = w.field_value
+        ref.V = String("" if val is None else str(val))
+    annots_array(pdf, obj, make=True).append(ref)
+    from .pages import _acroform
+    acro = _acroform(pdf)
+    acro.Fields.append(ref)
+    dr = acro.get("/DR")
+    if dr is None:
+        dr = acro.DR = Dictionary()
+    fonts = dr.get("/Font")
+    if fonts is None:
+        fonts = dr.Font = Dictionary()
+    if "/Helv" not in fonts:
+        fonts.Helv = pdf.make_indirect(Dictionary(Type=Name.Font, Subtype=Name.Type1, BaseFont=Name.Helvetica,
+                                                  Encoding=Name.WinAnsiEncoding))
+    if "/DA" not in acro:
+        acro.DA = String("0 0 0 rg /Helv 0 Tf")
+    doc._edited()
+    made = Widget(page, ref)
+    if w.field_type in (TEXT, COMBOBOX, LISTBOX):
+        made.update()                                    # draws the value
+    return made

@@ -2,8 +2,7 @@
 
 Recognised words are added as an invisible text layer at the positions where they appear, the way scanners and
 OCR tools do it: the page looks exactly the same, but its text can be selected, searched, copied, highlighted and
-indexed (the library, Gisa, Hain). It uses MuPDF's built-in Tesseract engine, so only Tesseract's language files
-are needed:
+indexed (the library, Gisa, Hain). It runs the Tesseract program (through Dahon, the suite's PDF engine):
 
     Arch / CachyOS:   sudo pacman -S tesseract tesseract-data-eng      (Filipino: tesseract-data-fil)
     Ubuntu / Debian:  sudo apt install tesseract-ocr tesseract-ocr-eng  (tesseract-ocr-fil)
@@ -20,7 +19,7 @@ import os
 import sys
 import time
 
-import pymupdf
+import dahon as pymupdf  # the suite's PDF engine (PDFium + pikepdf), with PyMuPDF's names
 
 DPI = 300
 MIN_TEXT = 30     # a page with fewer characters than this is treated as a scan

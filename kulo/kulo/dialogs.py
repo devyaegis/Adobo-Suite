@@ -4,7 +4,7 @@ from __future__ import annotations
 import os
 import shutil
 
-import pymupdf
+import dahon as pymupdf  # the suite's PDF engine (PDFium + pikepdf), with PyMuPDF's names
 from PySide6.QtCore import QBuffer, QIODevice, QPointF, QStandardPaths, Qt, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (QCheckBox, QColorDialog, QComboBox, QDialog, QDialogButtonBox,

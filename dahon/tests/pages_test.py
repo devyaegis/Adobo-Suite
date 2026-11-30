@@ -226,15 +226,19 @@ check(LD.needs_pass and LD.page_count == 0 and LD.authenticate("wrong") == 0, "D
 check(LD.authenticate("user1") and LD.page_count == 5 and "Page 1" in LD[0].get_text(), "Dahon: opens with it")
 LD[0].add_rect_annot((50, 50, 100, 100))
 kept = os.path.join(TMP, "kept.pdf")
-LD.save(kept)
+LD.save(kept, encryption=dahon.PDF_ENCRYPT_KEEP)
 K = pymupdf.open(kept)
 check(K.needs_pass and K.authenticate("user1") and len(list(K[0].annots())) == 1,
-      "edited and saved: still protected with the same password")
+      "edited and saved with PDF_ENCRYPT_KEEP: still protected with the same password")
+plain = os.path.join(TMP, "plain.pdf")
+LD.save(plain)
+check(not pymupdf.open(plain).needs_pass, "saved by default: no password (PyMuPDF's default too)")
 off = os.path.join(TMP, "off.pdf")
 LD.save(off, encryption=dahon.PDF_ENCRYPT_NONE)
 check(not pymupdf.open(off).needs_pass, "PDF_ENCRYPT_NONE takes the password off")
 d2 = dahon.open(pw_path, password="user1")
-check(d2.page_count == 5 and pymupdf.open(stream=d2.tobytes()).needs_pass, "opened with password=: kept on save")
+check(d2.page_count == 5 and pymupdf.open(stream=d2.tobytes(encryption=dahon.PDF_ENCRYPT_KEEP)).needs_pass and
+      not pymupdf.open(stream=d2.tobytes()).needs_pass, "opened with password=: kept with PDF_ENCRYPT_KEEP")
 
 # ---- flattening (bake)
 fl = dahon.open(SRC)

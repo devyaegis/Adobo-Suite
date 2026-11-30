@@ -124,4 +124,4 @@ model whenever either changes. `$OLLAMA_HOST`, `$RESEARCH_MODEL` and `$GISA_NUM_
 other noncommercial purposes. Commercial use needs a written agreement with the author: open an issue at
 [devyaegis/Adobo-Suite](https://github.com/devyaegis/Adobo-Suite/issues) to ask.
 
-Gisa uses PyMuPDF/MuPDF, which comes under its own license (AGPL-3.0, or a commercial license from Artifex).
+Gisa reads PDFs with Dahon, the suite's PDF engine (PDFium and pikepdf, under permissive licences). The optional layout-aware converter (`convert_pdf_advanced.py`) uses pymupdf4llm, which is AGPL-3.0: install it yourself if you want it.

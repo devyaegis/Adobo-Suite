@@ -4,7 +4,7 @@ from __future__ import annotations
 import os
 import time
 
-import pymupdf
+import dahon as pymupdf  # the suite's PDF engine (PDFium + pikepdf), with PyMuPDF's names
 from PySide6.QtCore import QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QIcon, QImage, QPixmap
 from PySide6.QtWidgets import (QAbstractItemView, QFileDialog, QListView, QListWidget, QListWidgetItem,

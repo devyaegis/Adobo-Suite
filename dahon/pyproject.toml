@@ -1,10 +1,13 @@
 [project]
 name = "dahon"
-version = "0.2.0"
-description = "Dahon: a lean, permissively licensed stand-in for the part of PyMuPDF the Adobo Suite uses to read PDFs (built on pypdfium2)"
+version = "0.3.0"
+description = "Dahon: the Adobo Suite's PDF engine (PDFium + pikepdf) with PyMuPDF's interface, under permissive licences"
 license = {text = "PolyForm-Noncommercial-1.0.0"}
 requires-python = ">=3.10"
-dependencies = ["pypdfium2>=4.30"]
+dependencies = ["pypdfium2>=4.30", "pikepdf>=8", "Pillow>=10"]
+
+[project.optional-dependencies]
+books = ["pymupdf"]          # only to open EPUB and XPS books (AGPL-3.0: install it yourself if you need them)
 
 [tool.setuptools]
 packages = ["dahon"]

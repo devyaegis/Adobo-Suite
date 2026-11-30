@@ -11,7 +11,7 @@ import time
 from bisect import bisect_right
 from collections import OrderedDict
 
-import pymupdf
+import dahon as pymupdf  # the suite's PDF engine (PDFium + pikepdf), with PyMuPDF's names
 from PySide6.QtCore import QPointF, QRect, QRectF, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import (QColor, QDesktopServices, QFont, QGuiApplication, QImage, QKeySequence,
                            QPainter, QPainterPath, QPen, QPixmap, QTextCursor, QTextOption)
@@ -711,7 +711,10 @@ class DocView(QScrollArea):
             if icc:
                 pymupdf.TOOLS.set_icc(True)
         # MuPDF's transparent pixmaps are premultiplied
-        fmt = QImage.Format_RGBA8888_Premultiplied if pix.n == 4 else QImage.Format_RGB888
+        if pix.n == 4:                                  # Dahon's alpha is straight (pix.premultiplied is False)
+            fmt = QImage.Format_RGBA8888_Premultiplied if getattr(pix, "premultiplied", True)                 else QImage.Format_RGBA8888
+        else:
+            fmt = QImage.Format_RGB888
         img = QImage(pix.samples, pix.width, pix.height, pix.stride, fmt).copy()
         highlight = a.type[0] == pymupdf.PDF_ANNOT_HIGHLIGHT
         mode = QPainter.CompositionMode_Multiply if highlight else QPainter.CompositionMode_SourceOver

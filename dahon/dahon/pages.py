@@ -102,7 +102,55 @@ def _fresh_copy(pdf, obj):
                 if v is not None and v.objgen in mapping:
                     c[key] = mapping[v.objgen]
         ref.Annots = Array(out)
+        for c in out:                                   # a copied form field shows the same field again
+            if str(c.get("/Subtype", "")) != "/Widget":
+                continue
+            parent = c.get("/Parent")
+            if parent is not None and parent.objgen not in mapping:
+                kids = parent.get("/Kids")
+                if kids is None:
+                    parent.Kids = Array([c])
+                else:
+                    kids.append(c)
+            else:
+                _add_field(pdf, c)
     return ref
+
+
+def _acroform(pdf):
+    acro = pdf.Root.get("/AcroForm")
+    if acro is None:
+        acro = pdf.Root.AcroForm = pdf.make_indirect(Dictionary(Fields=Array()))
+    if acro.get("/Fields") is None:
+        acro.Fields = Array()
+    return acro
+
+
+def _add_field(pdf, field):
+    """List a field (its top-most parent) in the document's form, once."""
+    top, depth = field, 0
+    while top.get("/Parent") is not None and depth < 32:
+        top = top.Parent
+        depth += 1
+    acro = _acroform(pdf)
+    if all(f.objgen != top.objgen for f in acro.Fields):
+        acro.Fields.append(top)
+
+
+def _adopt_form(pdf, other, page_obj):
+    """After copying a page from another document: its form fields join this document's form."""
+    widgets = [a for a in (page_obj.get("/Annots") or []) if isinstance(a, Dictionary)
+               and str(a.get("/Subtype", "")) == "/Widget"]
+    if not widgets:
+        return
+    acro = _acroform(pdf)
+    src = other.Root.get("/AcroForm")
+    if src is not None:
+        for k in ("/DA", "/DR", "/NeedAppearances"):
+            if k in src and k not in acro:
+                acro[k] = pdf.copy_foreign(src[k]) if hasattr(src[k], "is_indirect") and src[k].is_indirect                     else src[k]
+    for w in widgets:
+        _add_field(pdf, w)
 
 
 def select(doc, order):
@@ -204,6 +252,7 @@ def insert_pdf(doc, src, from_page: int = -1, to_page: int = -1, start_at: int =
         pdf.pages.insert(at + k, other.pages[i])
         if rotate in (0, 90, 180, 270):
             pdf.pages[at + k].obj.Rotate = rotate
+        _adopt_form(pdf, other, pdf.pages[at + k].obj)
     doc._edited()
 
 
@@ -482,6 +531,7 @@ def to_bytes(doc, encryption: int = ENCRYPT_KEEP, user_pw: str = "", owner_pw: s
     kw = {"compress_streams": True}
     kw["object_stream_mode"] = (pikepdf.ObjectStreamMode.generate if use_objstms
                                 else pikepdf.ObjectStreamMode.preserve)
+    # (qpdf writes only what the document still uses: removed text and pictures don't stay in the file)
     if encryption == ENCRYPT_NONE:
         kw["encryption"] = False
     elif encryption and encryption != ENCRYPT_KEEP:
@@ -499,6 +549,42 @@ def to_bytes(doc, encryption: int = ENCRYPT_KEEP, user_pw: str = "", owner_pw: s
 
 
 # ------------------------------------------------------------------ pictures as documents
+def _natural(name: str) -> list:
+    import re
+    return [int(t) if t.isdigit() else t.lower() for t in re.split(r"(\d+)", name)]
+
+
+def zip_pdf(data: bytes) -> bytes:
+    """A comic book (CBZ: a zip of pictures, a page each, in name order) as a PDF. EPUB and XPS books are
+    converted by PyMuPDF when it's installed (an optional add-on: pip install pymupdf)."""
+    import zipfile
+    from . import FileDataError
+    try:
+        z = zipfile.ZipFile(io.BytesIO(data))
+    except zipfile.BadZipFile as e:
+        raise FileDataError(f"not a document Dahon can read: {e}") from e
+    names = z.namelist()
+    pics = sorted((n for n in names if n.lower().endswith((".png", ".jpg", ".jpeg")) and not n.startswith("__MACOSX/")),
+                  key=_natural)
+    book = "mimetype" in names and b"epub" in z.read("mimetype")
+    xps = any(n.lower().endswith((".fdoc", ".fpage")) for n in names)
+    if pics and not book and not xps:
+        out = pikepdf.new()
+        for n in pics:
+            one = pikepdf.open(io.BytesIO(image_pdf(z.read(n))))
+            out.pages.extend(one.pages)
+        buf = io.BytesIO()
+        out.save(buf)
+        return buf.getvalue()
+    try:
+        import pymupdf
+    except ImportError:
+        kind = "EPUB" if book else "XPS" if xps else "These"
+        raise FileDataError(f"{kind} files need the optional converter: pip install pymupdf") from None
+    with pymupdf.open(stream=data, filetype="epub" if book else "xps" if xps else "cbz") as d:
+        return d.convert_to_pdf()
+
+
 def image_pdf(data: bytes) -> bytes:
     """A one-page PDF showing a PNG or JPEG at 96 dpi (as MuPDF converts pictures without a resolution)."""
     from .edit import _jpeg_size, _png, image_xobject

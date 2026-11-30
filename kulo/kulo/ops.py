@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import os
 
-import pymupdf
+import dahon as pymupdf  # the suite's PDF engine (PDFium + pikepdf), with PyMuPDF's names
 
 
 # ---------------- text ----------------
@@ -245,10 +245,13 @@ def merge_files(paths, out_path):
 
 
 def compress_images(doc, dpi=150, quality=70):
-    """Downsample big images. Returns True if supported by this PyMuPDF."""
+    """Downsample big images. Returns False if it can't be done here (no Pillow)."""
     if not hasattr(doc, "rewrite_images"):
         return False
-    doc.rewrite_images(dpi_threshold=dpi + 30, dpi_target=dpi, quality=quality, lossy=True, lossless=True)
+    try:
+        doc.rewrite_images(dpi_threshold=dpi + 30, dpi_target=dpi, quality=quality, lossy=True, lossless=True)
+    except ImportError:
+        return False
     return True
 
 

@@ -28,7 +28,7 @@ def serve():
     out = os.fdopen(os.dup(1), "wb")
     # anything printed by accident must not corrupt the protocol on stdout
     sys.stdout = sys.stderr
-    import pymupdf
+    import dahon as pymupdf
     pymupdf.TOOLS.mupdf_display_errors(False)
     pymupdf.TOOLS.store_maxsize = 128 * 1024 * 1024   # decoded-image cache per worker
     doc, version = None, None

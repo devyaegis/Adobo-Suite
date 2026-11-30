@@ -15,7 +15,7 @@ import os
 import tempfile
 import time
 
-import pymupdf
+import dahon as pymupdf  # the suite's PDF engine (PDFium + pikepdf), with PyMuPDF's names
 from PySide6.QtCore import QObject, Signal
 
 OPENABLE = {"pdf", "xps", "oxps", "epub", "cbz", "fb2", "mobi", "svg",

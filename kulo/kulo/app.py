@@ -5,7 +5,7 @@ import os
 import sys
 import time
 
-import pymupdf
+import dahon as pymupdf  # the suite's PDF engine (PDFium + pikepdf), with PyMuPDF's names
 from PySide6.QtCore import QSettings, QSize, Qt, QTimer
 from PySide6.QtGui import QAction, QActionGroup, QColor, QIcon, QImage, QKeySequence, QPainter, QPalette
 from PySide6.QtPrintSupport import QPrintDialog, QPrinter
@@ -925,7 +925,7 @@ class MainWindow(QMainWindow):
         if ok:
             res = m.edit(lambda d: ops.compress_images(d, dpi=dpi))
             if res is False:
-                QMessageBox.information(self, "Downsample", "Needs a newer PyMuPDF (1.24+).")
+                QMessageBox.information(self, "Downsample", "Downsampling needs Pillow: pip install pillow")
             else:
                 self.statusBar().showMessage("Images downsampled. Save to keep.", 6000)
 
@@ -1267,7 +1267,7 @@ class MainWindow(QMainWindow):
     def about(self):
         QMessageBox.about(self, "About Kulo",
                           f"<b>Kulo {__version__}</b><br>A fast PDF reader & editor for Windows and Linux.<br><br>"
-                          f"PyMuPDF {pymupdf.VersionBind} · MuPDF {pymupdf.VersionFitz}")
+                          f"{pymupdf.VersionBind} · {pymupdf.VersionFitz}")
 
     def shortcuts(self):
         rows = []

@@ -69,5 +69,5 @@ Anything you write here is yours. No tool rewrites it. Link freely: [[Heat justi
 6. **Citekeys** match Pandoc / Zotero Better BibTeX style (`smith2020urban`). In Markdown papers, cite with
    `[@smith2020urban, p. 202]`. Hain checks these and renders them in your chosen style when you export.
 
-The reference implementation is `sourcenote.py`, a single file with no dependencies beyond PyMuPDF. Each app ships
+The reference implementation is `sourcenote.py`, a single file with no dependencies beyond a PDF library (Dahon in the suite; PyMuPDF also works). Each app ships
 an identical copy so it works on its own.

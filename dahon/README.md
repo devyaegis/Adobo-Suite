@@ -2,9 +2,11 @@
 
 *Part of the [Adobo Suite](../README.md). "Dahon" is a leaf, as in a page of a book.*
 
-A lean, permissively licensed stand-in for the part of [PyMuPDF](https://pymupdf.readthedocs.io) the suite uses to
-**read** PDFs. It runs on [pypdfium2](https://github.com/pypdfium2-team/pypdfium2) (PDFium, the PDF engine in
-Chrome; BSD-3 / Apache-2.0), so the apps that only read PDFs can ship without PyMuPDF's AGPL licence.
+The suite's PDF engine: it reads, draws, searches, recognises and edits PDFs with the interface of
+[PyMuPDF](https://pymupdf.readthedocs.io), on permissively licensed engines: [pypdfium2](https://github.com/pypdfium2-team/pypdfium2)
+(PDFium, the PDF engine in Chrome; BSD-3 / Apache-2.0) for reading and drawing, and [pikepdf](https://github.com/pikepdf/pikepdf)
+(qpdf; MPL-2.0 / Apache-2.0) for editing. Every app in the suite (Kulo, Hain, Gisa, Sarsa) runs on it, so none of
+them needs PyMuPDF or its AGPL licence.
 
 The names, shapes and coordinates match PyMuPDF's, so code moves over by changing one import:
 
@@ -26,9 +28,10 @@ text as plain text, words, blocks or spans with font sizes (`dict`); search; ima
 drawing pages (`page.get_pixmap(matrix=dahon.Matrix(s, s) | dpi=, alpha=, annots=, clip=)`, form fields
 included); text recognition for scans (`dahon.ocr`, with the Tesseract program); `Rect`, `Quad`, `Point`, `Matrix`,
 `Pixmap` and the `TEXT_*` flags.
-**Editing (in progress):** annotations, text boxes and image stamps; page tools; document info; passwords; see
-Editing below. **Not in (yet):** removing text (redaction, editing a line), form filling, Kulo's OCR text layer.
-Kulo still uses PyMuPDF until those are done.
+**Editing:** annotations, text boxes and image stamps; page tools; document info; passwords; redaction and line
+editing (text really removed); fonts embedded from your system; form fields; links; the OCR text layer; smaller
+pictures. See Editing below. **Not in:** XPS and EPUB books (an optional add-on: with `pip install pymupdf`, Dahon
+converts them through it), TIFF pictures, digital signatures.
 
 **Drawing** is checked by `python dahon/tests/render_test.py [your.pdf ...]`: same image sizes as PyMuPDF, the same
 picture within anti-aliasing (compared over 8 x 8 pixel blocks), rotated and cropped pages, clips, transparency,
@@ -88,7 +91,7 @@ no annotations is answered without loading a single page.
 ## Install
 The suite's installer sets it up. On its own: `pip install -e ./dahon`.
 
-## Editing (in progress: the engine Kulo will move to)
+## Editing
 Annotations can be made, changed and removed with PyMuPDF's calls (`page.add_highlight_annot`, `add_underline_annot`,
 `add_strikeout_annot`, `add_squiggly_annot`, `add_rect_annot`, `add_circle_annot`, `add_line_annot`,
 `add_polyline_annot`, `add_polygon_annot`, `add_ink_annot`, `add_text_annot`; `annot.set_colors`, `set_border`,
@@ -109,8 +112,28 @@ the files): `doc.select`, `delete_pages`, `fullcopy_page` (the copy gets its own
 `new_page`, `insert_pdf`, `insert_file`; `page.set_rotation`; `page.insert_text`, `insert_textbox`, `draw_rect` in
 the standard fonts (page numbers, watermarks, white-out; `rotation_matrix` / `derotation_matrix` as PyMuPDF's);
 `doc.set_metadata`, `get_toc`, `bake()` (flatten); `doc.save` / `tobytes` with `encryption=PDF_ENCRYPT_AES_256`,
-`user_pw`, `owner_pw`, `permissions` (or `PDF_ENCRYPT_NONE` to take a password off; by default a document opened with
-a password keeps it); locked files open with `needs_pass` and `authenticate(password)`; PNG and JPEG pictures open
-as one-page documents (`is_pdf` False, `convert_to_pdf()`). `dahon.open()` makes a new, empty document.
+`user_pw`, `owner_pw`, `permissions` (as in PyMuPDF the default writes no password; `PDF_ENCRYPT_KEEP` keeps the one
+it was opened with); locked files open with `needs_pass` and `authenticate(password)`; PNG and JPEG pictures open
+as one-page documents, CBZ comic books as a page per picture (`is_pdf` False, `convert_to_pdf()`). `dahon.open()`
+makes a new, empty document. `doc.rewrite_images(dpi_threshold, dpi_target, quality)` shrinks pictures shown above a
+resolution (in place, transparency kept).
 On a 900-page, 199 MB book, deleting or moving a page takes a few milliseconds; the next drawing writes the document
 once (about a second there), and that same write is what `tobytes()` returns, so an undo snapshot costs nothing more.
+Undo snapshots (`tobytes()`, garbage 0) keep every object's number, as PyMuPDF does, so an app's xrefs (Kulo's
+selection) still mean the same objects after an undo; saving to a file (`save()`, or `tobytes(garbage=1+)`) always
+drops what nothing uses any more, so removed text never stays in a saved file.
+
+**Text removal** (`python dahon/tests/text_test.py`, against PyMuPDF): `page.add_redact_annot(rect, fill=...)` then
+`page.apply_redactions(images=, graphics=, text=)` rewrites the page's drawing: each character whose middle is in a
+marked area is taken out of the file (in simple and embedded fonts, kerned text, scaled and spaced text, inside form
+XObjects, on turned pages) and every other character keeps its exact place; pictures under the mark have their pixels
+blanked in the file; drawings it covers are dropped. Kulo's line editing is the same with `fill=False`, then
+`page.insert_text(..., fontfile=path)`: installed TrueType / OpenType fonts and `.ttc` collections are embedded once per
+document (Type0, with a ToUnicode map, so the new words copy, search and select). `get_text("dict")` spans carry the
+font name, bold/italic/serif flags, colour and baseline, so an edited line keeps its look and place. `Font` and
+`TextWriter` (many words at once; `render_mode=3` writes the invisible OCR text layer), `page.get_fonts()`.
+
+**Forms and links**: `page.widgets()` gives each field's type, name, label, value and choices, `field_value = ...` then
+`update()` fills it in (text and choice fields redrawn by qpdf); `page.add_widget(Widget())` makes one;
+`page.get_links()` gives page jumps (with their target point), web links and file links; `page.get_textbox(rect)`;
+`page.get_textpage_ocr(language=...)` recognises a scanned page for `get_text("words", textpage=...)`.
