@@ -6,7 +6,7 @@ The apps of **Adobo** read and write these notes, and each one also works on its
 | App | Writes | Reads |
 |---|---|---|
 | **Pagbabasa** (PDF reader/editor) | `pagbabasa:highlights` block: your highlights and notes, with page numbers | the details, to pre-fill the export |
-| **Gisa** (local AI assistant) | details + `gisa:analysis` block: summary, key findings with page numbers | the details |
+| **Gisa** (local AI assistant) | details + `gisa:analysis` block: summary, key findings with page numbers; `gisa:claims` block: one claim per line (`- [kind] text (p. 12) ^c-1a2b3c`) with links to claims in other notes that support, contradict or relate to it | the details, the claims block (edits you make there are read back) |
 | **Sulat** (word processor) | details you edit in *Source details* | everything: details, PDF path, highlights |
 | **Obsidian** | anything you like | everything (Properties, links, search, graph) |
 
