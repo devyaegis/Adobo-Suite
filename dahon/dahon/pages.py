@@ -290,27 +290,48 @@ def _rot_matrix(deg: float) -> tuple:
 
 def insert_text(page, point, text, fontsize: float = 11, fontname: str = "helv", color=None, rotate: int = 0,
                 fill_opacity: float = 1, stroke_opacity: float = 1, overlay: bool = True, fontfile=None,
-                lineheight=None, **_ignored) -> int:
+                lineheight=None, render_mode: int = 0, **_ignored) -> int:
     """Write `text` with its first baseline starting at `point` (PyMuPDF coordinates), turned `rotate` degrees
-    anticlockwise; more lines (\\n) follow below it. Standard fonts only. Returns the number of lines."""
-    if fontfile:
-        raise NotImplementedError("Dahon writes text in the standard PDF fonts only (no fontfile yet)")
+    anticlockwise; more lines follow below it. A standard font by name, or `fontfile` (a .ttf / .otf / .ttc,
+    embedded once per document; `fontname` is its name on the page). Returns the number of lines."""
     g = Geometry(page._edit_obj())
-    name, font = _font_ref(page, fontname)
-    asc, desc = METRICS[font]
+    if fontfile:
+        from .fonts import embedded
+        e = embedded(page.parent, fontfile)
+        name = _file_font_name(page, e, fontname)
+        asc, desc = e.ff.ascent / e.ff.upm, e.ff.descent / e.ff.upm
+        show = e.encode
+    else:
+        name, font = _font_ref(page, fontname)
+        asc, desc = METRICS[font]
+        show = _pdf_text
     step = fontsize * (lineheight if lineheight else (asc - desc))
     x, y = g.pdf(*point)
     a, b, c, d = _rot_matrix(rotate)
     gs = _gs_name(page, fill_opacity, stroke_opacity)
-    ops = [f"/{gs} gs" if gs else "", "BT", f"/{name} {_f(fontsize)} Tf", _rgb_ops(color or (0, 0, 0), False)]
+    ops = [f"/{gs} gs" if gs else "", "BT", f"{int(render_mode)} Tr" if render_mode else "",
+           f"/{name} {_f(fontsize)} Tf", _rgb_ops(color or (0, 0, 0), False)]
     lines = text.split("\n")
     for k, line in enumerate(lines):
         # each next line moves along the text's own "down" (perpendicular to its direction)
         lx, ly = x + k * step * b, y - k * step * a
-        ops.append(f"{_f(a)} {_f(b)} {_f(c)} {_f(d)} {_f(lx)} {_f(ly)} Tm {_pdf_text(line)} Tj")
+        ops.append(f"{_f(a)} {_f(b)} {_f(c)} {_f(d)} {_f(lx)} {_f(ly)} Tm {show(line)} Tj")
     ops.append("ET")
     _add(page, "\n".join(o for o in ops if o), overlay)
     return len(lines)
+
+
+def _file_font_name(page, e, wanted: str | None) -> str:
+    """The page's name for an embedded font: the one it already has, else `wanted` (or a free one)."""
+    obj = page._edit_obj()
+    res = obj.get("/Resources")
+    fonts = res.get("/Font") if res is not None else None
+    for k in (fonts.keys() if fonts is not None else []):
+        v = fonts[k]
+        if v.is_indirect and v.objgen == e.font.objgen:
+            return k[1:]
+    prefix = "".join(ch for ch in (wanted or "") if ch.isalnum()) or "F"
+    return _resource(obj, "Font", prefix, e.font)
 
 
 def _box_frame(rect_pdf, rotate: int):

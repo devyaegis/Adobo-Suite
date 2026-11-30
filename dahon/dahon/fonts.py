@@ -1,0 +1,377 @@
+"""Fonts for writing text onto pages: the 14 standard PDF fonts, and installed TrueType / OpenType fonts embedded in
+the document (whole, as PyMuPDF's insert_text does, shared by every page that uses them).
+
+An embedded font is a Type0 font with Identity-H encoding: two bytes per glyph, its widths (/W) and a ToUnicode map
+growing as more characters are written, so the text copies, searches and selects as what was typed.
+Also here: PyMuPDF's Font (measuring) and TextWriter (many words in one go: Kulo's OCR text layer).
+"""
+from __future__ import annotations
+
+import os
+import struct
+
+import pikepdf
+from pikepdf import Array, Dictionary, Name
+
+from .edit import _f, _pdf_text, _rgb_ops, Geometry, text_width
+
+
+# ------------------------------------------------------------------ reading a TrueType / OpenType file
+class FontFile:
+    """What Dahon needs from a .ttf / .otf / .ttc (its first face): glyph for each character, advance widths,
+    metrics and names."""
+
+    def __init__(self, path: str, data: bytes | None = None):
+        self.path = path
+        raw = data if data is not None else open(path, "rb").read()
+        if raw[:4] == b"ttcf":                           # a collection: its first face, as a font of its own
+            raw = _first_face(raw)
+        self.data = raw
+        self.tables = _tables(raw)
+        head = self._t("head")
+        self.upm = struct.unpack(">H", head[18:20])[0] or 1000
+        self.bbox = struct.unpack(">hhhh", head[36:44])
+        hhea = self._t("hhea")
+        self.ascent, self.descent = struct.unpack(">hh", hhea[4:8])
+        n_hm = struct.unpack(">H", hhea[34:36])[0]
+        n_glyphs = struct.unpack(">H", self._t("maxp")[4:6])[0]
+        hmtx = self._t("hmtx")
+        adv = [struct.unpack(">H", hmtx[i * 4:i * 4 + 2])[0] for i in range(n_hm)]
+        self.advances = adv + [adv[-1] if adv else 0] * max(0, n_glyphs - n_hm)
+        self.cmap = _cmap(self._t("cmap"))
+        self.cff = "CFF " in self.tables or "CFF2" in self.tables
+        post = self.tables.get("post")
+        self.italic_angle = struct.unpack(">i", post[4:8])[0] / 65536 if post else 0.0
+        self.fixed = bool(struct.unpack(">I", post[12:16])[0]) if post else False
+        os2 = self.tables.get("OS/2")
+        self.weight = struct.unpack(">H", os2[4:6])[0] if os2 and len(os2) > 6 else 400
+        self.cap_height = struct.unpack(">h", os2[88:90])[0] if os2 and len(os2) >= 90 else self.ascent
+        self.serif = bool(os2 and len(os2) > 33 and os2[32] in range(1, 8))   # sFamilyClass: the serif classes
+        self.ps_name = _ps_name(self.tables.get("name")) or os.path.splitext(os.path.basename(path))[0]
+        self.ps_name = "".join(c for c in self.ps_name if 33 <= ord(c) <= 126 and c not in "()<>[]{}/%#") or "Font"
+
+    def _t(self, tag):
+        t = self.tables.get(tag)
+        if t is None:
+            raise ValueError(f"{os.path.basename(self.path)}: not a usable font (no {tag} table)")
+        return t
+
+    def glyph(self, ch: str) -> int:
+        return self.cmap.get(ord(ch), 0)
+
+    def width(self, gid: int) -> float:
+        """Advance of a glyph in 1/1000 of the size."""
+        return self.advances[gid] * 1000.0 / self.upm if gid < len(self.advances) else 0.0
+
+    def text_length(self, text: str, fontsize: float) -> float:
+        return sum(self.width(self.glyph(c)) for c in text) * fontsize / 1000.0
+
+
+def _tables(raw: bytes, base: int = 0) -> dict:
+    n = struct.unpack(">H", raw[base + 4:base + 6])[0]
+    out = {}
+    for i in range(n):
+        tag, _sum, off, length = struct.unpack(">4sIII", raw[base + 12 + 16 * i:base + 28 + 16 * i])
+        out[tag.decode("latin-1")] = raw[off:off + length]
+    return out
+
+
+def _first_face(raw: bytes) -> bytes:
+    """Face 0 of a font collection, rebuilt as a standalone sfnt."""
+    off0 = struct.unpack(">I", raw[12:16])[0]
+    version = raw[off0:off0 + 4]
+    tables = _tables(raw, off0)
+    tags = sorted(tables)
+    n = len(tags)
+    es = max(k for k in range(16) if (1 << k) <= n)
+    head = version + struct.pack(">HHHH", n, (1 << es) * 16, es, n * 16 - (1 << es) * 16)
+    pos = 12 + 16 * n
+    entries, body = b"", b""
+    for t in tags:
+        d = tables[t]
+        entries += struct.pack(">4sIII", t.encode("latin-1"), 0, pos + len(body), len(d))
+        body += d + b"\0" * (-len(d) % 4)
+    return head + entries + body
+
+
+def _cmap(t: bytes) -> dict:
+    n = struct.unpack(">H", t[2:4])[0]
+    subs = {}
+    for i in range(n):
+        pid, eid, off = struct.unpack(">HHI", t[4 + 8 * i:12 + 8 * i])
+        subs[(pid, eid)] = off
+    for key in ((3, 10), (0, 6), (0, 4), (3, 1), (0, 3), (0, 1), (0, 0), (3, 0)):
+        if key in subs:
+            m = _cmap_sub(t, subs[key])
+            if m:
+                return m
+    return {}
+
+
+def _cmap_sub(t: bytes, off: int) -> dict:
+    fmt = struct.unpack(">H", t[off:off + 2])[0]
+    out = {}
+    if fmt == 4:
+        seg2 = struct.unpack(">H", t[off + 6:off + 8])[0]
+        n = seg2 // 2
+        ends = struct.unpack(f">{n}H", t[off + 14:off + 14 + seg2])
+        starts = struct.unpack(f">{n}H", t[off + 16 + seg2:off + 16 + 2 * seg2])
+        deltas = struct.unpack(f">{n}h", t[off + 16 + 2 * seg2:off + 16 + 3 * seg2])
+        ro_pos = off + 16 + 3 * seg2
+        ranges = struct.unpack(f">{n}H", t[ro_pos:ro_pos + seg2])
+        for i in range(n):
+            for c in range(starts[i], ends[i] + 1):
+                if c == 0xFFFF:
+                    continue
+                if ranges[i] == 0:
+                    g = (c + deltas[i]) & 0xFFFF
+                else:
+                    p = ro_pos + 2 * i + ranges[i] + 2 * (c - starts[i])
+                    g = struct.unpack(">H", t[p:p + 2])[0] if p + 2 <= len(t) else 0
+                    if g:
+                        g = (g + deltas[i]) & 0xFFFF
+                if g:
+                    out[c] = g
+    elif fmt == 12:
+        n = struct.unpack(">I", t[off + 12:off + 16])[0]
+        for i in range(n):
+            s, e, g = struct.unpack(">III", t[off + 16 + 12 * i:off + 28 + 12 * i])
+            for c in range(s, min(e, s + 0x30000) + 1):
+                out[c] = g + (c - s)
+    elif fmt == 0:
+        for c in range(256):
+            g = t[off + 6 + c]
+            if g:
+                out[c] = g
+    elif fmt == 6:
+        first, count = struct.unpack(">HH", t[off + 6:off + 10])
+        for i in range(count):
+            g = struct.unpack(">H", t[off + 10 + 2 * i:off + 12 + 2 * i])[0]
+            if g:
+                out[first + i] = g
+    return out
+
+
+def _ps_name(t: bytes | None) -> str | None:
+    if not t:
+        return None
+    count, strings = struct.unpack(">HH", t[2:6])
+    best = None
+    for i in range(count):
+        pid, eid, lid, nid, length, off = struct.unpack(">HHHHHH", t[6 + 12 * i:18 + 12 * i])
+        if nid != 6:
+            continue
+        s = t[strings + off:strings + off + length]
+        try:
+            name = s.decode("utf-16-be") if pid in (0, 3) else s.decode("latin-1")
+        except UnicodeDecodeError:
+            continue
+        if pid == 3 or best is None:
+            best = name
+    return best
+
+
+_FILES: dict = {}
+
+
+def font_file(path: str) -> FontFile:
+    key = os.path.abspath(path)
+    f = _FILES.get(key)
+    if f is None:
+        f = _FILES[key] = FontFile(key)
+    return f
+
+
+# ------------------------------------------------------------------ embedding in a document
+class Embedded:
+    """A font file embedded in one document: its Type0 font object and the glyphs written with it so far."""
+
+    def __init__(self, pdf, ff: FontFile):
+        self.pdf, self.ff = pdf, ff
+        self.used: dict[int, str] = {}                  # glyph -> the text it stands for
+        stream = pikepdf.Stream(pdf, ff.data)
+        if ff.cff:
+            stream.Subtype = Name.OpenType
+        else:
+            stream.Length1 = len(ff.data)
+        k = 1000.0 / ff.upm
+        flags = 32 | (1 if ff.fixed else 0) | (2 if ff.serif else 0) | (64 if ff.italic_angle else 0)
+        desc = Dictionary(Type=Name.FontDescriptor, FontName=Name("/" + ff.ps_name), Flags=flags,
+                          FontBBox=Array([round(v * k) for v in ff.bbox]), ItalicAngle=round(ff.italic_angle, 2),
+                          Ascent=round(ff.ascent * k), Descent=round(ff.descent * k),
+                          CapHeight=round(ff.cap_height * k), StemV=140 if ff.weight >= 600 else 80)
+        desc["/FontFile3" if ff.cff else "/FontFile2"] = pdf.make_indirect(stream)
+        cid = Dictionary(Type=Name.Font, Subtype=Name.CIDFontType0 if ff.cff else Name.CIDFontType2,
+                         BaseFont=Name("/" + ff.ps_name),
+                         CIDSystemInfo=Dictionary(Registry=pikepdf.String("Adobe"),
+                                                  Ordering=pikepdf.String("Identity"), Supplement=0),
+                         FontDescriptor=pdf.make_indirect(desc), DW=1000, W=Array([]))
+        if not ff.cff:
+            cid.CIDToGIDMap = Name.Identity
+        self.cid = pdf.make_indirect(cid)
+        self.tounicode = pdf.make_indirect(pikepdf.Stream(pdf, b""))
+        self.font = pdf.make_indirect(Dictionary(Type=Name.Font, Subtype=Name.Type0,
+                                                 BaseFont=Name("/" + ff.ps_name), Encoding=Name("/Identity-H"),
+                                                 DescendantFonts=Array([self.cid]), ToUnicode=self.tounicode))
+
+    def encode(self, text: str) -> str:
+        """`text` as a hex string of glyph numbers, remembering each glyph's width and meaning."""
+        out, new = [], False
+        for ch in text:
+            g = self.ff.glyph(ch)
+            if g not in self.used:
+                self.used[g] = ch
+                new = True
+            out.append(f"{g:04X}")
+        if new:
+            self._update()
+        return "<" + "".join(out) + ">"
+
+    def _update(self):
+        gids = sorted(self.used)
+        w = Array()
+        for g in gids:
+            w.append(g)
+            w.append(Array([round(self.ff.width(g), 1)]))
+        self.cid.W = w
+        lines = ["/CIDInit /ProcSet findresource begin", "12 dict begin", "begincmap",
+                 "/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def",
+                 "/CMapName /Adobe-Identity-UCS def", "/CMapType 2 def",
+                 "1 begincodespacerange", "<0000> <FFFF>", "endcodespacerange"]
+        pairs = [(g, self.used[g]) for g in gids if g]
+        for i in range(0, len(pairs), 100):
+            chunk = pairs[i:i + 100]
+            lines.append(f"{len(chunk)} beginbfchar")
+            lines += [f"<{g:04X}> <{ch.encode('utf-16-be').hex().upper()}>" for g, ch in chunk]
+            lines.append("endbfchar")
+        lines += ["endcmap", "CMapName currentdict /CMap defineresource pop", "end", "end"]
+        self.tounicode.write("\n".join(lines).encode("ascii"))
+
+
+def embedded(doc, path: str) -> Embedded:
+    ed = doc._editable()
+    reg = getattr(ed, "_fonts", None)
+    if reg is None:
+        reg = ed._fonts = {}
+    key = os.path.abspath(path)
+    e = reg.get(key)
+    if e is None:
+        e = reg[key] = Embedded(ed.pdf, font_file(key))
+    return e
+
+
+# ------------------------------------------------------------------ PyMuPDF's Font and TextWriter
+class Font:
+    """Font(fontname="helv") for a standard font, or Font(fontfile=path): measuring, and writing with TextWriter."""
+
+    def __init__(self, fontname: str | None = None, fontfile: str | None = None, **_ignored):
+        from .pages import METRICS, font_of
+        self.file = font_file(fontfile) if fontfile else None
+        if self.file:
+            ff = self.file
+            self.name = ff.ps_name
+            self.ascender, self.descender = ff.ascent / ff.upm, ff.descent / ff.upm
+            self.is_bold = ff.weight >= 600
+            self.is_italic = bool(ff.italic_angle)
+        else:
+            self.short, self.name = font_of(fontname or "helv")
+            self.ascender, self.descender = METRICS[self.name]
+            self.is_bold = "Bold" in self.name
+            self.is_italic = "Italic" in self.name or "Oblique" in self.name
+
+    def text_length(self, text: str, fontsize: float = 11, **_ignored) -> float:
+        if self.file:
+            return self.file.text_length(text, fontsize)
+        return text_width(text, self.name, fontsize)
+
+    def has_glyph(self, c: int, **_ignored) -> int:
+        if self.file:
+            return self.file.cmap.get(c, 0)
+        return 1 if c < 256 or chr(c).encode("cp1252", errors="ignore") else 0
+
+    def __repr__(self):
+        return f"Font('{self.name}')"
+
+
+class TextWriter:
+    """Words collected with append(), then written onto a page in one go with write_text()."""
+
+    def __init__(self, page_rect=None, opacity: float = 1, color=None):
+        self.items: list[tuple] = []
+        self.opacity, self.color = opacity, color
+
+    def append(self, pos, text, font=None, fontsize=11, **_ignored):
+        from . import Point, Rect
+        font = font or Font("helv")
+        p = Point(pos)
+        self.items.append((p, text, font, float(fontsize)))
+        w = font.text_length(text, fontsize)
+        return Rect(p.x, p.y - fontsize * font.ascender, p.x + w, p.y - fontsize * font.descender), Point(p.x + w, p.y)
+
+    def write_text(self, page, color=None, opacity: float = -1, overlay: bool = True, render_mode: int = 0,
+                   **_ignored):
+        from .pages import _add, _gs_name, _font_ref
+        if not self.items:
+            return
+        g = Geometry(page._edit_obj())
+        op = self.opacity if opacity is None or opacity < 0 else opacity
+        gs = _gs_name(page, op, op) if op < 1 else None
+        ops = [f"/{gs} gs" if gs else "", "BT", f"{int(render_mode)} Tr", _rgb_ops(color or self.color or (0, 0, 0),
+                                                                                   False)]
+        names: dict = {}
+        for p, text, font, size in self.items:
+            if font.file:
+                e = embedded(page.parent, font.file.path)
+                name = names.get(id(e)) or _resource_font(page, e)
+                names[id(e)] = name
+                shown = e.encode(text)
+            else:
+                name = names.get(font.name)
+                if name is None:
+                    name = names[font.name] = _font_ref(page, font.short)[0]
+                shown = _pdf_text(text)
+            x, y = g.pdf(p.x, p.y)
+            ops.append(f"/{name} {_f(size)} Tf 1 0 0 1 {_f(x)} {_f(y)} Tm {shown} Tj")
+        ops.append("ET")
+        _add(page, "\n".join(o for o in ops if o), overlay)
+
+
+def _resource_font(page, e: Embedded) -> str:
+    from .pages import _resource
+    obj = page._edit_obj()
+    res = obj.get("/Resources")
+    fonts = res.get("/Font") if res is not None else None
+    if fonts is not None:                                # already on this page
+        for k in fonts.keys():
+            v = fonts[k]
+            if v.is_indirect and v.objgen == e.font.objgen:
+                return k[1:]
+    prefix = "F" + format(abs(hash(e.ff.path)) & 0xFFFFFF, "x")
+    return _resource(obj, "Font", prefix, e.font)
+
+
+def get_fonts(page, full: bool = False) -> list:
+    """The page's fonts, PyMuPDF's way: (xref, ext, type, basefont, name, encoding[, referencer])."""
+    obj = page._edit_obj()
+    res = obj.get("/Resources")
+    fonts = res.get("/Font") if res is not None else None
+    out = []
+    for k in (fonts.keys() if fonts is not None else []):
+        f = fonts[k]
+        xref = f.objgen[0] if f.is_indirect else 0
+        sub = str(f.get("/Subtype", ""))[1:]
+        base = str(f.get("/BaseFont", ""))[1:]
+        enc = f.get("/Encoding")
+        enc = str(enc)[1:] if isinstance(enc, Name) else ""
+        ext = "n/a"
+        desc = f.get("/FontDescriptor")
+        if sub == "Type0":
+            kids = f.get("/DescendantFonts")
+            if kids is not None and len(kids):
+                desc = kids[0].get("/FontDescriptor")
+        if desc is not None:
+            ext = "ttf" if "/FontFile2" in desc else "cff" if "/FontFile3" in desc else "pfa" if "/FontFile" in desc \
+                else "n/a"
+        row = (xref, ext, sub, base, k[1:], enc)
+        out.append(row + (0,) if full else row)
+    return out

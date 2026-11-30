@@ -58,6 +58,26 @@ def languages() -> list[str]:
     return [ln.strip() for ln in out if ln.strip() and not ln.lower().startswith("list of") and ln.strip() != "osd"]
 
 
+def tessdata_dir() -> str | None:
+    """Tesseract's language folder (as Tesseract reports it), or None if Tesseract isn't installed."""
+    env = os.environ.get("TESSDATA_PREFIX")
+    if env and os.path.isdir(env):
+        return env
+    if not tesseract():
+        return None
+    try:
+        r = _run(["--list-langs"], timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    first = ((r.stdout or b"") + (r.stderr or b"")).decode("utf-8", "replace")
+    import re
+    m = re.search(r'"([^"]+)"', first)
+    if m and os.path.isdir(m.group(1)):
+        return os.path.normpath(m.group(1))
+    guess = os.path.join(os.path.dirname(tesseract()), "tessdata")
+    return guess if os.path.isdir(guess) else None
+
+
 def available() -> bool:
     return bool(languages())
 

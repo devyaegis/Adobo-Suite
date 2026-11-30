@@ -284,6 +284,144 @@ PDF_ENCRYPT_AES_128, PDF_ENCRYPT_AES_256 = 4, 5
 PDF_PERM_PRINT, PDF_PERM_MODIFY, PDF_PERM_COPY, PDF_PERM_ANNOTATE = 4, 8, 16, 32
 PDF_PERM_FORM, PDF_PERM_ACCESSIBILITY, PDF_PERM_ASSEMBLE, PDF_PERM_PRINT_HQ = 256, 512, 1024, 2048
 TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER, TEXT_ALIGN_RIGHT, TEXT_ALIGN_JUSTIFY = 0, 1, 2, 3
+# annotation, link, form field, redaction and text-flag numbers: PyMuPDF's, so existing code keeps working
+LINK_FLAG_B_VALID = 8
+LINK_FLAG_FIT_H = 16
+LINK_FLAG_FIT_V = 32
+LINK_FLAG_L_VALID = 1
+LINK_FLAG_R_IS_ZOOM = 64
+LINK_FLAG_R_VALID = 4
+LINK_FLAG_T_VALID = 2
+LINK_GOTO = 1
+LINK_GOTOR = 5
+LINK_LAUNCH = 3
+LINK_NAMED = 4
+LINK_NONE = 0
+LINK_URI = 2
+PDF_ANNOT_3D = 26
+PDF_ANNOT_CARET = 14
+PDF_ANNOT_CIRCLE = 5
+PDF_ANNOT_FILE_ATTACHMENT = 17
+PDF_ANNOT_FREE_TEXT = 2
+PDF_ANNOT_HIGHLIGHT = 8
+PDF_ANNOT_INK = 15
+PDF_ANNOT_IS_HIDDEN = 2
+PDF_ANNOT_IS_INVISIBLE = 1
+PDF_ANNOT_IS_LOCKED = 128
+PDF_ANNOT_IS_LOCKED_CONTENTS = 512
+PDF_ANNOT_IS_NO_ROTATE = 16
+PDF_ANNOT_IS_NO_VIEW = 32
+PDF_ANNOT_IS_NO_ZOOM = 8
+PDF_ANNOT_IS_PRINT = 4
+PDF_ANNOT_IS_READ_ONLY = 64
+PDF_ANNOT_IS_TOGGLE_NO_VIEW = 256
+PDF_ANNOT_IT_DEFAULT = 0
+PDF_ANNOT_IT_FREETEXT_CALLOUT = 1
+PDF_ANNOT_IT_FREETEXT_TYPEWRITER = 2
+PDF_ANNOT_IT_LINE_ARROW = 3
+PDF_ANNOT_IT_LINE_DIMENSION = 4
+PDF_ANNOT_IT_POLYGON_CLOUD = 6
+PDF_ANNOT_IT_POLYGON_DIMENSION = 7
+PDF_ANNOT_IT_POLYLINE_DIMENSION = 5
+PDF_ANNOT_IT_STAMP_IMAGE = 8
+PDF_ANNOT_IT_STAMP_SNAPSHOT = 9
+PDF_ANNOT_IT_UNKNOWN = 255
+PDF_ANNOT_LE_BUTT = 6
+PDF_ANNOT_LE_CIRCLE = 2
+PDF_ANNOT_LE_CLOSED_ARROW = 5
+PDF_ANNOT_LE_DIAMOND = 3
+PDF_ANNOT_LE_NONE = 0
+PDF_ANNOT_LE_OPEN_ARROW = 4
+PDF_ANNOT_LE_R_CLOSED_ARROW = 8
+PDF_ANNOT_LE_R_OPEN_ARROW = 7
+PDF_ANNOT_LE_SLASH = 9
+PDF_ANNOT_LE_SQUARE = 1
+PDF_ANNOT_LINE = 3
+PDF_ANNOT_LINK = 1
+PDF_ANNOT_MOVIE = 19
+PDF_ANNOT_POLYGON = 6
+PDF_ANNOT_POLY_LINE = 7
+PDF_ANNOT_POPUP = 16
+PDF_ANNOT_PRINTER_MARK = 23
+PDF_ANNOT_PROJECTION = 27
+PDF_ANNOT_Q_CENTER = 1
+PDF_ANNOT_Q_LEFT = 0
+PDF_ANNOT_Q_RIGHT = 2
+PDF_ANNOT_REDACT = 12
+PDF_ANNOT_RICH_MEDIA = 20
+PDF_ANNOT_SCREEN = 22
+PDF_ANNOT_SOUND = 18
+PDF_ANNOT_SQUARE = 4
+PDF_ANNOT_SQUIGGLY = 10
+PDF_ANNOT_STAMP = 13
+PDF_ANNOT_STRIKE_OUT = 11
+PDF_ANNOT_TEXT = 0
+PDF_ANNOT_TRAP_NET = 24
+PDF_ANNOT_UNDERLINE = 9
+PDF_ANNOT_UNKNOWN = -1
+PDF_ANNOT_WATERMARK = 25
+PDF_ANNOT_WIDGET = 21
+PDF_REDACT_IMAGE_NONE = 0
+PDF_REDACT_IMAGE_PIXELS = 2
+PDF_REDACT_IMAGE_REMOVE = 1
+PDF_REDACT_IMAGE_REMOVE_UNLESS_INVISIBLE = 3
+PDF_REDACT_LINE_ART_NONE = 0
+PDF_REDACT_LINE_ART_REMOVE_IF_COVERED = 1
+PDF_REDACT_LINE_ART_REMOVE_IF_TOUCHED = 2
+PDF_REDACT_TEXT_NONE = 1
+PDF_REDACT_TEXT_REMOVE = 0
+PDF_REDACT_TEXT_REMOVE_INVISIBLE = 2
+PDF_WIDGET_TYPE_BUTTON = 1
+PDF_WIDGET_TYPE_CHECKBOX = 2
+PDF_WIDGET_TYPE_COMBOBOX = 3
+PDF_WIDGET_TYPE_LISTBOX = 4
+PDF_WIDGET_TYPE_RADIOBUTTON = 5
+PDF_WIDGET_TYPE_SIGNATURE = 6
+PDF_WIDGET_TYPE_TEXT = 7
+PDF_WIDGET_TYPE_UNKNOWN = 0
+TEXTFLAGS_BLOCKS = 195
+TEXTFLAGS_DICT = 199
+TEXTFLAGS_HTML = 199
+TEXTFLAGS_RAWDICT = 199
+TEXTFLAGS_SEARCH = 210
+TEXTFLAGS_TEXT = 195
+TEXTFLAGS_WORDS = 195
+TEXTFLAGS_XHTML = 199
+TEXTFLAGS_XML = 195
+VersionFitz = "PDFium " + str(getattr(getattr(_pdfium, "PDFIUM_INFO", None), "build", "")) + " + pikepdf"
+
+
+class _Tools:
+    """PyMuPDF's TOOLS, for the settings code may change: nothing to set for PDFium (accepted and ignored)."""
+    store_maxsize = 0
+
+    def mupdf_display_errors(self, *_a, **_k):
+        return False
+
+    def set_icc(self, *_a, **_k):
+        return None
+
+    def __getattr__(self, name):
+        return lambda *_a, **_k: None
+
+
+TOOLS = _Tools()
+
+
+def get_tessdata(*_a, **_k) -> str | None:
+    """Tesseract's language folder (Dahon runs the Tesseract program; see dahon.ocr)."""
+    from .ocr import tessdata_dir
+    return tessdata_dir()
+
+
+def __getattr__(name):                                   # Font and TextWriter come from fonts.py when first used
+    if name in ("Font", "TextWriter"):
+        from . import fonts
+        return getattr(fonts, name)
+    if name == "Widget":
+        from .forms import Widget
+        return Widget
+    raise AttributeError(name)
 
 
 def _read(path) -> bytes:
@@ -432,7 +570,7 @@ class Document:
             # then drawing costs one write, not two)
             if self._stale:
                 self._sync()
-            return self._src
+            return self._src if isinstance(self._src, bytes) else _read(self._src)
         from .pages import to_bytes
         return to_bytes(self, encryption=encryption, user_pw=user_pw, owner_pw=owner_pw, permissions=permissions,
                         use_objstms=use_objstms)
@@ -1001,6 +1139,29 @@ def _shown_rect(page, r) -> tuple:
     return min(ax, bx), min(ay, by), max(ax, bx), max(ay, by)
 
 
+class _OcrText:
+    """Words recognised on a page (page.get_textpage_ocr), read back with get_text(..., textpage=...)."""
+
+    def __init__(self, page, words):
+        self.page, self.words = page, words
+
+    def get(self, option: str, clip=None):
+        words = self.words
+        if clip is not None:
+            r = Rect(clip)
+            words = [w for w in words if r.intersects(w[:4])]
+        if option == "words":
+            return list(words)
+        lines, last = [], None
+        for w in words:
+            key = (w[5], w[6])
+            if key != last:
+                lines.append([])
+                last = key
+            lines[-1].append(w[4])
+        return "\n".join(" ".join(ln) for ln in lines) + ("\n" if lines else "")
+
+
 class Page:
     """A page. PDFium only loads it (about 1.5 ms) when something needs it: page.get_label() doesn't."""
 
@@ -1063,6 +1224,134 @@ class Page:
     def set_rotation(self, rotation: int):
         from .pages import set_rotation
         set_rotation(self, rotation)
+
+    def get_links(self) -> list[dict]:
+        """Links on the page, PyMuPDF's way: {"kind": LINK_GOTO / LINK_URI / ..., "from": Rect, "page", "to",
+        "uri", "file"}."""
+        out = []
+        doc_raw = self.parent._pdf.raw
+        raw = self._page.raw
+        pos = ctypes.c_int(0)
+        link = _raw.FPDF_LINK()
+        rect = _raw.FS_RECTF()
+        l, t = self._box[0], self._box[3]
+        while _raw.FPDFLink_Enumerate(raw, ctypes.byref(pos), ctypes.byref(link)):
+            if not _raw.FPDFLink_GetAnnotRect(link, rect):
+                continue
+            item = {"kind": LINK_NONE, "from": Rect(min(rect.left, rect.right) - l, t - max(rect.top, rect.bottom),
+                                                    max(rect.left, rect.right) - l, t - min(rect.top, rect.bottom)),
+                    "xref": 0}
+            dest = _raw.FPDFLink_GetDest(doc_raw, link)
+            action = _raw.FPDFLink_GetAction(link)
+            kind = _raw.FPDFAction_GetType(action) if action else 0
+            if not dest and kind == _raw.PDFACTION_GOTO:
+                dest = _raw.FPDFAction_GetDest(doc_raw, action)
+            if dest:
+                item["kind"] = LINK_GOTO
+                item["page"] = _raw.FPDFDest_GetDestPageIndex(doc_raw, dest)
+                item["to"] = self._dest_point(dest, item["page"])
+                item["zoom"] = 0.0
+            elif kind == _raw.PDFACTION_URI:
+                n = _raw.FPDFAction_GetURIPath(doc_raw, action, None, 0)
+                buf = ctypes.create_string_buffer(n)
+                _raw.FPDFAction_GetURIPath(doc_raw, action, buf, n)
+                item.update(kind=LINK_URI, uri=buf.value.decode("utf-8", "replace"))
+            elif kind in (_raw.PDFACTION_LAUNCH, _raw.PDFACTION_REMOTEGOTO):
+                n = _raw.FPDFAction_GetFilePath(action, None, 0)
+                buf = ctypes.create_string_buffer(n)
+                _raw.FPDFAction_GetFilePath(action, buf, n)
+                item.update(kind=LINK_LAUNCH if kind == _raw.PDFACTION_LAUNCH else LINK_GOTOR,
+                            file=buf.value.decode("utf-8", "replace"), page=-1)
+            out.append(item)
+        return out
+
+    def _dest_point(self, dest, page_no: int):
+        hx, hy, hz = ctypes.c_int(), ctypes.c_int(), ctypes.c_int()
+        x, y, z = ctypes.c_float(), ctypes.c_float(), ctypes.c_float()
+        if page_no < 0 or not _raw.FPDFDest_GetLocationInPage(dest, ctypes.byref(hx), ctypes.byref(hy),
+                                                              ctypes.byref(hz), ctypes.byref(x), ctypes.byref(y),
+                                                              ctypes.byref(z)):
+            return Point(0, 0)
+        try:
+            l, b, r, t = self.parent[page_no]._box
+        except IndexError:
+            return Point(0, 0)
+        return Point((x.value - l) if hx.value else 0.0, (t - y.value) if hy.value else 0.0)
+
+    def _span_style(self, span: dict) -> dict:
+        """Fill in a span's font name, style flags, colour and baseline origin from its first character."""
+        x0, y0, x1, y1 = span["bbox"]
+        l, t = self._box[0], self._box[3]
+        tp = self._textpage().raw
+        h = max(y1 - y0, 1.0)
+        idx = _raw.FPDFText_GetCharIndexAtPos(tp, x0 + min(h * 0.25, (x1 - x0) / 2) + l, t - (y0 + y1) / 2,
+                                              h * 0.3, h * 0.3)
+        if idx < 0:
+            return span
+        flags = ctypes.c_int()
+        n = _raw.FPDFText_GetFontInfo(tp, idx, None, 0, ctypes.byref(flags))
+        if n > 0:
+            buf = ctypes.create_string_buffer(n)
+            _raw.FPDFText_GetFontInfo(tp, idx, buf, n, ctypes.byref(flags))
+            name = buf.value.decode("utf-8", "replace")
+            span["font"] = name.split("+", 1)[1] if len(name) > 7 and name[6] == "+" else name
+        f = flags.value
+        weight = _raw.FPDFText_GetFontWeight(tp, idx)
+        low = span["font"].lower()
+        serif = bool(f & 2) or ("sans" not in low and any(k in low for k in ("times", "serif", "roman", "georgia",
+                                                                                "garamond", "cambria", "minion")))
+        span["flags"] = ((2 if f & 64 or "italic" in low or "oblique" in low else 0) | (4 if serif else 0) |
+                         (8 if f & 1 else 0) |
+                         (16 if weight >= 600 or f & (1 << 18) or "bold" in low or "black" in low else 0))
+        r, g, b, a = ctypes.c_uint(), ctypes.c_uint(), ctypes.c_uint(), ctypes.c_uint()
+        if _raw.FPDFText_GetFillColor(tp, idx, ctypes.byref(r), ctypes.byref(g), ctypes.byref(b), ctypes.byref(a)):
+            span["color"] = (r.value << 16) | (g.value << 8) | b.value
+        ox, oy = ctypes.c_double(), ctypes.c_double()
+        if _raw.FPDFText_GetCharOrigin(tp, idx, ctypes.byref(ox), ctypes.byref(oy)):
+            span["origin"] = (ox.value - l, t - oy.value)
+        return span
+
+    def get_textbox(self, rect) -> str:
+        """The text inside `rect`: words whose middle is in it, a line per line."""
+        r = Rect(rect)
+        lines, last = [], None
+        for w in self.get_text("words", clip=r):
+            cx, cy = (w[0] + w[2]) / 2, (w[1] + w[3]) / 2
+            if not (r.x0 <= cx <= r.x1 and r.y0 <= cy <= r.y1):
+                continue
+            key = (w[5], w[6])
+            if key != last:
+                lines.append([])
+                last = key
+            lines[-1].append(w[4])
+        return "\n".join(" ".join(ln) for ln in lines)
+
+    def widgets(self, types=None):
+        """Form fields on the page (see forms.py)."""
+        from .forms import widgets
+        return widgets(self, types)
+
+    def first_widget(self):
+        return next(iter(self.widgets()), None)
+
+    def get_fonts(self, full: bool = False) -> list:
+        from .fonts import get_fonts
+        return get_fonts(self, full)
+
+    def add_redact_annot(self, quad, text=None, **kw):
+        """Mark an area for removal (see redact.py); apply_redactions() removes what's under it."""
+        from .redact import add_redact_annot
+        return add_redact_annot(self, quad, text, **kw)
+
+    def apply_redactions(self, images: int = 2, graphics: int = 1, text: int = 0) -> bool:
+        from .redact import apply_redactions
+        return apply_redactions(self, images, graphics, text)
+
+    def get_textpage_ocr(self, flags: int = 0, language: str = "eng", dpi: int = 72, full: bool = False,
+                         tessdata=None, **_ignored):
+        """The page's words read from its picture by Tesseract, for get_text(..., textpage=this)."""
+        from .ocr import recognise
+        return _OcrText(self, recognise(self, language, dpi))
 
     def insert_text(self, point, text, **kw) -> int:
         """Text in a standard font, its first baseline at `point` (see pages.insert_text)."""
@@ -1687,8 +1976,11 @@ class Page:
     def _dehyphenate(text: str) -> str:
         return re.sub(r"(\w)[" + _HYPHENS + r"]\n(\w)", r"\1\2", text)
 
-    def get_text(self, option: str = "text", clip=None, flags: int | None = None, sort: bool = False, **_ignored):
+    def get_text(self, option: str = "text", clip=None, flags: int | None = None, sort: bool = False,
+                 textpage=None, **_ignored):
         """PyMuPDF's page.get_text for the options "text", "words", "blocks" and "dict"."""
+        if isinstance(textpage, _OcrText):
+            return textpage.get(option, clip)
         flags = TEXT_MEDIABOX_CLIP if flags is None else flags
         clipping = bool(flags & TEXT_MEDIABOX_CLIP)
         dehy = bool(flags & TEXT_DEHYPHENATE)
@@ -1758,8 +2050,8 @@ class Page:
                             s["text"] += " " + w[4]
                             s["bbox"] = tuple(Rect(s["bbox"]) | wr)
                         else:
-                            spans.append({"size": size, "text": w[4], "bbox": tuple(wr), "flags": 0, "font": "",
-                                          "color": 0, "origin": (wr.x0, wr.y1)})
+                            spans.append(self._span_style({"size": size, "text": w[4], "bbox": tuple(wr), "flags": 0,
+                                                           "font": "", "color": 0, "origin": (wr.x0, wr.y1)}))
                         lr = lr | wr
                     lines.append({"spans": spans, "bbox": tuple(lr), "wmode": 0, "dir": (1.0, 0.0)})
                     br = br | lr
