@@ -45,8 +45,11 @@ def extract_text(data: bytes, filename: str) -> str:
         flags = fitz.TEXT_DEHYPHENATE | fitz.TEXT_PRESERVE_WHITESPACE | fitz.TEXT_MEDIABOX_CLIP
         blocks = []
         with fitz.open(stream=data, filetype="pdf") as doc:
-            for page in doc:
-                for b in page.get_text("blocks", flags=flags, sort=True):
+            # Dahon reads every page in one go (in parallel for long PDFs); PyMuPDF page by page
+            pages = (doc.get_texts("blocks", flags=flags, sort=True) if hasattr(doc, "get_texts")
+                     else [page.get_text("blocks", flags=flags, sort=True) for page in doc])
+            for page_blocks in pages:
+                for b in page_blocks:
                     if b[6] == 0:
                         blocks.append(" ".join(b[4].split()))
         return clean("\n\n".join(blocks))

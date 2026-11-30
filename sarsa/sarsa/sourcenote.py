@@ -422,10 +422,13 @@ def page_labels(doc) -> list[str]:
     except Exception:
         pass
     offsets = Counter()
-    for i in range(min(n, 40)):
+    first = range(min(n, 40))
+    # Dahon reads the pages' words in one go (in parallel for long PDFs); PyMuPDF page by page
+    words = doc.get_texts("words", pages=first) if hasattr(doc, "get_texts") else None
+    for i in first:
         page = doc[i]
         h = page.rect.height
-        for w in page.get_text("words"):
+        for w in (words[i] if words is not None else page.get_text("words")):
             if (w[3] < 0.1 * h or w[1] > 0.9 * h) and w[4].isdigit() and len(w[4]) <= 5:
                 offsets[int(w[4]) - i] += 1
     if offsets:
@@ -450,7 +453,10 @@ def pdf_annotations(pdf) -> list[Highlight]:
     ctx = pymupdf.open(pdf) if isinstance(pdf, str) else contextlib.nullcontext(pdf)
     with ctx as doc:
         labels = page_labels(doc)
-        for pno, page in enumerate(doc):
+        # Dahon finds the annotated pages first (in parallel for long PDFs); PyMuPDF looks at every page
+        pages = doc.annot_pages() if hasattr(doc, "annot_pages") else range(doc.page_count)
+        for pno in pages:
+            page = doc[pno]
             annots = list(page.annots() or [])
             if not annots:
                 continue

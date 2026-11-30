@@ -1,6 +1,6 @@
 [project]
 name = "dahon"
-version = "0.1.0"
+version = "0.2.0"
 description = "Dahon: a lean, permissively licensed stand-in for the part of PyMuPDF the Adobo Suite uses to read PDFs (built on pypdfium2)"
 license = {text = "PolyForm-Noncommercial-1.0.0"}
 requires-python = ">=3.10"

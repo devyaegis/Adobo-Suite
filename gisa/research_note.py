@@ -126,10 +126,11 @@ def page_texts(pdf: str) -> list[tuple[str, str]]:
     import pymupdf
     with pymupdf.open(pdf) as doc:
         labels = sn.page_labels(doc)
-        out = []
-        for i, page in enumerate(doc):
-            t = page.get_text("text", flags=pymupdf.TEXT_DEHYPHENATE)
-            out.append((labels[i], " ".join(t.split())))
+        flags = pymupdf.TEXT_DEHYPHENATE
+        # Dahon reads every page in one go (in parallel for long PDFs); PyMuPDF page by page
+        texts = (doc.get_texts("text", flags=flags) if hasattr(doc, "get_texts")
+                 else [page.get_text("text", flags=flags) for page in doc])
+        out = [(labels[i], " ".join(t.split())) for i, t in enumerate(texts)]
     return out
 
 
@@ -139,7 +140,8 @@ def is_scan(pdf: str) -> bool:
     try:
         with pymupdf.open(pdf) as doc:
             n = doc.page_count
-            scans = sum(1 for p in doc if len("".join(p.get_text("text").split())) < 30 and p.get_images(full=False))
+            texts = doc.get_texts("text") if hasattr(doc, "get_texts") else [p.get_text("text") for p in doc]
+            scans = sum(1 for i, t in enumerate(texts) if len("".join(t.split())) < 30 and doc[i].get_images(full=False))
     except Exception:  # noqa: BLE001
         return False
     return n > 0 and scans >= max(1, round(n * 0.6))

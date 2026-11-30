@@ -26,12 +26,28 @@ text as plain text, words, blocks or spans with font sizes (`dict`); search; ima
 `Rect`, `Quad`, `Point` and the `TEXT_*` flags.
 **Not in (yet):** drawing pages, editing, saving, text recognition. Kulo still uses PyMuPDF for those.
 
-## How close is it to PyMuPDF?
-`python dahon/tests/compat_test.py` (needs PyMuPDF, only for the comparison) runs the suite's own PDF code twice,
-once on each library, and compares: annotation export, citation details, page numbers, Gisa's page text and scan
-check, Hain's text import. All 144 checks pass. On real papers and reports, 99.5% of words come out the same; the
-rest are things like letters drawn one by one in an odd order. Plain text is about as fast as PyMuPDF (0.8 s vs
-0.6 s for a 307-page book); word lists are about 3x slower.
+## How does it compare with PyMuPDF?
+**Same answers.** `python dahon/tests/compat_test.py` (needs PyMuPDF, only for the comparison) runs the suite's own
+PDF code twice, once on each library: annotation export, citation details, page numbers, Gisa's page text and scan
+check, Hain's text import. All 144 checks match. Over 145,000 words from 60 real books and papers, the differences
+are mostly Dahon being more faithful: ligatures come out as plain "fi"/"fl" (so quotes and searches match what you
+type), invisible zero-width spaces are dropped, and dot leaders keep every dot (PyMuPDF drops half). Known gaps:
+Thai vowel marks come out in a different order; a PDF with a broken font gives garbage in both.
+
+**Speed** (`python dahon/tests/bench.py <pdfs>`: each job in a fresh process, as when you run Gisa; median of 5):
+- Faster on papers and reports (up to ~20 pages): every job, by 5-20%.
+- Faster on any PDF for loading (under 1 ms against PyMuPDF's 0.2-0.4 s), citation details, scan checks, and page
+  numbers from PDF labels.
+- Even on whole-book text for Gisa (0.90 s vs 0.90 s for 307 pages), using worker processes for long PDFs.
+- Slower on long books for word-level jobs: Hain importing a 300-600 page book (1.3x), reading the highlights of a
+  long book (1.4-1.7x). PDFium itself needs about 2.6 ms to load a page and its text, against MuPDF's ~1.6 ms for the
+  whole job, and starting worker processes costs ~0.3 s on Windows, so this is the floor.
+- Install: about 8 MB (pypdfium2) against 105 MB (PyMuPDF).
+
+**Long PDFs.** `doc.get_texts(...)` and `doc.annot_pages()` (Dahon's own) do a whole document at once, spreading
+long ones over worker processes (one per physical core, at most 6; `DAHON_WORKERS=0` turns them off). The results
+are exactly what the page-by-page loop gives. A file that provably has no annotations is answered without loading a
+single page.
 
 ## Install
 The suite's installer sets it up. On its own: `pip install -e ./dahon`.

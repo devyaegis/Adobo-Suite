@@ -18,9 +18,12 @@ Not here (yet): rendering, editing, saving, OCR. Kulo keeps using PyMuPDF for th
 """
 from __future__ import annotations
 
+import builtins
 import ctypes
 import os
 import re
+import sys
+from collections import OrderedDict
 
 import pypdfium2 as _pdfium
 import pypdfium2.raw as _raw
@@ -28,7 +31,7 @@ import pypdfium2.raw as _raw
 __all__ = ["open", "Document", "Page", "Annot", "Rect", "Quad", "Point", "FileDataError",
            "TEXT_PRESERVE_LIGATURES", "TEXT_PRESERVE_WHITESPACE", "TEXT_PRESERVE_IMAGES", "TEXT_INHIBIT_SPACES",
            "TEXT_DEHYPHENATE", "TEXT_PRESERVE_SPANS", "TEXT_MEDIABOX_CLIP"]
-VersionBind = "dahon 0.1"
+VersionBind = "dahon 0.2"
 
 # PyMuPDF's flag values, so existing flag expressions keep working
 TEXT_PRESERVE_LIGATURES = 1
@@ -162,6 +165,7 @@ class Quad:
 # ------------------------------------------------------------------ documents
 _META = {"Title": "title", "Author": "author", "Subject": "subject", "Keywords": "keywords", "Creator": "creator",
          "Producer": "producer", "CreationDate": "creationDate", "ModDate": "modDate"}
+_PAGE_CACHE = 8          # pages kept loaded per document (PyMuPDF-style code often asks for the same page twice)
 
 
 def open(filename=None, stream=None, filetype=None, password=None) -> "Document":   # noqa: A001 - PyMuPDF's name
@@ -180,8 +184,9 @@ class Document:
             self._pdf = _pdfium.PdfDocument(src, password=password)
         except _pdfium.PdfiumError as e:
             raise FileDataError(f"cannot open {'document' if stream is not None else src!r}: {e}") from e
+        self._src, self._password = src, password                # for worker processes
         self.name = "" if stream is not None else os.path.abspath(src)
-        self._pages: dict[int, Page] = {}
+        self._cache: OrderedDict[int, Page] = OrderedDict()
         self.is_closed = False
 
     # -- PyMuPDF surface
@@ -192,8 +197,8 @@ class Document:
     @property
     def metadata(self) -> dict:
         raw = self._pdf.get_metadata_dict(skip_empty=False)
-        out = {"format": "PDF %.1f" % (self._pdf.get_version() / 10) if self._pdf.get_version() else "PDF",
-               "encryption": None, "trapped": ""}
+        v = self._pdf.get_version()
+        out = {"format": "PDF %.1f" % (v / 10) if v else "PDF", "encryption": None, "trapped": ""}
         out.update({_META[k]: (raw.get(k) or "") for k in _META})
         return out
 
@@ -206,9 +211,11 @@ class Document:
             i += n
         if not 0 <= i < n:
             raise IndexError("page not in document")
-        if i not in self._pages:
-            self._pages[i] = Page(self, i)
-        return self._pages[i]
+        page = self._cache.pop(i, None) or Page(self, i)
+        self._cache[i] = page                                     # most recently used last
+        while len(self._cache) > _PAGE_CACHE:
+            self._cache.popitem(last=False)                       # pages still referenced elsewhere stay usable
+        return page
 
     def load_page(self, i: int = 0) -> "Page":
         return self[i]
@@ -221,11 +228,49 @@ class Document:
         for i in range(*slice(start, stop, step).indices(self.page_count)):
             yield self[i]
 
+    # -- whole-document jobs (Dahon's own; PyMuPDF code can use them when present: hasattr(doc, "get_texts"))
+    def get_texts(self, option: str = "text", flags: int | None = None, sort: bool = False, pages=None) -> list:
+        """[page.get_text(option, flags=flags, sort=sort) for each page], computed in parallel worker processes for
+        long documents. The result is exactly what the page-by-page loop gives."""
+        pages = list(range(self.page_count) if pages is None else pages)
+        job = ("text", option, flags, sort)
+        res = _parallel(self, job, pages)
+        if res is None:
+            res = [self[i].get_text(option, flags=flags, sort=sort) for i in pages]
+        return res
+
+    def annot_pages(self) -> list[int]:
+        """Numbers of the pages that have annotations page.annots() would list (no links, form fields, pop-ups)."""
+        pages = list(range(self.page_count))
+        if not self._may_have_annots():
+            return []
+        res = _parallel(self, ("annot_pages",), pages)
+        if res is None:
+            res = [i for i in pages if self[i]._has_annots()]
+        else:
+            res = [i for i, has in zip(pages, res) if has]
+        return res
+
+    def _may_have_annots(self) -> bool:
+        """False only when the file provably has no annotations: no "/Annots" key anywhere in its bytes, and nothing
+        that could hide one (compressed object streams, or a name written with #-escapes). Saves loading every page."""
+        import mmap
+        try:
+            if isinstance(self._src, bytes):
+                return _bytes_may_have_annots(self._src)
+            with builtins.open(self._src, "rb") as f:
+                if os.fstat(f.fileno()).st_size == 0:
+                    return False
+                with mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as data:
+                    return _bytes_may_have_annots(data)
+        except (OSError, ValueError):
+            return True                                # can't tell: look at the pages
+
     def close(self):
         if not self.is_closed:
-            for p in self._pages.values():
+            for p in self._cache.values():
                 p._close()
-            self._pages.clear()
+            self._cache.clear()
             self._pdf.close()
             self.is_closed = True
 
@@ -245,31 +290,169 @@ class Document:
         return f"Document('{self.name}')" if self.name else "Document(<memory>)"
 
 
+_ESCAPED_NAME = re.compile(rb"/[!-~]*?#[0-9A-Fa-f]{2}")
+
+
+def _bytes_may_have_annots(data) -> bool:
+    return (data.find(b"/Annots") >= 0 or data.find(b"/ObjStm") >= 0
+            or _ESCAPED_NAME.search(data) is not None)
+
+
+# ------------------------------------------------------------------ worker processes for long documents
+# PDFium isn't thread-safe, so long whole-document jobs are split over a few processes. Each opens the file itself
+# and runs the same page code as here, so results are identical. Anything going wrong (no Python to start, a
+# frozen app, a worker crash, a timeout) means the job simply runs in this process instead.
+_COST = {"text": 0.003, "words": 0.0065, "blocks": 0.0065, "dict": 0.012, "annot_pages": 0.0017}  # s per page
+_STARTUP = (0.30, 0.06)   # s for w workers to start and open the file: 0.30 + 0.06 * w (measured on Windows,
+                          # including the slowdown when several start at once)
+# started with -I -S (no site, no environment): it gets exactly the two folders it needs, which is faster
+_BOOT = "import sys; sys.path[:0] = sys.argv[1:3]; from dahon._worker import main; main()"
+
+
+def _plan(job: tuple, n_pages: int) -> tuple[int, int]:
+    """(worker processes, pages this process does itself), or (0, n) when splitting wouldn't save time.
+    This process starts on its share at once, so it takes the pages it can do while the workers start up."""
+    env = os.environ.get("DAHON_WORKERS", "")
+    # one worker per physical core, roughly: os.cpu_count() counts hyper-threads, which don't help here
+    cap = int(env) if env.strip().isdigit() else min((os.cpu_count() or 2) // 2, 6)
+    if cap < 1 or getattr(sys, "frozen", False) or not sys.executable:
+        return 0, n_pages
+    c = _COST.get(job[1] if job[0] == "text" else job[0], 0.005)
+    alone = n_pages * c
+    best = (0, n_pages, alone)
+    for w in range(1, cap + 1):
+        s = _STARTUP[0] + _STARTUP[1] * w
+        mine = int((w * s / c + n_pages) / (w + 1))              # equal finish: mine*c == s + rest/w*c
+        if mine >= n_pages:
+            continue
+        t = max(mine * c, s + (n_pages - mine) / w * c)
+        if t < best[2]:
+            best = (w, mine, t)
+    w, mine, t = best
+    return (w, mine) if w and t < alone * 0.8 else (0, n_pages)
+
+
+def _parallel(doc: Document, job: tuple, pages: list[int]):
+    """The job's per-page results, from worker processes plus this one; None to run it here instead."""
+    w, mine = _plan(job, len(pages))
+    if not w:
+        return None
+    here, rest = pages[:mine], pages[mine:]
+    size = -(-len(rest) // w)
+    there = [rest[i:i + size] for i in range(0, len(rest), size)]
+    import pickle
+    import subprocess
+    import tempfile
+    flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+    pkg_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    lib_dir = os.path.dirname(os.path.dirname(os.path.abspath(_pdfium.__file__)))   # where pypdfium2 is installed
+    src, tmp, procs = doc._src, None, []
+    try:
+        if isinstance(src, bytes):                 # opened from memory: workers read one temporary copy
+            fd, tmp = tempfile.mkstemp(prefix="dahon-", suffix=".pdf")
+            with os.fdopen(fd, "wb") as f:
+                f.write(src)
+            src = tmp
+        for chunk in there:
+            p = subprocess.Popen([sys.executable, "-I", "-S", "-c", _BOOT, pkg_dir, lib_dir], stdin=subprocess.PIPE,
+                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, creationflags=flags)
+            procs.append(p)
+            # the job is a few hundred bytes, so this never waits: workers get it the moment they're up
+            p.stdin.write(pickle.dumps({"src": src, "password": doc._password, "job": job, "pages": chunk},
+                                       protocol=pickle.HIGHEST_PROTOCOL))
+            p.stdin.close()
+        mine_res = _run_job(doc, job, here)        # this process's share, while the workers do theirs
+        theirs = []
+        for p, chunk in zip(procs, there):
+            out, _ = p.communicate(timeout=300)
+            r = pickle.loads(out) if p.returncode == 0 and out else None
+            if not isinstance(r, list) or len(r) != len(chunk):
+                return None
+            theirs.append(r)
+    except (OSError, ValueError, EOFError, pickle.UnpicklingError, subprocess.TimeoutExpired):
+        return None                                # any trouble: the caller does it all here instead
+    finally:
+        for p in procs:
+            if p.poll() is None:
+                p.kill()
+                p.wait()
+        if tmp:
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+    out = list(mine_res)
+    for r in theirs:
+        out += r
+    return out
+
+
+def _run_job(doc: Document, job: tuple, pages: list[int]) -> list:
+    if job[0] == "text":
+        _, option, flags, sort = job
+        return [doc[i].get_text(option, flags=flags, sort=sort) for i in pages]
+    if job[0] == "annot_pages":
+        return [doc[i]._has_annots() for i in pages]
+    raise ValueError(f"unknown job {job[0]!r}")
+
+
 # ------------------------------------------------------------------ pages
 _HYPHENS = "-­‐‑"
+_WORD = re.compile(r"[^\s\x00\x02]+\x02?|\x02")      # a word as PDFium's text has it (\x02: hyphen at a line end)
+_NL = ("\n", None, 0, 0, 0, 0.0)
 
 
 class Page:
+    """A page. PDFium only loads it (about 1.5 ms) when something needs it: page.get_label() doesn't."""
+
     def __init__(self, doc: Document, number: int):
         self.parent, self.number = doc, number
-        self._page = doc._pdf[number]
+        self._pg = None
         self._tp = None
-        self._chars = None
-        l, b, r, t = self._page.get_cropbox()
-        self._box = (l, b, r, t)                       # PDF space, origin bottom left
-        self._rot = self._page.get_rotation() % 360
-        w, h = r - l, t - b
-        self.rect = Rect(0, 0, h, w) if self._rot in (90, 270) else Rect(0, 0, w, h)
-        ml, mb, mr, mt = self._page.get_mediabox()
-        self.mediabox = Rect(ml, mb, mr, mt)
-        self.cropbox = Rect(l, b, r, t)
+        self._text = None            # PDFium's text for the page, one character per character index
+        self._chars = None           # (with_sizes, [(char, x0, y0, x1, y1, size), ...]) for the careful path
+
+    @property
+    def _page(self):
+        if self._pg is None:
+            self._pg = self.parent._pdf[self.number]
+            l, b, r, t = self._pg.get_cropbox()
+            self.__box = (l, b, r, t)                  # PDF space, origin bottom left
+            self.__rot = self._pg.get_rotation() % 360
+        return self._pg
+
+    @property
+    def _box(self) -> tuple:
+        self._page                                     # noqa: B018 - loads the page
+        return self.__box
+
+    @property
+    def _rot(self) -> int:
+        self._page                                     # noqa: B018
+        return self.__rot
 
     rotation = property(lambda s: s._rot)
+
+    @property
+    def rect(self) -> Rect:
+        l, b, r, t = self._box
+        return Rect(0, 0, t - b, r - l) if self._rot in (90, 270) else Rect(0, 0, r - l, t - b)
+
+    @property
+    def cropbox(self) -> Rect:
+        return Rect(*self._box)
+
+    @property
+    def mediabox(self) -> Rect:
+        return Rect(*self._page.get_mediabox())
 
     def _close(self):
         if self._tp is not None:
             self._tp.close()
-        self._page.close()
+            self._tp = None
+        if self._pg is not None:
+            self._pg.close()
+            self._pg = None
 
     def get_label(self) -> str:
         try:
@@ -292,16 +475,32 @@ class Page:
         (ax, ay), (bx, by) = self._pt(left, top), self._pt(right, bottom)
         return Rect(min(ax, bx), min(ay, by), max(ax, bx), max(ay, by))
 
-    # -- characters: (char, Rect, font size), with PDFium's generated spaces and line breaks
+    # -- text
     def _textpage(self):
         if self._tp is None:
             self._tp = self._page.get_textpage()
         return self._tp
 
-    def _load_chars(self, sizes: bool = False):
-        """(char, x0, y0, x1, y1, font size) per character, x0 None when it has no box. Line ends are ("\\n", None...).
-        Font sizes cost an extra call per character, so they're only read when asked for ("dict")."""
-        if self._chars is not None and (self._chars[0] or not sizes):
+    def _all_text(self) -> str | None:
+        """The page's characters as one string, in one call. None if it doesn't line up one-to-one with PDFium's
+        character indices (it always should; the careful path is used if not)."""
+        if self._text is None:
+            tp = self._textpage()
+            n = tp.count_chars()
+            if n <= 0:
+                self._text = ""
+            else:
+                buf = ctypes.create_string_buffer((n + 1) * 2)
+                got = _raw.FPDFText_GetText(tp.raw, 0, n, ctypes.cast(buf, ctypes.POINTER(ctypes.c_ushort)))
+                s = buf.raw[:max(got - 1, 0) * 2].decode("utf-16-le", errors="replace")
+                self._text = s if len(s) == n else False
+        return self._text if self._text is not False else None
+
+    def _load_chars(self, sizes: bool = False, start: int = 0, stop: int | None = None) -> list[tuple]:
+        """The careful path: (char, x0, y0, x1, y1, font size) per character, x0 None when it has no box.
+        Line ends are ("\\n", None, ...). Font sizes cost an extra call each, so they're read only when asked for."""
+        whole = start == 0 and stop is None
+        if whole and self._chars is not None and (self._chars[0] or not sizes):
             return self._chars[1]
         tp = self._textpage()
         raw = tp.raw
@@ -309,11 +508,10 @@ class Page:
         box = _raw.FS_RECTF()
         get_char, get_box, get_size = _raw.FPDFText_GetUnicode, _raw.FPDFText_GetLooseCharBox, _raw.FPDFText_GetFontSize
         l0, t0 = self._box[0], self._box[3]
-        nl = ("\n", None, 0, 0, 0, 0.0)
-        for i in range(tp.count_chars()):
+        for i in range(start, tp.count_chars() if stop is None else stop):
             code = get_char(raw, i)
             if code in (10, 13):
-                out.append(nl)
+                out.append(_NL)
                 continue
             ch = chr(code) if code else ""
             if get_box(raw, i, box):
@@ -322,43 +520,38 @@ class Page:
                 x0 = y0 = x1 = y1 = None
             size = float(get_size(raw, i)) if sizes else 0.0
             if code == 2:                              # PDFium's mark for a hyphen at the end of a line: keep the
-                out += [("-", x0, y0, x1, y1, size), nl]          # hyphen, and end the line (PDFium adds no break)
+                out += [("-", x0, y0, x1, y1, size), _NL]         # hyphen, and end the line (PDFium adds no break)
                 continue
             out.append((ch, x0, y0, x1, y1, size))
-        self._chars = (sizes, out)
+        if whole:
+            self._chars = (sizes, out)
         return out
 
-    def _lines(self, clip: bool, sizes: bool = False) -> list[list[list]]:
-        """Lines of words; a word is [x0, y0, x1, y1, text, sizes, last char's x0]."""
+    def _split(self, chars, clip: bool, lines: list, words: list) -> list:
+        """The careful rules, character by character: words end at spaces, at a wide gap with no space, or where
+        the text jumps back left; lines end at line breaks. Appends to `lines`; returns the open line's words."""
         W, H = self._unrotated.x1, self._unrotated.y1
-        lines, words, cur = [], [], None
-
-        def end_word():
-            nonlocal cur
-            if cur is not None and cur[4]:
-                words.append(cur)
-            cur = None
-
-        def end_line():
-            nonlocal words
-            end_word()
-            if words:
-                lines.append(words)
-            words = []
-
-        for ch, x0, y0, x1, y1, size in self._load_chars(sizes):
+        cur = None
+        for ch, x0, y0, x1, y1, size in chars:
             if ch == "\n":
-                end_line()
+                if cur is not None:
+                    words.append(cur)
+                    cur = None
+                if words:
+                    lines.append(words)
+                words = []
                 continue
             if not ch or x0 is None or ch.isspace():
-                end_word()
+                if cur is not None:
+                    words.append(cur)
+                cur = None
                 continue
             if clip and (x1 <= 0 or y1 <= 0 or x0 >= W or y0 >= H):
                 continue
             em = max(y1 - y0, 1.0) * 0.85              # about the font size, from the character's box
-            if cur is not None and (x0 - cur[2] > em                 # a wide gap with no space character
-                                    or x1 <= cur[6]):                # or it starts left of the last one
-                end_word()
+            if cur is not None and (x0 - cur[2] > em or x1 <= cur[6]):
+                words.append(cur)
+                cur = None
             if cur is None:
                 cur = [x0, y0, x1, y1, ch, [size], x0]
             else:
@@ -373,15 +566,89 @@ class Page:
                 cur[4] += ch
                 cur[5].append(size)
                 cur[6] = x0
-        end_line()
+        if cur is not None:
+            words.append(cur)
+        return words
+
+    def _lines(self, clip: bool, sizes: bool = False) -> list[list[list]]:
+        """Lines of words; a word is [x0, y0, x1, y1, text, sizes, last char's x0].
+
+        Fast path: the words come from the page's text in one call, and each word's box from its first and last
+        characters. A word that looks unusual (letters out of order, uneven heights, gaps, partly off the page, a
+        character without a box) is redone with the careful per-character rules, so the result is the same."""
+        text = None if sizes else self._all_text()
+        if text is None:
+            lines = []
+            rest = self._split(self._load_chars(sizes), clip, lines, [])
+            if rest:
+                lines.append(rest)
+            return lines
+        raw = self._textpage().raw
+        get_box = _raw.FPDFText_GetLooseCharBox
+        box = _raw.FS_RECTF()
+        l0, t0 = self._box[0], self._box[3]
+        W, H = self._unrotated.x1, self._unrotated.y1
+        lines, words, end = [], [], 0
+        zero = [0.0]
+        for m in _WORD.finditer(text):
+            a, end2 = m.span()
+            b = end2 - 1
+            if words and a > end and ("\n" in text[end:a] or "\r" in text[end:a]):
+                lines.append(words)
+                words = []
+            end = end2
+            token = m.group()
+            fine = get_box(raw, a, box)
+            if fine:
+                ax0 = box.left - l0
+                ay0 = t0 - box.top
+                ax1 = box.right - l0
+                ay1 = t0 - box.bottom
+                if b != a:
+                    fine = get_box(raw, b, box)
+                    bx0 = box.left - l0
+                    by0 = t0 - box.top
+                    bx1 = box.right - l0
+                    by1 = t0 - box.bottom
+                else:
+                    bx0, by0, bx1, by1 = ax0, ay0, ax1, ay1
+            if fine:
+                h = ay1 - ay0
+                tol = 0.3 * h
+                # in reading order, on one baseline, no hidden gaps, inside the page: the common case
+                fine = (bx0 >= ax0 and bx1 >= ax1 and -tol <= by0 - ay0 <= tol and -tol <= by1 - ay1 <= tol
+                        and bx1 - ax0 <= (h if h > 1.0 else 1.0) * 0.85 * (0.7 * len(token) + 0.3)
+                        and (not clip or (ax0 >= 0 and ay0 >= 0 and bx1 <= W and ay1 <= H)))
+            if not fine:                               # anything unusual: the careful per-character rules
+                words = self._split(self._load_chars(False, a, b + 1), clip, lines, words)
+            else:
+                if token[-1] == "\x02":
+                    token = token[:-1] + "-"
+                words.append([ax0, ay0 if ay0 < by0 else by0, bx1, ay1 if ay1 > by1 else by1, token, zero, bx0])
+            if text[b] == "\x02" and words:            # a hyphen at a line end also ends the line
+                lines.append(words)
+                words = []
+        if words:
+            lines.append(words)
         return lines
 
     def _annot_lines(self) -> list[list[list]]:
         """Typed comment boxes (FreeText annotations) show text on the page, and MuPDF counts it as page text.
         PDFium doesn't, so add it after the page's own text, spread over the box line by line."""
+        raw = self._page.raw
+        n = _raw.FPDFPage_GetAnnotCount(raw)
+        if not n:
+            return []
+        boxes = []                                     # only FreeText: skip the (often many) links cheaply
+        for i in range(n):
+            h = _raw.FPDFPage_GetAnnot(raw, i)
+            if h:
+                if _raw.FPDFAnnot_GetSubtype(h) == _raw.FPDF_ANNOT_FREETEXT:
+                    boxes.append(Annot(self, h))
+                _raw.FPDFPage_CloseAnnot(h)
         out = []
-        for a in self.annots():
-            text = a.info.get("content", "").strip() if a.type[1] == "FreeText" else ""
+        for a in boxes:
+            text = a.info.get("content", "").strip()
             if not text:
                 continue
             rows = [r.split() for r in text.splitlines() if r.split()]
@@ -392,7 +659,7 @@ class Page:
                 x, line = r.x0, []
                 for w in row:
                     wx = r.width * len(w) / max(total, 1)
-                    line.append([x, r.y0 + n * h, x + wx, r.y0 + (n + 1) * h, w, [h * 0.8]])
+                    line.append([x, r.y0 + n * h, x + wx, r.y0 + (n + 1) * h, w, [h * 0.8], x])
                     x += wx + r.width / max(total, 1)
                 out.append(line)
         return out
@@ -403,30 +670,48 @@ class Page:
         lines = self._lines(clip, sizes)
         if self._rot:                    # PDFium reads a rotated page as shown; PyMuPDF goes top to bottom unrotated
             lines.sort(key=lambda ln: (round(min(w[1] for w in ln)), min(w[0] for w in ln)))
+        metas = []                       # per block: [x0, y1 max] and per line: (y3 min, x0) for sorting
         for line in lines + self._annot_lines():
-            y0, y1 = min(w[1] for w in line), max(w[3] for w in line)
-            x0 = min(w[0] for w in line)
+            y0 = y1 = x0 = y3 = None
+            for w in line:               # one pass for the line's extent
+                if y0 is None or w[1] < y0:
+                    y0 = w[1]
+                if y1 is None or w[3] > y1:
+                    y1 = w[3]
+                if x0 is None or w[0] < x0:
+                    x0 = w[0]
+                if y3 is None or w[3] < y3:
+                    y3 = w[3]
             h = y1 - y0
             # new block: a gap bigger than ~a line, or the text jumps back up (the next column)
             if prev is None or y0 - prev[1] > h * 0.9 or y1 < prev[0] - h * 0.5:
                 blocks.append([])
+                metas.append([x0, y1, []])
             blocks[-1].append(line)
-            prev = (y0, y1, x0)
+            m = metas[-1]
+            if x0 < m[0]:
+                m[0] = x0
+            if y1 > m[1]:
+                m[1] = y1
+            m[2].append((round(y3, 1), x0))
+            prev = (y0, y1)
         if sort:
-            for b in blocks:
-                b.sort(key=lambda ln: (round(min(w[3] for w in ln), 1), min(w[0] for w in ln)))
-            blocks.sort(key=lambda b: (round(max(w[3] for ln in b for w in ln), 1), min(w[0] for ln in b for w in ln)))
+            order = sorted(range(len(blocks)), key=lambda i: (round(metas[i][1], 1), metas[i][0]))
+            out = []
+            for i in order:
+                keys = metas[i][2]
+                out.append([ln for _, ln in sorted(zip(keys, blocks[i]), key=lambda kl: kl[0])])
+            blocks = out
         return blocks
 
     def _plain_text(self, dehy: bool) -> str:
-        tp = self._textpage()
-        text = tp.get_text_range() if tp.count_chars() else ""
+        text = self._all_text()
+        if text is None:
+            text = self._textpage().get_text_range()
         text = text.replace("\r\n", "\n").replace("\r", "\n").replace("\x02", "-\n")
-        lines = [" ".join(ln.split()) for ln in text.split("\n")]
-        text = "".join(ln + "\n" for ln in lines if ln)
-        extra = "".join(" ".join(w[4] for w in ln) + "\n" for ln in self._annot_lines())
-        text += extra
-        return self._dehyphenate(text) if dehy else text
+        out = "".join(ln + "\n" for ln in (" ".join(x.split()) for x in text.split("\n")) if ln)
+        out += "".join(" ".join(w[4] for w in ln) + "\n" for ln in self._annot_lines())
+        return self._dehyphenate(out) if dehy else out
 
     @staticmethod
     def _dehyphenate(text: str) -> str:
@@ -439,7 +724,9 @@ class Page:
         dehy = bool(flags & TEXT_DEHYPHENATE)
         area = Rect(clip) if clip is not None else None
         if option == "text" and area is None and not sort and not self._rot:
-            return self._plain_text(dehy)                # fast path: PDFium's own reading order, one call
+            return self._plain_text(dehy)                # PDFium's own reading order, one call
+        if option not in ("text", "words", "blocks", "dict"):
+            raise ValueError(f"Dahon supports get_text 'text', 'words', 'blocks' and 'dict', not {option!r}")
         blocks = self._blocks(clipping, sort, sizes=option == "dict")
         if area is not None:
             blocks = [[[w for w in ln if area.intersects(w[:4])] for ln in b] for b in blocks]
@@ -472,11 +759,11 @@ class Page:
                 text = "\n".join(line_text(ln) for ln in b) + "\n"
                 if dehy:
                     text = self._dehyphenate(text)
-                r = Rect()
-                for ln in b:
-                    for w in ln:
-                        r = r | Rect(w[:4])
-                out.append((r.x0, r.y0, r.x1, r.y1, text, bn, 0))
+                x0 = min(w[0] for ln in b for w in ln)
+                y0 = min(w[1] for ln in b for w in ln)
+                x1 = max(w[2] for ln in b for w in ln)
+                y1 = max(w[3] for ln in b for w in ln)
+                out.append((x0, y0, x1, y1, text, bn, 0))
             return out
 
         if option == "dict":
@@ -501,8 +788,6 @@ class Page:
                 out_blocks.append({"number": bn, "type": 0, "bbox": tuple(br), "lines": lines})
             return {"width": self.rect.width, "height": self.rect.height, "blocks": out_blocks}
 
-        if option != "text":
-            raise ValueError(f"Dahon supports get_text 'text', 'words', 'blocks' and 'dict', not {option!r}")
         text = "".join("\n".join(line_text(ln) for ln in b) + "\n" for b in blocks)
         return self._dehyphenate(text) if dehy else text
 
@@ -523,18 +808,42 @@ class Page:
         return out
 
     def get_images(self, full: bool = False) -> list[tuple]:
-        """One entry per image drawn on the page (PyMuPDF's tuple shape; only the image size is filled in)."""
+        """One entry per image drawn on the page, including inside forms (PyMuPDF's tuple shape; only the pixel
+        size is filled in)."""
         out = []
-        for obj in self._page.get_objects(filter=[_raw.FPDF_PAGEOBJ_IMAGE], max_depth=3):
-            try:
-                w, h = obj.get_px_size()
-            except Exception:  # noqa: BLE001
-                w = h = 0
-            out.append((0, 0, w, h, 8, "", "", "", "", 0) if full else (0, 0, w, h, 8, "", "", "", ""))
+        w, h = ctypes.c_uint(), ctypes.c_uint()
+
+        def walk(count, get, depth):
+            for i in range(count):
+                obj = get(i)
+                kind = _raw.FPDFPageObj_GetType(obj)
+                if kind == _raw.FPDF_PAGEOBJ_IMAGE:
+                    if not _raw.FPDFImageObj_GetImagePixelSize(obj, ctypes.byref(w), ctypes.byref(h)):
+                        w.value = h.value = 0
+                    out.append((0, 0, w.value, h.value, 8, "", "", "", "", 0) if full
+                               else (0, 0, w.value, h.value, 8, "", "", "", ""))
+                elif kind == _raw.FPDF_PAGEOBJ_FORM and depth < 3:
+                    walk(_raw.FPDFFormObj_CountObjects(obj), lambda j, o=obj: _raw.FPDFFormObj_GetObject(o, j),
+                         depth + 1)
+
+        raw = self._page.raw
+        walk(_raw.FPDFPage_CountObjects(raw), lambda i: _raw.FPDFPage_GetObject(raw, i), 0)
         return out
 
+    def _has_annots(self) -> bool:
+        raw = self._page.raw
+        for i in range(_raw.FPDFPage_GetAnnotCount(raw)):
+            handle = _raw.FPDFPage_GetAnnot(raw, i)
+            if handle:
+                sub = _raw.FPDFAnnot_GetSubtype(handle)
+                _raw.FPDFPage_CloseAnnot(handle)
+                if _ANNOT_NAMES[sub - 1:sub] not in (["Link"], ["Widget"], ["Popup"]):
+                    return True
+        return False
+
     def annots(self, types=None):
-        """The page's annotations, in file order (filtered by PyMuPDF type numbers when `types` is given)."""
+        """The page's annotations, in file order, without links, form fields and pop-ups (as in PyMuPDF);
+        filtered by PyMuPDF type numbers when `types` is given."""
         raw = self._page.raw
         for i in range(_raw.FPDFPage_GetAnnotCount(raw)):
             handle = _raw.FPDFPage_GetAnnot(raw, i)
