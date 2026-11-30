@@ -50,12 +50,19 @@ check the copies match, or `--fix` to copy the canonical versions to the others.
 
 ## Starting from scratch? Use Sahog
 
-[**Sahog**](sahog/) is a template repository that is a ready-made
-Obsidian vault: Sarsa's home, a `Sources/` folder, note templates and a guided first skill. Press **Use this
-template**, clone your copy, run `setup.ps1` (Windows) or `./setup.sh` (Linux/macOS), and it installs Adobo and
-connects every app to the vault. Sarsa's **Sync** keeps the vault on GitHub, so a second computer is one clone away.
+[**Sahog**](sahog/) is a ready-made Obsidian vault: Sarsa's home, a `Sources/` folder, note templates and a
+guided first skill. Install the suite (below), then make your own copy, connected to every app:
+```powershell
+powershell -ExecutionPolicy Bypass -File new-vault.ps1 "$HOME\Documents\My Learning"     # Windows
+```
+```sh
+./new-vault.sh ~/Documents/my-learning                                                    # Linux / macOS
+```
+Start Sarsa with the `start.bat` / `start.sh` in your vault, and open the vault in Obsidian. Put the vault in a private
+GitHub repository and Sarsa's **Sync** keeps it backed up, so a second computer is one clone away
+([details](sahog/README.md#sync-between-computers)).
 
-The steps below install Adobo on its own, for use with a vault or folders you already have.
+Already have a vault or folders you want to use? Skip Sahog: install the suite and point Sarsa at them.
 
 ## Install
 

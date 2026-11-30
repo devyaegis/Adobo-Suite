@@ -3,7 +3,7 @@
 *The starter for the [Adobo Suite](https://github.com/devyaegis/Adobo-Suite): a learning setup you own, with an Obsidian
 vault as the backend, the Adobo Suite apps as the frontend, and GitHub to keep it in sync.*
 
-This repository **is** an Obsidian vault. Setup installs the Adobo Suite apps beside it and connects them, so everything
+This folder **is** an Obsidian vault. The suite's `new-vault` script copies it and connects every app to it, so everything
 you read, write and learn ends up here as plain Markdown:
 
 | App | What it does | Where its work lands |
@@ -16,27 +16,18 @@ you read, write and learn ends up here as plain Markdown:
 
 ## Start
 
-1. On GitHub, press **Use this template**, then **Create a new repository**. Make it private: it will hold your notes.
-2. Clone your new repository and run setup in it.
-
-   **Windows** (needs [Git](https://git-scm.com) and [Python 3.10+](https://www.python.org/downloads/) with
-   "Add python.exe to PATH" ticked):
+1. Install the Adobo Suite (see its [README](../README.md#install)): clone
+   `https://github.com/devyaegis/Adobo-Suite.git`, then run `install.ps1` (Windows) or `./install.sh` (Linux/macOS).
+2. From the suite's folder, make your vault anywhere you like:
    ```powershell
-   git clone https://github.com/<you>/<your-repo>.git my-learning
-   cd my-learning
-   powershell -ExecutionPolicy Bypass -File setup.ps1
-   start.bat
+   powershell -ExecutionPolicy Bypass -File new-vault.ps1 "$HOME\Documents\My Learning"     # Windows
    ```
-
-   **Linux / macOS** (needs git and Python 3.10+; on Debian/Ubuntu also `sudo apt install python3-venv libxcb-cursor0`,
-   on Arch `sudo pacman -S xcb-util-cursor`):
    ```sh
-   git clone https://github.com/<you>/<your-repo>.git my-learning
-   cd my-learning
-   ./setup.sh
-   ./start.sh
+   ./new-vault.sh ~/Documents/my-learning                                                    # Linux / macOS
    ```
-3. Sarsa opens in your browser. Open the same folder in [Obsidian](https://obsidian.md) with **Open folder as vault**.
+   This copies this folder, makes it a git repository and connects Sarsa, Kulo, Hain and Gisa to it.
+3. Start Sarsa with `start.bat` (Windows) or `./start.sh` inside your vault. It opens in your browser. Open the same
+   folder in [Obsidian](https://obsidian.md) with **Open folder as vault**.
 4. Work through the pinned skill, **Adobo Basics**. It's a short tour of the whole loop, and it fills your first squares.
 
 For Gisa's AI features (curriculum drafts, quizzes, weekly reviews, source notes), install
@@ -55,7 +46,7 @@ Notes/                your own notes and concepts
 Daily/                daily notes
 Templates/            Source note, Concept note, Daily note
 .starter/             setup helpers
-.adobo/               the apps (created by setup, not synced; hidden from Obsidian)
+.adobo/               the apps, when setup installs them for you (not synced; hidden from Obsidian)
 ```
 
 Source notes follow one shared format: see [SOURCE_NOTES.md](https://github.com/devyaegis/Adobo-Suite/blob/main/SOURCE_NOTES.md).
@@ -63,15 +54,19 @@ Each app only rewrites its own marked block, so your own writing in a note is ne
 
 ## Sync between computers
 
-Press **Sync** in Sarsa (or commit and push as usual). It commits this vault, pulls, and pushes. On another computer:
-clone your repository, run setup, done. Your progress, notes and curricula come with it.
+Make a **private** repository on GitHub for your vault and add it once:
+`git -C <your vault> remote add origin https://github.com/<you>/<your-vault>.git`. From then on, **Sync** in Sarsa
+commits the vault, pulls, and pushes.
+
+On another computer, clone your vault repository and run `setup.ps1` (Windows) or `./setup.sh` in it. Setup installs
+the Adobo Suite into the vault's hidden `.adobo/` folder and connects it; to use a suite you already cloned instead,
+set `ADOBO_DIR` first (`ADOBO_DIR=~/Adobo ./setup.sh`, or `$env:ADOBO_DIR="$HOME\Adobo"` on Windows).
+Your progress, notes and curricula come with the vault.
 
 ## Updating the apps
 
-Run setup again. It pulls the latest Adobo and reinstalls. Your vault is not touched.
-
-To use an Adobo you already have, point setup at it: `ADOBO_DIR=~/Adobo ./setup.sh`
-(Windows: `$env:ADOBO_DIR="$HOME\Adobo"` before running `setup.ps1`).
+`git pull` in the suite's folder, then run its installer again (or run your vault's setup again if setup installed
+the suite for you). Your vault is not touched.
 
 ## Make it yours
 
