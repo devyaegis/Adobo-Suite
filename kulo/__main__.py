@@ -1,4 +1,4 @@
-from pagbabasa.app import main
+from kulo.app import main
 
 if __name__ == "__main__":
     main()

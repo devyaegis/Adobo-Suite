@@ -2,7 +2,7 @@
 
 Works on its own (any PDF → a readable Markdown summary of your annotations), and writes the shared
 "source note" format used by Verity Write, the research bot and Obsidian (see SOURCE_NOTES.md).
-Only the <!-- pagbabasa:highlights --> block of an existing note is replaced (older notes: adobo:highlights, folio:highlights);
+Only the <!-- kulo:highlights --> block of an existing note is replaced (older notes: adobo:highlights, folio:highlights);
 everything else is kept.
 """
 from __future__ import annotations
@@ -59,8 +59,8 @@ class ExportDialog(QDialog):
         self.settings = settings
         pdf = model.path
         self.hls, _ = highlights_markdown(model.doc)
-        # opened from an Isip skill: the note goes to that skill's notes folder
-        folder = os.environ.get("PAGBABASA_NOTES_DIR") or settings.value("notes_dir", "") or os.path.dirname(pdf)
+        # opened from a Sarsa skill: the note goes to that skill's notes folder
+        folder = os.environ.get("KULO_NOTES_DIR") or settings.value("notes_dir", "") or os.path.dirname(pdf)
         existing = sn.find_note_for_pdf(folder, pdf) if os.path.isdir(folder) else None
         if existing:
             self.meta, _, _ = sn.read_note(existing)
@@ -172,13 +172,13 @@ class ExportDialog(QDialog):
 
 def export_note(parent, model, settings):
     if not model.path or getattr(model, "converted", False):   # the note links to the PDF file
-        QMessageBox.information(parent, "Pagbabasa", "Save the PDF first.")
+        QMessageBox.information(parent, "Kulo", "Save the PDF first.")
         return None
     dlg = ExportDialog(model, settings, parent)
     if not dlg.exec():
         return None
     path = dlg.note_path()
-    if not os.environ.get("PAGBABASA_NOTES_DIR"):        # don't let one skill's folder become your default
+    if not os.environ.get("KULO_NOTES_DIR"):        # don't let one skill's folder become your default
         settings.setValue("notes_dir", os.path.dirname(path))
     settings.setValue("open_note_after", "true" if dlg.open_after.isChecked() else "false")
     meta = dlg.result_meta()

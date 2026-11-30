@@ -55,7 +55,7 @@ atexit.register(_kill_all)
 
 
 def workers_supported() -> bool:
-    if os.environ.get("PAGBABASA_NO_WORKERS"):
+    if os.environ.get("KULO_NO_WORKERS"):
         return False
     return not getattr(sys, "frozen", False)   # frozen builds render in-process (see README)
 
@@ -75,7 +75,7 @@ class _Worker:
         pkg_parent = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         env = dict(os.environ)
         env["PYTHONPATH"] = pkg_parent + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
-        self.proc = subprocess.Popen([_python(), "-m", "pagbabasa.render_worker"], stdin=subprocess.PIPE,
+        self.proc = subprocess.Popen([_python(), "-m", "kulo.render_worker"], stdin=subprocess.PIPE,
                                      stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, creationflags=flags,
                                      env=env, cwd=tempfile.gettempdir())
         _LIVE_PROCS.add(self.proc)

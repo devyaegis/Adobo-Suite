@@ -25,7 +25,7 @@ GAP = 14
 BASE_DPI = 96
 CACHE_BYTES = 320 * 1024 * 1024   # rendered pages kept in memory
 # a page slower than this (ms) switches the document to background rendering (env override for tests)
-SLOW_MS = float(os.environ.get("PAGBABASA_SLOW_MS", "120"))
+SLOW_MS = float(os.environ.get("KULO_SLOW_MS", "120"))
 HANDLE = 8
 ACCENT = QColor(10, 132, 255)
 

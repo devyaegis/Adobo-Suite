@@ -4,15 +4,15 @@ import sys
 import tempfile
 import time
 
-os.environ["ISIP_HOME"] = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".no-isip")
+os.environ["SARSA_HOME"] = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".no-sarsa")
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 tmp = tempfile.mkdtemp()
-os.environ["PAGBABASA_SETTINGS"] = os.path.join(tmp, "settings.ini")
+os.environ["KULO_SETTINGS"] = os.path.join(tmp, "settings.ini")
 import pymupdf  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
-from pagbabasa import app as fapp  # noqa: E402
+from kulo import app as fapp  # noqa: E402
 
 shots = sys.argv[1] if len(sys.argv) > 1 else None
 
@@ -74,7 +74,7 @@ for theme in ("light", "dark"):
         settle()
         assert win2.tabs.widget(0).hint.isHidden(), "Not now is remembered"
         win2.close()
-        os.remove(os.environ["PAGBABASA_SETTINGS"])     # fresh settings for the dark run
+        os.remove(os.environ["KULO_SETTINGS"])     # fresh settings for the dark run
     else:
         win.close()
 print("scan_hint_test ok")

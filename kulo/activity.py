@@ -1,13 +1,14 @@
-"""Learning activity: the events Isip turns into contributions (green squares).
+"""Learning activity: the events Sarsa turns into contributions (green squares).
 
 This file is vendored (copied as-is) into each Adobo app so every app works on its own.
-Keep the copies in sync (in Adobo: python sync_sourcenote.py): isip/isip/activity.py,
-pagbabasa/pagbabasa/activity.py, sulat/sulat/activity.py, gisa/activity.py.
+Keep the copies in sync (in Adobo: python sync_sourcenote.py): sarsa/sarsa/activity.py,
+kulo/kulo/activity.py, hain/hain/activity.py, gisa/activity.py.
 
-- Events are appended to <Isip home>/activity/<computer>.jsonl, one JSON object per line. Each computer writes
+- Events are appended to <Sarsa home>/activity/<computer>.jsonl, one JSON object per line. Each computer writes
   its own file, so syncing the folder (git, Obsidian Sync, Syncthing) never produces conflicts.
-- The Isip home is $ISIP_HOME, else the path in ~/.config/adobo/isip-home, else ~/Isip. If that folder doesn't
-  exist, Isip isn't set up and nothing is recorded: the apps keep working on their own.
+- The Sarsa home is $SARSA_HOME, else the path in ~/.config/adobo/sarsa-home, else ~/Sarsa (the names from before
+  the rename, $ISIP_HOME, isip-home and ~/Isip, still work). If that folder doesn't
+  exist, Sarsa isn't set up and nothing is recorded: the apps keep working on their own.
 - record() never raises. Learning stats must never break reading or writing.
 - Standard library only.
 """
@@ -26,21 +27,30 @@ META_KINDS = ("assign", "undo")      # edits to earlier events: append-only, so 
 
 
 def pointer_file() -> str:
-    return os.path.join(os.path.expanduser("~"), ".config", "adobo", "isip-home")
+    return os.path.join(os.path.expanduser("~"), ".config", "adobo", "sarsa-home")
 
 
-def isip_home() -> str:
-    env = os.environ.get("ISIP_HOME")
+def _old_pointer_file() -> str:
+    return os.path.join(os.path.expanduser("~"), ".config", "adobo", "isip-home")      # Sarsa was called Isip
+
+
+def sarsa_home() -> str:
+    env = os.environ.get("SARSA_HOME") or os.environ.get("ISIP_HOME")
     if env:
         return os.path.expanduser(env)
-    try:
-        with open(pointer_file(), encoding="utf-8") as f:
-            p = f.read().strip()
-        if p:
-            return os.path.expanduser(p)
-    except OSError:
-        pass
-    return os.path.join(os.path.expanduser("~"), "Isip")
+    for pf in (pointer_file(), _old_pointer_file()):
+        try:
+            with open(pf, encoding="utf-8") as f:
+                p = f.read().strip()
+            if p:
+                return os.path.expanduser(p)
+        except OSError:
+            pass
+    new, old = (os.path.join(os.path.expanduser("~"), n) for n in ("Sarsa", "Isip"))
+    return old if os.path.isdir(old) and not os.path.isdir(new) else new
+
+
+isip_home = sarsa_home          # the name before the rename
 
 
 def host() -> str:
@@ -53,9 +63,9 @@ def now() -> str:
 
 def record(app: str, kind: str, amount: float = 1, unit: str = "", ref: str | None = None, note: str = "",
            skill: str | None = None, home: str | None = None, **extra) -> dict | None:
-    """Append one event. Returns it, or None when Isip isn't set up or the write failed."""
+    """Append one event. Returns it, or None when Sarsa isn't set up or the write failed."""
     try:
-        home = home or isip_home()
+        home = home or sarsa_home()
         if not os.path.isdir(home):
             return None
         ev = {"id": uuid.uuid4().hex[:12], "ts": now(), "app": app, "kind": kind,
@@ -76,7 +86,7 @@ def record(app: str, kind: str, amount: float = 1, unit: str = "", ref: str | No
 
 def read_events(home: str | None = None) -> list[dict]:
     """Every event from every computer, oldest first. Unreadable lines are skipped."""
-    home = home or isip_home()
+    home = home or sarsa_home()
     out = []
     for path in glob.glob(os.path.join(home, "activity", "*.jsonl")):
         try:

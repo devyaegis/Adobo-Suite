@@ -1,6 +1,6 @@
 """Headless smoke test: builds a sample PDF, drives the UI like a user and checks every tool."""
 import os
-os.environ["ISIP_HOME"] = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".no-isip")   # never record test runs
+os.environ["SARSA_HOME"] = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".no-sarsa")   # never record test runs
 import sys
 import tempfile
 
@@ -11,11 +11,11 @@ from PySide6.QtCore import QEvent, QPointF, Qt  # noqa: E402
 from PySide6.QtGui import QImage, QKeyEvent, QMouseEvent  # noqa: E402
 from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
 
-from pagbabasa import annots as A, app as fapp, dialogs, ops, view as fview  # noqa: E402
-from pagbabasa.document import DocModel  # noqa: E402
+from kulo import annots as A, app as fapp, dialogs, ops, view as fview  # noqa: E402
+from kulo.document import DocModel  # noqa: E402
 
 tmp = tempfile.mkdtemp()
-os.environ["PAGBABASA_SETTINGS"] = os.path.join(tmp, "settings.ini")   # leave your own settings alone
+os.environ["KULO_SETTINGS"] = os.path.join(tmp, "settings.ini")   # leave your own settings alone
 src = os.path.join(tmp, "sample.pdf")
 d = pymupdf.open()
 for n in range(5):
@@ -224,7 +224,7 @@ t = m.doc[0].get_text()
 assert "Goodbye world page 1" in t and "Hello world page 1" not in t, t
 assert "quick brown fox" in t, "neighbouring line damaged"
 # edit page text in an installed font (embedded into the PDF)
-from pagbabasa import fonts as F  # noqa: E402
+from kulo import fonts as F  # noqa: E402
 sysfont = next((f for f in ("Georgia", "DejaVu Serif", "Liberation Serif") if f in F.system_fonts()), None)
 if sysfont:
     tool_drag("edittext", (80, 95))

@@ -1,6 +1,6 @@
-# Pagbabasa
+# Kulo
 
-*Part of [Adobo](https://github.com/devyaegis/Adobo). Formerly Adobo, and before that Folio; the code is in the `pagbabasa` Python package.*
+*Part of the [Adobo Suite](https://github.com/devyaegis/Adobo). Formerly Pagbabasa, before that Adobo, and before that Folio; the code is in the `kulo` Python package.*
 
 A fast, free PDF reader and editor for Windows and Linux. It's built on MuPDF, which renders faster than Adobe and opens instantly. There are no accounts, no ads and no subscription.
 
@@ -35,13 +35,13 @@ A fast, free PDF reader and editor for Windows and Linux. It's built on MuPDF, w
 - Page numbers, watermark, flatten annotations/forms
 - Password protect (AES-256 with permissions) or remove a password
 - Save a compressed copy, downsample images, export text or page images, print
-- **Recognise Text (OCR)** (Document menu, Ctrl+Shift+R): scanned pages get an invisible text layer where the words appear, so the page looks the same but you can select, search, copy and highlight its text (and the library, Gisa and Sulat can read it). Recognition runs in the background and is one undo step. When you open a scan, a slim bar offers it (**Recognise Text** / **Not now**, remembered per file); it never starts by itself. Needs Tesseract's language files: `sudo pacman -S tesseract tesseract-data-eng` (Filipino: `tesseract-data-fil`); on Ubuntu `sudo apt install tesseract-ocr tesseract-ocr-eng`; on Windows the [UB Mannheim installer](https://github.com/UB-Mannheim/tesseract). From a terminal: `python -m pagbabasa ocr scan.pdf [-o out.pdf] [--lang eng+fil] [--all]`.
+- **Recognise Text (OCR)** (Document menu, Ctrl+Shift+R): scanned pages get an invisible text layer where the words appear, so the page looks the same but you can select, search, copy and highlight its text (and the library, Gisa and Hain can read it). Recognition runs in the background and is one undo step. When you open a scan, a slim bar offers it (**Recognise Text** / **Not now**, remembered per file); it never starts by itself. Needs Tesseract's language files: `sudo pacman -S tesseract tesseract-data-eng` (Filipino: `tesseract-data-fil`); on Ubuntu `sudo apt install tesseract-ocr tesseract-ocr-eng`; on Windows the [UB Mannheim installer](https://github.com/UB-Mannheim/tesseract). From a terminal: `python -m kulo ocr scan.pdf [-o out.pdf] [--lang eng+fil] [--all]`.
 - Edit document properties (title, author…)
 
 **Notes & research**
 - **Export Highlights & Notes to Markdown** (File menu, Ctrl+Shift+M). Every highlight, underline and sticky note goes into a Markdown note, with the highlighted text and the printed page number. Point it at an Obsidian folder and it opens there. Re-exporting only replaces the Highlights section, so your own writing in the note is kept.
 - **Copy Highlights as Markdown** puts the same list on the clipboard, to paste anywhere.
-- The note's details (title, authors, year, journal, DOI) are pre-filled from the PDF, and **Look up online** fills them from Crossref. Notes follow [SOURCE_NOTES.md](SOURCE_NOTES.md), the format Sulat uses to cite sources and build bibliographies, and that Gisa uses for its AI reading notes.
+- The note's details (title, authors, year, journal, DOI) are pre-filled from the PDF, and **Look up online** fills them from Crossref. Notes follow [SOURCE_NOTES.md](SOURCE_NOTES.md), the format Hain uses to cite sources and build bibliographies, and that Gisa uses for its AI reading notes.
 
 ## Setup
 
@@ -54,11 +54,11 @@ winget install Python.Python.3.12
 ```
 Close PowerShell and open a new one, so it can find the newly installed programs.
 
-**2. Download Pagbabasa:**
+**2. Download Kulo:**
 ```powershell
 cd $HOME
-git clone https://github.com/devyaegis/Pagbabasa.git
-cd Pagbabasa
+git clone https://github.com/devyaegis/Kulo.git
+cd Kulo
 ```
 
 **3. Install it:**
@@ -66,15 +66,15 @@ cd Pagbabasa
 powershell -ExecutionPolicy Bypass -File .\install-windows.ps1
 ```
 This takes about 3–5 minutes the first time. It:
-- builds `Pagbabasa.exe` and installs it to `%LOCALAPPDATA%\Programs\Pagbabasa` (no admin rights needed)
-- adds **Pagbabasa** to the Start Menu (add `-Desktop` for a desktop shortcut too)
-- adds Pagbabasa to **Open with** for PDF, XPS and EPUB files
+- builds `Kulo.exe` and installs it to `%LOCALAPPDATA%\Programs\Kulo` (no admin rights needed)
+- adds **Kulo** to the Start Menu (add `-Desktop` for a desktop shortcut too)
+- adds Kulo to **Open with** for PDF, XPS and EPUB files
 
-**4. Make it your default PDF app (optional):** right-click any PDF, choose **Open with**, then **Choose another app**, pick **Pagbabasa**, and click **Always**.
+**4. Make it your default PDF app (optional):** right-click any PDF, choose **Open with**, then **Choose another app**, pick **Kulo**, and click **Always**.
 
 **Update to the latest version:**
 ```powershell
-cd $HOME\pagbabasa
+cd $HOME\kulo
 git pull
 powershell -ExecutionPolicy Bypass -File .\install-windows.ps1
 ```
@@ -87,12 +87,12 @@ powershell -ExecutionPolicy Bypass -File .\install-windows.ps1
 
 ### Arch Linux / CachyOS (and other Arch-based distros)
 
-**1. Download Pagbabasa:**
+**1. Download Kulo:**
 ```zsh
 sudo pacman -S --needed git
 cd ~
-git clone https://github.com/devyaegis/Pagbabasa.git
-cd Pagbabasa
+git clone https://github.com/devyaegis/Kulo.git
+cd Kulo
 ```
 
 **2. Install it:**
@@ -100,17 +100,17 @@ cd Pagbabasa
 ./install-arch.sh
 ```
 It asks for your password once to install `python-pymupdf` and `pyside6` from the official repos. Then it:
-- copies Pagbabasa to `~/.local/share/pagbabasa`
-- adds the `pagbabasa` command (`~/.local/bin/pagbabasa`)
-- adds **Pagbabasa** to your app menu, with PDF/EPUB/XPS file associations
+- copies Kulo to `~/.local/share/kulo`
+- adds the `kulo` command (`~/.local/bin/kulo`)
+- adds **Kulo** to your app menu, with PDF/EPUB/XPS file associations
 
 **3. Make it your default PDF app (optional):**
 ```zsh
 ./install-arch.sh --default
-# or by hand:  xdg-mime default pagbabasa.desktop application/pdf
+# or by hand:  xdg-mime default kulo.desktop application/pdf
 ```
 
-**4. Run it:** open Pagbabasa from the app menu, or run `pagbabasa file.pdf`.
+**4. Run it:** open Kulo from the app menu, or run `kulo file.pdf`.
 If the script says `~/.local/bin` isn't on your PATH, add this to `~/.zshrc`, then open a new terminal:
 ```zsh
 export PATH="$HOME/.local/bin:$PATH"
@@ -118,7 +118,7 @@ export PATH="$HOME/.local/bin:$PATH"
 
 **Update to the latest version:**
 ```zsh
-cd ~/pagbabasa && git pull && ./install-arch.sh
+cd ~/kulo && git pull && ./install-arch.sh
 ```
 
 **Uninstall:** `./install-arch.sh --uninstall`
@@ -134,16 +134,16 @@ sudo dnf install python3 git xcb-util-cursor                 # Fedora
 sudo zypper install python3 git libxcb-cursor0               # openSUSE
 ```
 
-**2. Download and run Pagbabasa:**
+**2. Download and run Kulo:**
 ```bash
 cd ~
-git clone https://github.com/devyaegis/Pagbabasa.git
-cd Pagbabasa
-./run.sh                 # first run sets up .venv (about a minute), then opens Pagbabasa
+git clone https://github.com/devyaegis/Kulo.git
+cd Kulo
+./run.sh                 # first run sets up .venv (about a minute), then opens Kulo
 ./run.sh file.pdf        # open a file
 ```
 
-**Update to the latest version:** `cd ~/pagbabasa && git pull`, then `./run.sh` as usual.
+**Update to the latest version:** `cd ~/kulo && git pull`, then `./run.sh` as usual.
 (If new requirements were added, run `.venv/bin/pip install -r requirements.txt` once.)
 
 ---
@@ -152,13 +152,13 @@ cd Pagbabasa
 ```
 python -m venv .venv
 .venv/bin/pip install -r requirements.txt        # Windows: .venv\Scripts\pip
-.venv/bin/python -m pagbabasa file.pdf               # Windows: .venv\Scripts\python -m pagbabasa file.pdf
+.venv/bin/python -m kulo file.pdf               # Windows: .venv\Scripts\python -m kulo file.pdf
 .venv/bin/python tests/smoke_test.py             # headless test of every tool
 ```
 
 ### Troubleshooting
-- **Pagbabasa won't start or crashes (Linux):** run `pagbabasa 2>&1 | tee ~/pagbabasa.log` in a terminal and look at `~/pagbabasa.log`.
-- **Blank or flickering window on Wayland:** try `QT_QPA_PLATFORM=xcb pagbabasa`.
+- **Kulo won't start or crashes (Linux):** run `kulo 2>&1 | tee ~/kulo.log` in a terminal and look at `~/kulo.log`.
+- **Blank or flickering window on Wayland:** try `QT_QPA_PLATFORM=xcb kulo`.
 - **Linux: "Could not load the Qt platform plugin xcb":** install `libxcb-cursor0` (Ubuntu/Debian) or `xcb-util-cursor` (Fedora/Arch).
 - **Windows: "running scripts is disabled":** use the `powershell -ExecutionPolicy Bypass -File …` form shown above.
 - **Windows: `py` not found:** install Python with `winget install Python.Python.3.12`, then open a new PowerShell window.
@@ -188,8 +188,12 @@ Help → Keyboard Shortcuts lists them all.
 - **Redact** really deletes text and images under the box. **Whiteout** only covers them.
 - Digital (certificate) signatures aren't supported yet. Sign places a signature image.
 - OCR takes about 2-5 seconds per page on a desktop CPU. It recognises printed text; handwriting comes out poorly.
-- Background rendering needs Pagbabasa to run from Python (`python -m pagbabasa`, run.bat, the ecosystem launchers). The packaged `.exe` renders every page in the main window, so very heavy scans are slower there. Set `PAGBABASA_NO_WORKERS=1` to turn background rendering off.
+- Background rendering needs Kulo to run from Python (`python -m kulo`, run.bat, the ecosystem launchers). The packaged `.exe` renders every page in the main window, so very heavy scans are slower there. Set `KULO_NO_WORKERS=1` to turn background rendering off.
 - Undo keeps whole-file copies (up to 30 steps or 250 MB). On big scanned books each edit takes about 0.2 s to record.
 
 ## License
-Pagbabasa uses PyMuPDF/MuPDF, which is AGPL-3.0. That's fine for personal use. Pagbabasa itself is under the same license.
+[PolyForm Noncommercial 1.0.0](LICENSE.md). Free to use, study, change and share for personal, study, research and
+other noncommercial purposes. Commercial use needs a written agreement with the author: open an issue at
+[devyaegis/Adobo](https://github.com/devyaegis/Adobo/issues) to ask.
+
+Kulo uses PyMuPDF/MuPDF, which comes under its own license (AGPL-3.0, or a commercial license from Artifex).

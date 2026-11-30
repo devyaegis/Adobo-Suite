@@ -2,14 +2,14 @@
 
 Recognised words are added as an invisible text layer at the positions where they appear, the way scanners and
 OCR tools do it: the page looks exactly the same, but its text can be selected, searched, copied, highlighted and
-indexed (the library, Gisa, Sulat). It uses MuPDF's built-in Tesseract engine, so only Tesseract's language files
+indexed (the library, Gisa, Hain). It uses MuPDF's built-in Tesseract engine, so only Tesseract's language files
 are needed:
 
     Arch / CachyOS:   sudo pacman -S tesseract tesseract-data-eng      (Filipino: tesseract-data-fil)
     Ubuntu / Debian:  sudo apt install tesseract-ocr tesseract-ocr-eng  (tesseract-ocr-fil)
-    Windows:          the Tesseract installer from UB Mannheim, then restart Pagbabasa
+    Windows:          the Tesseract installer from UB Mannheim, then restart Kulo
 
-From a terminal:  pagbabasa ocr scan.pdf [-o out.pdf] [--lang eng+fil] [--all] [--dpi 300]
+From a terminal:  kulo ocr scan.pdf [-o out.pdf] [--lang eng+fil] [--all] [--dpi 300]
 """
 from __future__ import annotations
 
@@ -147,7 +147,7 @@ def cli(argv=None) -> int:
             stream.reconfigure(errors="replace")
         except (AttributeError, ValueError):
             pass
-    ap = argparse.ArgumentParser(prog="pagbabasa ocr", description="Add a searchable text layer to scanned PDF pages.",
+    ap = argparse.ArgumentParser(prog="kulo ocr", description="Add a searchable text layer to scanned PDF pages.",
                                  epilog=INSTALL_HELP.split("\n", 1)[1])
     ap.add_argument("pdf")
     ap.add_argument("-o", "--output", help="write here instead of replacing the file")
@@ -171,7 +171,7 @@ def cli(argv=None) -> int:
         print(f"Can't open {a.pdf}: {e}", file=sys.stderr)
         return 1
     if doc.needs_pass:
-        print("This PDF is password-protected: open it in Pagbabasa, remove the password, then run OCR.", file=sys.stderr)
+        print("This PDF is password-protected: open it in Kulo, remove the password, then run OCR.", file=sys.stderr)
         return 1
     pages = list(range(doc.page_count)) if a.all else scanned_pages(doc)
     if not pages:

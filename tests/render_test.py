@@ -1,19 +1,19 @@
 """Background rendering + per-page invalidation + snapshot undo, end to end (headless).
 
-Forces background rendering on a small generated PDF (PAGBABASA_SLOW_MS=0), then checks that pages
+Forces background rendering on a small generated PDF (KULO_SLOW_MS=0), then checks that pages
 rendered by worker processes are pixel-identical to in-process renders, that edits/undo/redo redraw
 only the touched page, that zoom/night/rotation stay correct, that a crashed worker is survived,
 that closing the document stops the workers, that nothing is written to disk, and that
 password-protected PDFs work.
 """
 import os
-os.environ["ISIP_HOME"] = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".no-isip")   # never record test runs
+os.environ["SARSA_HOME"] = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".no-sarsa")   # never record test runs
 import sys
 import tempfile
 import time
 
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
-os.environ["PAGBABASA_SLOW_MS"] = "0"
+os.environ["KULO_SLOW_MS"] = "0"
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import pymupdf  # noqa: E402
 from PySide6.QtCore import QTimer  # noqa: E402
@@ -22,13 +22,13 @@ from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
 
 from PySide6.QtCore import QSettings  # noqa: E402
 
-from pagbabasa import app as fapp  # noqa: E402
-from pagbabasa import render  # noqa: E402
-from pagbabasa.document import DocModel  # noqa: E402
-from pagbabasa.view import DocView  # noqa: E402
+from kulo import app as fapp  # noqa: E402
+from kulo import render  # noqa: E402
+from kulo.document import DocModel  # noqa: E402
+from kulo.view import DocView  # noqa: E402
 
 tmp = tempfile.mkdtemp()
-os.environ["PAGBABASA_SETTINGS"] = os.path.join(tmp, "settings.ini")   # leave your own settings alone
+os.environ["KULO_SETTINGS"] = os.path.join(tmp, "settings.ini")   # leave your own settings alone
 TEMP_BEFORE = {f for f in os.listdir(tempfile.gettempdir()) if f.startswith("folio-render-")}
 src = os.path.join(tmp, "doc.pdf")
 d = pymupdf.open()
@@ -163,8 +163,8 @@ v.go_to_page(10)
 #     base image + the changed objects drawn by MuPDF), and the preview matches the exact page
 from PySide6.QtCore import QEvent, QPointF, Qt  # noqa: E402
 from PySide6.QtGui import QMouseEvent  # noqa: E402
-from pagbabasa import annots as A  # noqa: E402
-from pagbabasa import ops as O  # noqa: E402
+from kulo import annots as A  # noqa: E402
+from kulo import ops as O  # noqa: E402
 P = 15
 v.go_to_page(P)
 v.canvas.repaint()

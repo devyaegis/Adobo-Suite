@@ -1,6 +1,6 @@
 """Background page renderer process.
 
-Started by render.RenderService as `python -m pagbabasa.render_worker`. It reads length-prefixed pickled
+Started by render.RenderService as `python -m kulo.render_worker`. It reads length-prefixed pickled
 requests on stdin and answers on stdout, so slow pages (e.g. scanned books with JPEG 2000 images)
 are decoded here instead of freezing the window. The document arrives through the pipe (never via a
 file on disk) whenever it changes. It exits when stdin closes (the app quit or the worker was stopped).

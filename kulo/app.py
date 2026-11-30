@@ -27,8 +27,8 @@ ZOOMS = [25, 50, 75, 100, 125, 150, 200, 300, 400]
 
 def open_settings() -> QSettings:
     """The app's settings. The first name (Folio) is kept so settings carry over through the renames
-    (Folio -> Adobo -> Pagbabasa). PAGBABASA_SETTINGS=<file.ini> uses a separate file instead (tests use it to leave yours alone)."""
-    path = os.environ.get("PAGBABASA_SETTINGS")
+    (Folio -> Adobo -> Kulo). KULO_SETTINGS=<file.ini> uses a separate file instead (tests use it to leave yours alone)."""
+    path = os.environ.get("KULO_SETTINGS")
     if path:
         return QSettings(path, QSettings.IniFormat)
     return QSettings("Folio", "Folio")
@@ -69,7 +69,7 @@ class DocumentTab(QSplitter):
         self.setSizes([220, 1000])
         self.sidebar.page_clicked.connect(self.view.go_to_page)
         self.view.page_changed.connect(self.sidebar.thumbs.set_current)
-        # reading, for Isip: a page counts once it has been on screen for READ_SECONDS
+        # reading, for Sarsa: a page counts once it has been on screen for READ_SECONDS
         self.opened_at = self._since = time.monotonic()
         self._page, self.pages_read = 0, set()
         self.view.page_changed.connect(self._track_page)
@@ -85,11 +85,11 @@ class DocumentTab(QSplitter):
         self._page, self._since = i, now
 
     def record_reading(self):
-        """Tell Isip how many pages were read in this tab (does nothing if Isip isn't set up)."""
+        """Tell Sarsa how many pages were read in this tab (does nothing if Sarsa isn't set up)."""
         self._track_page(self._page)
         if self.pages_read and self.model.path:
             minutes = round((time.monotonic() - self.opened_at) / 60)
-            activity.record("pagbabasa", "read", amount=len(self.pages_read), unit="pages", ref=self.model.path,
+            activity.record("kulo", "read", amount=len(self.pages_read), unit="pages", ref=self.model.path,
                             note=f"{minutes} min")
         self.pages_read = set()
 
@@ -98,7 +98,7 @@ class MainWindow(QMainWindow):
     def __init__(self, files=()):
         super().__init__()
         self.settings = open_settings()
-        self.setWindowTitle("Pagbabasa")
+        self.setWindowTitle("Kulo")
         self.setAcceptDrops(True)
         self.resize(self.settings.value("size", QSize(1280, 860)))
         self.tabs = QTabWidget()
@@ -177,7 +177,7 @@ class MainWindow(QMainWindow):
             try:
                 fn()
             except Exception as ex:  # noqa: BLE001
-                QMessageBox.critical(self, "Pagbabasa", f"{type(ex).__name__}: {ex}")
+                QMessageBox.critical(self, "Kulo", f"{type(ex).__name__}: {ex}")
         return run
 
     # ================= actions =================
@@ -252,7 +252,7 @@ class MainWindow(QMainWindow):
                               "Make scanned pages searchable and selectable: adds an invisible text layer")
         self.a_signature = self.act("Change My Signature…", lambda: SignatureDialog(self).exec())
 
-        self.a_about = self.act("About Pagbabasa", self.about)
+        self.a_about = self.act("About Kulo", self.about)
         self.a_keys = self.act("Keyboard Shortcuts", self.shortcuts, "F1")
 
         # editing tools (exclusive)
@@ -784,7 +784,7 @@ class MainWindow(QMainWindow):
             m = self.tabs.widget(i).model
             self.tabs.setTabText(i, ("● " if m.dirty else "") + m.title)
         m = self.model()
-        self.setWindowTitle(f"{('● ' if m.dirty else '')}{m.title} — Pagbabasa" if m else "Pagbabasa")
+        self.setWindowTitle(f"{('● ' if m.dirty else '')}{m.title} — Kulo" if m else "Kulo")
 
     def _update_actions(self):
         m = self.model()
@@ -865,7 +865,7 @@ class MainWindow(QMainWindow):
                                  f"{os.path.basename(path or m.path or m.title)} wasn't saved:\n{ex}")
             return False
         if m.marks_made:
-            activity.record("pagbabasa", "highlight", amount=m.marks_made, unit="highlights", ref=path or m.path)
+            activity.record("kulo", "highlight", amount=m.marks_made, unit="highlights", ref=path or m.path)
             m.marks_made = 0
         return True
 
@@ -1064,7 +1064,7 @@ class MainWindow(QMainWindow):
         proc.finished.connect(lambda code, _st: failed() if code else None)
         proc.errorOccurred.connect(failed)
         progress.canceled.connect(cancel)
-        proc.start(_python(), ["-m", "pagbabasa.ocr", "--worker", "--lang", language, "--dpi", str(ocr.DPI)]
+        proc.start(_python(), ["-m", "kulo.ocr", "--worker", "--lang", language, "--dpi", str(ocr.DPI)]
                    + [str(p) for p in pages])
         proc.write(m.current_bytes())     # the document goes through the pipe; nothing is written to disk
         proc.closeWriteChannel()
@@ -1073,7 +1073,7 @@ class MainWindow(QMainWindow):
         from .notes_export import export_note
         path = export_note(self, self.model(), self.settings)
         if path:
-            activity.record("pagbabasa", "source-note", ref=path, note="highlights exported")
+            activity.record("kulo", "source-note", ref=path, note="highlights exported")
             self.statusBar().showMessage(f"Wrote {path}", 6000)
 
     def copy_notes(self):
@@ -1265,8 +1265,8 @@ class MainWindow(QMainWindow):
 
     # ================= misc =================
     def about(self):
-        QMessageBox.about(self, "About Pagbabasa",
-                          f"<b>Pagbabasa {__version__}</b><br>A fast PDF reader & editor for Windows and Linux.<br><br>"
+        QMessageBox.about(self, "About Kulo",
+                          f"<b>Kulo {__version__}</b><br>A fast PDF reader & editor for Windows and Linux.<br><br>"
                           f"PyMuPDF {pymupdf.VersionBind} · MuPDF {pymupdf.VersionFitz}")
 
     def shortcuts(self):
@@ -1399,15 +1399,15 @@ QStatusBar::item { border: none; }
 
 
 def main():
-    if len(sys.argv) > 1 and sys.argv[1] == "ocr":      # pagbabasa ocr scan.pdf: no window
+    if len(sys.argv) > 1 and sys.argv[1] == "ocr":      # kulo ocr scan.pdf: no window
         from .ocr import cli
         sys.exit(cli(sys.argv[2:]))
     if sys.platform.startswith("linux"):
         os.environ.setdefault("QT_QPA_PLATFORM", "wayland;xcb")
     app = QApplication(sys.argv)
-    app.setApplicationName("Pagbabasa")
+    app.setApplicationName("Kulo")
     app.setOrganizationName("Adobo")       # the suite
-    app.setDesktopFileName("pagbabasa")
+    app.setDesktopFileName("kulo")
     icon_path = os.path.join(os.path.dirname(__file__), "icon.svg")
     if os.path.exists(icon_path):
         app.setWindowIcon(QIcon(icon_path))

@@ -9,16 +9,16 @@ import sys
 import tempfile
 import time
 
-os.environ["ISIP_HOME"] = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".no-isip")
+os.environ["SARSA_HOME"] = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".no-sarsa")
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 import pymupdf  # noqa: E402
 
-from pagbabasa import ocr  # noqa: E402
+from kulo import ocr  # noqa: E402
 
 tmp = tempfile.mkdtemp()
-os.environ["PAGBABASA_SETTINGS"] = os.path.join(tmp, "settings.ini")
+os.environ["KULO_SETTINGS"] = os.path.join(tmp, "settings.ini")
 
 
 def make_scan(path, lines_per_page):
@@ -62,7 +62,7 @@ with pymupdf.open(scan) as doc:
 real = ocr.tessdata()
 ocr_tessdata = ocr.tessdata
 ocr.tessdata = lambda: None
-r = subprocess.run([sys.executable, "-c", "import sys; sys.path.insert(0, sys.argv[1]); from pagbabasa import ocr; "
+r = subprocess.run([sys.executable, "-c", "import sys; sys.path.insert(0, sys.argv[1]); from kulo import ocr; "
                     "ocr.tessdata = lambda: None; sys.exit(ocr.cli([sys.argv[2]]))", ROOT, scan],
                    capture_output=True, text=True)
 assert r.returncode == 2 and "pacman -S tesseract" in r.stderr, r
@@ -78,22 +78,22 @@ assert ocr.check_language("eng+xyz", langs) and "tesseract-data-xyz" in ocr.chec
 
 # ---- command line: in place, only scanned pages, second run is a no-op
 env = dict(os.environ, PYTHONPATH=ROOT)
-r = subprocess.run([sys.executable, "-m", "pagbabasa", "ocr", mixed, "--lang", "eng"], capture_output=True, text=True,
+r = subprocess.run([sys.executable, "-m", "kulo", "ocr", mixed, "--lang", "eng"], capture_output=True, text=True,
                    env=env)
 assert r.returncode == 0 and "2 of 3 pages" in r.stdout, (r.stdout, r.stderr)
 with pymupdf.open(mixed) as doc:
     assert "dispatch" in doc[0].get_text().lower() and "headway" in doc[1].get_text().lower(), doc[0].get_text()
     assert "already has plenty" in doc[2].get_text()
-r = subprocess.run([sys.executable, "-m", "pagbabasa", "ocr", mixed], capture_output=True, text=True, env=env)
+r = subprocess.run([sys.executable, "-m", "kulo", "ocr", mixed], capture_output=True, text=True, env=env)
 assert r.returncode == 0 and "nothing to recognise" in r.stdout, r.stdout
 out = os.path.join(tmp, "copy.pdf")
-r = subprocess.run([sys.executable, "-m", "pagbabasa", "ocr", scan, "-o", out, "--lang", "eng"], capture_output=True,
+r = subprocess.run([sys.executable, "-m", "kulo", "ocr", scan, "-o", out, "--lang", "eng"], capture_output=True,
                    text=True, env=env)
 assert r.returncode == 0 and os.path.exists(out) and not pymupdf.open(scan)[0].get_text().strip(), r   # -o keeps the original
 
 # ---- the worker protocol (what the app runs)
 with open(scan, "rb") as f:
-    r = subprocess.run([sys.executable, "-m", "pagbabasa.ocr", "--worker", "--lang", "eng", "0", "1"], input=f.read(),
+    r = subprocess.run([sys.executable, "-m", "kulo.ocr", "--worker", "--lang", "eng", "0", "1"], input=f.read(),
                        capture_output=True, env=env)
 msgs = [json.loads(l) for l in r.stdout.decode().splitlines()]
 assert msgs[-1] == {"done": True} and [m["page"] for m in msgs[:-1]] == [0, 1] and msgs[0]["words"], msgs
@@ -101,7 +101,7 @@ assert msgs[-1] == {"done": True} and [m["page"] for m in msgs[:-1]] == [0, 1] a
 # ---- the app: background process, one undo step
 from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
 
-from pagbabasa import app as fapp  # noqa: E402
+from kulo import app as fapp  # noqa: E402
 
 QMessageBox.warning = staticmethod(lambda *a, **k: print("WARNING", a[2] if len(a) > 2 else a))
 QMessageBox.information = staticmethod(lambda *a, **k: None)

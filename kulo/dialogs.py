@@ -35,7 +35,7 @@ def _legacy_config_dir(name: str = "Folio") -> str:
 def signature_path() -> str:
     path = os.path.join(config_dir(), "signature.png")
     if not os.path.exists(path):
-        # renamed Folio -> Adobo -> Pagbabasa: bring over the signature drawn before the rename
+        # renamed Folio -> Adobo -> Kulo: bring over the signature drawn before the rename
         for name in ("Adobo", "Folio"):
             old = os.path.join(_legacy_config_dir(name), "signature.png")
             if os.path.normcase(old) != os.path.normcase(path) and os.path.exists(old):
