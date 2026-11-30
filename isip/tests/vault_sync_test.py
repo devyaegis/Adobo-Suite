@@ -125,4 +125,14 @@ lone = os.path.join(TMP, "lone")
 os.makedirs(lone)
 git(lone, "init", "-q")
 assert "No GitHub remote" in sync.sync(lone)["summary"]
+
+# relative notes folders in isip.json resolve against the vault, so one config works on every computer
+store.ensure_home()
+cfg = store.settings(raw=True)
+store.save_settings({**cfg, "notes_dirs": ["Sources", os.path.join(TMP, "abs")]})
+assert store.settings()["notes_dirs"] == [os.path.join(VAULT, "Sources"), os.path.normpath(os.path.join(TMP, "abs"))]
+assert store.settings(raw=True)["notes_dirs"][0] == "Sources"
+c2 = server.app.test_client()
+assert ">Sources\n" in c2.get("/settings").get_data(as_text=True)
+store.save_settings(cfg)
 print("ALL VAULT & SYNC TESTS PASSED")

@@ -7,10 +7,10 @@
 <div class="two-col">
   <form method="post" class="box stack col-main">
     <label>Source-note folders
-      <textarea name="notes_dirs" rows="3" class="mono" placeholder="D:\Vault\Sources">{{ (cfg.notes_dirs or [])|join('\n') }}</textarea>
+      <textarea name="notes_dirs" rows="3" class="mono" placeholder="Sources  (relative to your vault, or a full path)">{{ (cfg.notes_dirs or [])|join('\n') }}</textarea>
       <small class="muted">Where Pagbabasa and Gisa keep source notes (your Obsidian folder). Isip reads their tags to match reading to skills,
         and gives Gisa their titles and highlights for curricula and quizzes.</small></label>
-    <label>GitHub username <input name="github_user" value="{{ cfg.github_user or '' }}" placeholder="devyaegis">
+    <label>GitHub username <input name="github_user" value="{{ cfg.github_user or '' }}" placeholder="your-github-name">
       <small class="muted">Used for <code>github:owner/name</code> repos. Set <code>GITHUB_TOKEN</code> to read private repos.</small></label>
     <label>Git email <input name="git_email" value="{{ cfg.git_email or '' }}" placeholder="{{ email }}">
       <small class="muted">Your commits in local repos. Empty uses git's own setting.</small></label>

@@ -50,13 +50,36 @@ def ensure_home(path: str | None = None, remember: bool = True) -> str:
 
 
 # ------------------------------------------------------------------ settings
-def settings() -> dict:
+def settings(raw: bool = False) -> dict:
+    """isip.json. Relative notes folders (e.g. "Sources") resolve against the Obsidian vault that holds the Isip
+    home (or the home itself), so one isip.json works on every computer the vault is cloned to."""
     try:
         with open(os.path.join(home(), "isip.json"), encoding="utf-8") as f:
             d = json.load(f)
-        return d if isinstance(d, dict) else {}
+        d = d if isinstance(d, dict) else {}
     except (OSError, ValueError):
         return {}
+    if not raw and isinstance(d.get("notes_dirs"), list):
+        d["notes_dirs"] = [resolve_dir(x) for x in d["notes_dirs"] if str(x).strip()]
+    return d
+
+
+def base_dir() -> str:
+    """Where relative paths in isip.json start: the vault containing the Isip home, else the home."""
+    h = os.path.abspath(home())
+    p = h
+    while True:
+        if os.path.isdir(os.path.join(p, ".obsidian")):
+            return p
+        parent = os.path.dirname(p)
+        if parent == p:
+            return h
+        p = parent
+
+
+def resolve_dir(d) -> str:
+    d = os.path.expanduser(str(d).strip())
+    return os.path.normpath(d if os.path.isabs(d) else os.path.join(base_dir(), d))
 
 
 def save_settings(d: dict):
@@ -208,6 +231,18 @@ def ensure_dirs(s: Skill):
                 open(keep, "w").close()
         except OSError:
             pass
+
+
+def archive_skill(s: Skill) -> str:
+    """Take a skill off your list without deleting anything: its folder moves to <home>/archive/. Move it back into
+    skills/ to restore it. Logged activity stays in your history."""
+    root = os.path.join(home(), "archive")
+    os.makedirs(root, exist_ok=True)
+    dest, n = os.path.join(root, s.slug), 2
+    while os.path.exists(dest):
+        dest, n = os.path.join(root, f"{s.slug}-{n}"), n + 1
+    os.replace(s.folder, dest)
+    return dest
 
 
 def create_skill(title: str, goal: str = "", level: str = "new", tags=None) -> Skill:

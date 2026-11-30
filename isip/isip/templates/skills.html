@@ -6,6 +6,7 @@
   <h1>Skills <span class="count">{{ st.skills|length }}</span></h1>
   <button class="btn btn-primary" type="button" data-open="#new-skill">New skill</button>
 </div>
+{% if request.args.archived %}<p class="notice ok" role="status">Archived {{ request.args.archived }}. Its folder is in <code>Isip/archive/</code>.</p>{% endif %}
 
 <nav class="tabs view-tabs" aria-label="View">
   <a href="/skills{{ '?q=' ~ q if q }}" {% if view == 'list' %}aria-current="page"{% endif %}>List</a>

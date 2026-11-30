@@ -235,11 +235,17 @@
     <small class="muted">Source notes tagged with any of these (in their <code>tags</code> or <code>skills</code>) count here: reading their PDF in Pagbabasa, Gisa's analysis, citing them in Sulat.</small></label>
   <label>Folders <textarea name="paths" rows="3" class="mono" placeholder="D:\Papers\Statistics&#10;~/Vault/Stats/**">{{ s.paths|join('\n') }}</textarea>
     <small class="muted">One per line. Anything you read or write inside these folders counts here.</small></label>
-  <label>Repos <textarea name="repos" rows="3" class="mono" placeholder="C:\Users\me\code\rust-exercises&#10;github:devyaegis/Isip">{{ s.repos|join('\n') }}</textarea>
+  <label>Repos <textarea name="repos" rows="3" class="mono" placeholder="C:\Users\me\code\rust-exercises&#10;github:owner/repo">{{ s.repos|join('\n') }}</textarea>
     <small class="muted">One per line: a local folder (your commits, via git) or <code>github:owner/name</code>.</small></label>
   {% for r, err in git_errors.items() %}<p class="notice">Couldn't read <code>{{ r }}</code>: {{ err }}</p>{% endfor %}
   <p class="small muted">Stored in <code>{{ s.readme }}</code>.</p>
   <div class="row-end"><button class="btn btn-primary">Save</button></div>
+</form>
+<form method="post" action="/s/{{ s.slug }}/archive" class="box stack settings-form">
+  <h2 class="label">Archive this skill</h2>
+  <p class="small muted">Takes it off your list. Nothing is deleted: its folder moves to <code>Isip/archive/</code>
+    (move it back into <code>skills/</code> to restore it) and your logged time stays in your history.</p>
+  <div class="row-end"><button class="btn btn-danger" data-confirm="Archive “{{ s.title }}”? Its folder moves to Isip/archive/.">Archive</button></div>
 </form>
 {% endif %}
 {% endblock %}

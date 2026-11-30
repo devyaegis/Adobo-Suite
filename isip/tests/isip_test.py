@@ -229,7 +229,9 @@ c.post("/checkin", data={"mood": "9"})                                  # out of
 st = server.load()
 assert st.checkins.get(act.now()[:10]) == 4 and len([e for e in act.read_events(HOME) if e["kind"] == "checkin"]) == 1
 assert not any(e["kind"] == "checkin" for e in st.events), "how you feel isn't scored as effort"
+os.environ["ISIP_TODAY"] = act.now()[:10]                              # the check-in is stamped with the real date
 page = c.get("/").get_data(as_text=True)
+os.environ["ISIP_TODAY"] = TODAY.isoformat()
 assert "How do you feel today?" in page and 'aria-valuenow="4"' in page and "Checked in today." in page
 assert "data-session" in page and "Pick up where you left off" in page
 cards = server.guided(st)

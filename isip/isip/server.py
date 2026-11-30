@@ -500,6 +500,13 @@ def skill_settings(slug):
     return redirect(url_for("skill_page", slug=slug, tab="settings", saved=1))
 
 
+@app.post("/s/<slug>/archive")
+def archive(slug):
+    s = get_skill(_cached_state(), slug)
+    store.archive_skill(s)
+    return redirect(url_for("skills_page", archived=s.title))
+
+
 @app.post("/s/<slug>/pin")
 def pin(slug):
     s = get_skill(_cached_state(), slug)
@@ -1116,7 +1123,7 @@ def review_page(name):
 # ------------------------------------------------------------------ settings
 @app.route("/settings", methods=["GET", "POST"])
 def settings():
-    cfg = store.settings()
+    cfg = store.settings(raw=True)             # shown and saved as typed, so relative folders stay portable
     if request.method == "POST":
         cfg["notes_dirs"] = [p.strip() for p in request.form.get("notes_dirs", "").splitlines() if p.strip()]
         cfg["github_user"] = request.form.get("github_user", "").strip()
