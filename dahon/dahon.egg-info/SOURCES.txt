@@ -1,8 +1,0 @@
-README.md
-pyproject.toml
-dahon/__init__.py
-dahon.egg-info/PKG-INFO
-dahon.egg-info/SOURCES.txt
-dahon.egg-info/dependency_links.txt
-dahon.egg-info/requires.txt
-dahon.egg-info/top_level.txt

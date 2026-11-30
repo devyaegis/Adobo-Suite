@@ -1,7 +1,0 @@
-Metadata-Version: 2.4
-Name: dahon
-Version: 0.1.0
-Summary: Dahon: a lean, permissively licensed stand-in for the part of PyMuPDF the Adobo Suite uses to read PDFs (built on pypdfium2)
-License: PolyForm-Noncommercial-1.0.0
-Requires-Python: >=3.10
-Requires-Dist: pypdfium2>=4.30
