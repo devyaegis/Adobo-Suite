@@ -450,13 +450,24 @@ KIND = {"Highlight": "highlight", "Underline": "underline", "StrikeOut": "strike
         "Text": "note", "FreeText": "note"}
 
 
+def _pdf_lib():
+    """The PDF reader: Dahon (the suite's lean, permissively licensed one) when installed, else PyMuPDF.
+    Documents passed in (e.g. Kulo's PyMuPDF ones) work either way."""
+    try:
+        import dahon
+        return dahon
+    except ImportError:
+        import pymupdf
+        return pymupdf
+
+
 def pdf_annotations(pdf) -> list[Highlight]:
     """Highlights (with the text under them), underlines, strike-outs and notes, in page order.
 
     `pdf` is a file path or an open pymupdf.Document (e.g. one with unsaved annotations).
     """
     import contextlib
-    import pymupdf
+    pymupdf = _pdf_lib()
     out = []
     ctx = pymupdf.open(pdf) if isinstance(pdf, str) else contextlib.nullcontext(pdf)
     with ctx as doc:
@@ -507,7 +518,7 @@ def pdf_annotations(pdf) -> list[Highlight]:
 
 def guess_from_pdf(pdf_path: str) -> SourceMeta:
     """Best-effort details from the PDF itself (metadata, first page). Check them before citing."""
-    import pymupdf
+    pymupdf = _pdf_lib()
     m = SourceMeta(pdf=os.path.abspath(pdf_path))
     with pymupdf.open(pdf_path) as doc:
         meta = doc.metadata or {}

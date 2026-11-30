@@ -123,7 +123,7 @@ def has_model(installed: list[str], model: str) -> bool:
 
 
 def page_texts(pdf: str) -> list[tuple[str, str]]:
-    import pymupdf
+    pymupdf = sn._pdf_lib()
     with pymupdf.open(pdf) as doc:
         labels = sn.page_labels(doc)
         flags = pymupdf.TEXT_DEHYPHENATE
@@ -136,7 +136,7 @@ def page_texts(pdf: str) -> list[tuple[str, str]]:
 
 def is_scan(pdf: str) -> bool:
     """Most pages are images with (almost) no text: a scan. A short text PDF is not a scan."""
-    import pymupdf
+    pymupdf = sn._pdf_lib()
     try:
         with pymupdf.open(pdf) as doc:
             n = doc.page_count

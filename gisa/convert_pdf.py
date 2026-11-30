@@ -37,7 +37,8 @@ def main(argv=None) -> int:
         print(f"[!] Error: couldn't find '{a.pdf}' (as a path or inside the PDF folder).")
         return 1
     try:
-        import pymupdf
+        from sourcenote import _pdf_lib
+        pymupdf = _pdf_lib()
     except ImportError:
         print("[!] Error: pymupdf isn't installed. Run: pip install pymupdf")
         return 1

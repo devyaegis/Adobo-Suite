@@ -40,7 +40,8 @@ def clean(text: str) -> str:
 def extract_text(data: bytes, filename: str) -> str:
     ext = os.path.splitext(filename.lower())[1]
     if ext == ".pdf":
-        import pymupdf as fitz
+        from .sourcenote import _pdf_lib
+        fitz = _pdf_lib()
 
         flags = fitz.TEXT_DEHYPHENATE | fitz.TEXT_PRESERVE_WHITESPACE | fitz.TEXT_MEDIABOX_CLIP
         blocks = []

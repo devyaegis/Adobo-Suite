@@ -167,6 +167,11 @@ def main():
     port = int(os.environ.get("HAIN_PORT", 5055))
     url = f"http://127.0.0.1:{port}"
     print(f"Hain (web checker) running at {url}  (data: {DATA_DIR})")
+    try:                                   # Dahon's PDF workers start in the background, ready for long books
+        import dahon
+        dahon.warm()
+    except ImportError:
+        pass
     if not os.environ.get("HAIN_NO_BROWSER"):
         threading.Timer(1.0, lambda: webbrowser.open(url)).start()
     app.run(host="127.0.0.1", port=port, threaded=True)

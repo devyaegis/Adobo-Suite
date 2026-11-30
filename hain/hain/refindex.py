@@ -12,7 +12,10 @@ from bisect import bisect_right
 from collections import Counter
 from dataclasses import dataclass, field
 
-import pymupdf
+try:
+    import dahon as pymupdf   # the suite's lean PDF reader (pypdfium2, BSD/Apache); PyMuPDF if it isn't installed
+except ImportError:
+    import pymupdf
 
 from .fingerprint import K, position_index, shingle_hashes
 from .text import normalize_word, tokenize
@@ -297,7 +300,7 @@ def _margin_lines(doc, page_words) -> set[tuple]:
     n = doc.page_count
     cand = []  # (page, key, signature)
     for pno, ws in enumerate(page_words):
-        h = doc[pno].rect.height
+        h = doc.page_size(pno)[1] if hasattr(doc, "page_size") else doc[pno].rect.height
         lines: dict[tuple, list] = {}
         for w in ws:
             lines.setdefault((w[5], w[6]), []).append(w)
@@ -318,7 +321,9 @@ def _margin_lines(doc, page_words) -> set[tuple]:
 def load_refdoc(path: str) -> RefDoc:
     doc = pymupdf.open(path)
     flags = pymupdf.TEXT_DEHYPHENATE | pymupdf.TEXT_MEDIABOX_CLIP
-    page_words = [page.get_text("words", flags=flags, sort=True) for page in doc]
+    # Dahon reads every page in one go (shared with worker processes for long PDFs); PyMuPDF page by page
+    page_words = (doc.get_texts("words", flags=flags, sort=True) if hasattr(doc, "get_texts")
+                  else [page.get_text("words", flags=flags, sort=True) for page in doc])
     skip = _margin_lines(doc, page_words)
     parts, words, page_starts = [], [], []
     pos = 0

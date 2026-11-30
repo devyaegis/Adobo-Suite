@@ -1119,6 +1119,11 @@ def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     app = QApplication.instance() or QApplication(sys.argv[:1])
     app.setApplicationName(APP)
+    try:                                   # Dahon's PDF workers start in the background, ready for long books
+        import dahon
+        dahon.warm()
+    except ImportError:
+        pass
     app.setOrganizationName("Adobo")       # the suite
     icon_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "icon.svg")
     if os.path.isfile(icon_path):
