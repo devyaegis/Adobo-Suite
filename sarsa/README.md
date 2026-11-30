@@ -1,6 +1,6 @@
 # Sarsa
 
-*A GitHub for learning skills. Part of the [Adobo Suite](https://github.com/devyaegis/Adobo). Formerly Isip.*
+*A GitHub for learning skills. Part of the [Adobo Suite](https://github.com/devyaegis/Adobo-Suite). Formerly Isip.*
 
 Sarsa treats each skill you're learning like a repo. It has a goal, a curriculum of small lessons, and a history of
 everything you did for it. Every study session, finished lesson, quiz, page read, word written and commit is a
@@ -66,7 +66,7 @@ Everything else lands in the Inbox.
 vault that installs Sarsa and the other Adobo apps and connects them for you.
 
 Sarsa needs **Python 3.10+**. The AI features also need [Ollama](https://ollama.com) with `ollama pull llama3.2`;
-everything else works without it. If you use the [Adobo Suite](https://github.com/devyaegis/Adobo), its installer sets Sarsa up
+everything else works without it. If you use the [Adobo Suite](https://github.com/devyaegis/Adobo-Suite), its installer sets Sarsa up
 for you. These steps are for Sarsa on its own.
 
 ### Windows 10 / 11
@@ -96,7 +96,7 @@ cd Sarsa
 ### With all the Adobo tools
 `--with-tools` (Windows: `install.ps1 -WithTools`) also downloads [Kulo](https://github.com/devyaegis/Kulo),
 [Hain](https://github.com/devyaegis/Hain) and [Gisa](https://github.com/devyaegis/Gisa) into `tools/` and installs
-them into Sarsa's `.venv`. Run it again to update them. If you use the [Adobo Suite](https://github.com/devyaegis/Adobo)
+them into Sarsa's `.venv`. Run it again to update them. If you use the [Adobo Suite](https://github.com/devyaegis/Adobo-Suite)
 suite instead, Sarsa finds the tools next to it on its own. Settings shows which tools Sarsa found.
 
 Sarsa opens at <http://127.0.0.1:5077>. Running it again while it's open just shows the page. Stop it with Ctrl+C.
@@ -129,4 +129,4 @@ python tests/graph_test.py
 ## License
 [PolyForm Noncommercial 1.0.0](LICENSE.md). Free to use, study, change and share for personal, study, research and
 other noncommercial purposes. Commercial use needs a written agreement with the author: open an issue at
-[devyaegis/Adobo](https://github.com/devyaegis/Adobo/issues) to ask.
+[devyaegis/Adobo-Suite](https://github.com/devyaegis/Adobo-Suite/issues) to ask.

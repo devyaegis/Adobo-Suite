@@ -2,7 +2,7 @@ Required Notice: Copyright (c) 2026 devyaegis (https://github.com/devyaegis)
 
 Free to use, study, change and share for any noncommercial purpose. Commercial use (selling it, including it in
 a paid product or service, or using it in a for-profit business) needs a separate written agreement with the
-licensor. To ask, open an issue at https://github.com/devyaegis/Adobo or contact devyaegis on GitHub.
+licensor. To ask, open an issue at https://github.com/devyaegis/Adobo-Suite or contact devyaegis on GitHub.
 
 # PolyForm Noncommercial License 1.0.0
 

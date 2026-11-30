@@ -1,6 +1,6 @@
 # Hain
 
-*Part of the [Adobo Suite](https://github.com/devyaegis/Adobo). Formerly Sulat, before that Adobo Write, and before that Verity Write; the code is in the `hain` Python package.*
+*Part of the [Adobo Suite](https://github.com/devyaegis/Adobo-Suite). Formerly Sulat, before that Adobo Write, and before that Verity Write; the code is in the `hain` Python package.*
 
 A word processor for researchers. Write or open your paper (.docx, .md, .txt) in a Word-style editor, and Hain
 checks it as you go.
@@ -51,7 +51,7 @@ Each app works on its own. Together they share one plain-Markdown **source note*
 
 ## Install & run
 Hain runs on its own. To get Kulo and Gisa set up alongside it in one go, install
-the [Adobo Suite](https://github.com/devyaegis/Adobo) instead (Hain is included).
+the [Adobo Suite](https://github.com/devyaegis/Adobo-Suite) instead (Hain is included).
 
 ### Windows 10 / 11
 In **PowerShell** (install Git and Python first if needed: `winget install Git.Git` and `winget install Python.Python.3.12`,
@@ -113,6 +113,6 @@ python -m hain "samples/Literature Review.docx"
 ## License
 [PolyForm Noncommercial 1.0.0](LICENSE.md). Free to use, study, change and share for personal, study, research and
 other noncommercial purposes. Commercial use needs a written agreement with the author: open an issue at
-[devyaegis/Adobo](https://github.com/devyaegis/Adobo/issues) to ask.
+[devyaegis/Adobo-Suite](https://github.com/devyaegis/Adobo-Suite/issues) to ask.
 
 Hain uses PyMuPDF/MuPDF, which comes under its own license (AGPL-3.0, or a commercial license from Artifex).

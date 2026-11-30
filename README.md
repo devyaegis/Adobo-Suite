@@ -75,7 +75,7 @@ Close PowerShell and open a new one so it finds the new programs.
 **2. Download Adobo:**
 ```powershell
 cd $HOME
-git clone --recurse-submodules https://github.com/devyaegis/Adobo.git
+git clone --recurse-submodules https://github.com/devyaegis/Adobo-Suite.git Adobo
 cd Adobo
 ```
 
@@ -113,7 +113,7 @@ curl -fsSL https://ollama.com/install.sh | sh
 **2. Download Adobo:**
 ```bash
 cd ~
-git clone --recurse-submodules https://github.com/devyaegis/Adobo.git
+git clone --recurse-submodules https://github.com/devyaegis/Adobo-Suite.git Adobo
 cd Adobo
 ```
 
@@ -174,7 +174,7 @@ That's also the fix after the rename from the old folder names (`folio`, `verity
 ## License
 [PolyForm Noncommercial 1.0.0](LICENSE.md). Free to use, study, change and share for personal, study, research and
 other noncommercial purposes. Commercial use needs a written agreement with the author: open an issue at
-[devyaegis/Adobo](https://github.com/devyaegis/Adobo/issues) to ask.
+[devyaegis/Adobo-Suite](https://github.com/devyaegis/Adobo-Suite/issues) to ask.
 
 Each app is under the same license. Kulo, Hain and Gisa use PyMuPDF/MuPDF, which comes under its own license
 (AGPL-3.0, or a commercial license from Artifex).
