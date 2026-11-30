@@ -1,6 +1,6 @@
 # Sahog
 
-*The starter for the [Adobo Suite](https://github.com/devyaegis/Adobo): a learning setup you own, with an Obsidian
+*The starter for the [Adobo Suite](https://github.com/devyaegis/Adobo-Suite): a learning setup you own, with an Obsidian
 vault as the backend, the Adobo Suite apps as the frontend, and GitHub to keep it in sync.*
 
 This repository **is** an Obsidian vault. Setup installs the Adobo Suite apps beside it and connects them, so everything
@@ -58,7 +58,7 @@ Templates/            Source note, Concept note, Daily note
 .adobo/               the apps (created by setup, not synced; hidden from Obsidian)
 ```
 
-Source notes follow one shared format: see [SOURCE_NOTES.md](https://github.com/devyaegis/Adobo/blob/main/SOURCE_NOTES.md).
+Source notes follow one shared format: see [SOURCE_NOTES.md](https://github.com/devyaegis/Adobo-Suite/blob/main/SOURCE_NOTES.md).
 Each app only rewrites its own marked block, so your own writing in a note is never touched.
 
 ## Sync between computers
@@ -83,4 +83,4 @@ To use an Adobo you already have, point setup at it: `ADOBO_DIR=~/Adobo ./setup.
 ## License
 [PolyForm Noncommercial 1.0.0](LICENSE.md). Free to use, study, change and share for personal, study, research and
 other noncommercial purposes. Commercial use needs a written agreement with the author: open an issue at
-[devyaegis/Adobo](https://github.com/devyaegis/Adobo/issues) to ask.
+[devyaegis/Adobo-Suite](https://github.com/devyaegis/Adobo-Suite/issues) to ask.

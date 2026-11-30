@@ -7,7 +7,7 @@
 set -e
 VAULT="$(cd "$(dirname "$0")" && pwd)"
 ADOBO="${ADOBO_DIR:-$VAULT/.adobo}"
-REPO="${ADOBO_REPO:-https://github.com/devyaegis/Adobo.git}"
+REPO="${ADOBO_REPO:-https://github.com/devyaegis/Adobo-Suite.git}"
 
 for cmd in git python3; do
   command -v "$cmd" >/dev/null 2>&1 || { echo "Please install $cmd first."; exit 1; }

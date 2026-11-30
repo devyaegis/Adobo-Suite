@@ -5,7 +5,7 @@
 $ErrorActionPreference = "Stop"
 $Vault = $PSScriptRoot
 $Adobo = if ($env:ADOBO_DIR) { $env:ADOBO_DIR } else { Join-Path $Vault ".adobo" }
-$Repo = if ($env:ADOBO_REPO) { $env:ADOBO_REPO } else { "https://github.com/devyaegis/Adobo.git" }
+$Repo = if ($env:ADOBO_REPO) { $env:ADOBO_REPO } else { "https://github.com/devyaegis/Adobo-Suite.git" }
 
 foreach ($cmd in "git", "python") {
     if (-not (Get-Command $cmd -ErrorAction SilentlyContinue)) { Write-Host "Please install $cmd first."; exit 1 }
