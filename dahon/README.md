@@ -35,13 +35,15 @@ type), invisible zero-width spaces are dropped, and dot leaders keep every dot (
 Thai vowel marks come out in a different order; a PDF with a broken font gives garbage in both.
 
 **Speed** (`python dahon/tests/bench.py <pdfs>`: each job in a fresh process, as when you run Gisa; median of 5):
-- Faster on papers and reports (up to ~20 pages): every job, by 5-20%.
-- Faster on any PDF for loading (under 1 ms against PyMuPDF's 0.2-0.4 s), citation details, scan checks, and page
-  numbers from PDF labels.
-- Even on whole-book text for Gisa (0.90 s vs 0.90 s for 307 pages), using worker processes for long PDFs.
-- Slower on long books for word-level jobs: Hain importing a 300-600 page book (1.3x), reading the highlights of a
-  long book (1.4-1.7x). PDFium itself needs about 2.6 ms to load a page and its text, against MuPDF's ~1.6 ms for the
-  whole job, and starting worker processes costs ~0.3 s on Windows, so this is the floor.
+- Papers and reports (two ~20-page papers, 6 jobs each): faster in 11 of 12 jobs, by up to 20%; Hain's import of
+  one was 6% slower.
+- Citation details: faster on every PDF tried, books included (up to 1.2x).
+- Loading the library: under 1 ms, against PyMuPDF's 0.2-0.4 s.
+- Long books (307 and ~600 pages): about even for Gisa reading the whole book (0.90 s vs 0.90 s; 1.71 s vs 1.52 s)
+  and checking for a scan; slower for word-level jobs: Hain importing it (1.3x), reading its highlights (1.4-1.7x),
+  page numbers when the PDF has no page labels (1.5x on the ~600-page book). PDFium itself needs about 2.6 ms to load
+  a page and its text, against MuPDF's ~1.6 ms for the whole job, and starting worker processes costs ~0.3 s on
+  Windows, so this is close to the floor.
 - Install: about 8 MB (pypdfium2) against 105 MB (PyMuPDF).
 
 **Long PDFs.** `doc.get_texts(...)` and `doc.annot_pages()` (Dahon's own) do a whole document at once, spreading
