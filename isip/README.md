@@ -62,6 +62,9 @@ Activity is matched to a skill by:
 Everything else lands in the Inbox.
 
 ## Install & run
+**New to all of this?** Start from [Adobo Starter](https://github.com/devyaegis/Adobo-Starter): a template Obsidian
+vault that installs Isip and the other Adobo apps and connects them for you.
+
 Isip needs **Python 3.10+**. The AI features also need [Ollama](https://ollama.com) with `ollama pull llama3.2`;
 everything else works without it. If you use [Adobo](https://github.com/devyaegis/Adobo), its installer sets Isip up
 for you. These steps are for Isip on its own.

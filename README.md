@@ -47,6 +47,15 @@ The shared format is documented in [SOURCE_NOTES.md](SOURCE_NOTES.md). Each app 
 implementation, `sourcenote.py`, and the same `activity.py` for learning events. Run `python sync_sourcenote.py` to
 check the copies match, or `--fix` to copy the canonical versions to the others.
 
+## Starting from scratch? Use Adobo Starter
+
+[**Adobo Starter**](https://github.com/devyaegis/Adobo-Starter) is a template repository that is a ready-made
+Obsidian vault: Isip's home, a `Sources/` folder, note templates and a guided first skill. Press **Use this
+template**, clone your copy, run `setup.ps1` (Windows) or `./setup.sh` (Linux/macOS), and it installs Adobo and
+connects every app to the vault. Isip's **Sync** keeps the vault on GitHub, so a second computer is one clone away.
+
+The steps below install Adobo on its own, for use with a vault or folders you already have.
+
 ## Install
 
 You need **Git** and **Python 3.10 or newer**. [Ollama](https://ollama.com) is only needed for the AI parts (Gisa, and

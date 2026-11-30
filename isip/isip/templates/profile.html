@@ -11,7 +11,7 @@
       <p class="hero-sub">
         <span><b class="num">{{ cur }}</b>-day streak</span>
         <span><b class="num">{{ totals.log|minutes }}</b> studied this year</span>
-        <span><b class="num">{{ totals.lesson|num }}</b> lessons done</span>
+        <span><b class="num">{{ totals.lesson|num }}</b> lesson{{ '' if totals.lesson == 1 else 's' }} done</span>
       </p>
     </div>
 
