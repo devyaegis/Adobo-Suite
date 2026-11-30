@@ -159,9 +159,36 @@ def _kulo_ocr():
         return None
 
 
+def _dahon_ocr():
+    """Dahon's text recognition (the Tesseract program), when Dahon and Tesseract are installed."""
+    try:
+        from dahon import ocr     # noqa: PLC0415
+    except ImportError:
+        return None
+    return ocr if ocr.available() else None
+
+
 def ocr_page_texts(pdf: str, log) -> list[tuple[str, str]] | None:
-    """A scan's text, recognised page by page with Kulo (in memory: the PDF itself isn't changed).
-    None when text recognition isn't available."""
+    """A scan's text, recognised page by page (in memory: the PDF itself isn't changed): with Dahon and the
+    Tesseract program when installed, else with Kulo. None when text recognition isn't available."""
+    ocr = _dahon_ocr()
+    if ocr is not None:
+        import dahon     # noqa: PLC0415
+        lang = ocr.default_language()
+        out = []
+        with dahon.open(pdf) as doc:
+            labels = sn.page_labels(doc)
+            log(f"  scanned PDF: recognising its text ({doc.page_count} pages, {lang}; 2-5 s per page) …")
+            for i in range(doc.page_count):
+                try:
+                    words = ocr.recognise(doc[i], lang, ocr.DPI)
+                except Exception as e:  # noqa: BLE001 - one bad page never stops the note
+                    log(f"  ! page {labels[i]}: {e}")
+                    words = []
+                out.append((labels[i], " ".join(w[4] for w in words)))
+                if (i + 1) % 10 == 0:
+                    log(f"  … {i + 1}/{doc.page_count} pages")
+        return out
     import pymupdf
     ocr = _kulo_ocr()
     if ocr is None:

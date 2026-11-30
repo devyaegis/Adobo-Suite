@@ -1,11 +1,10 @@
 #!/usr/bin/env sh
-# Linux/macOS setup: creates .venv and installs Hain + Kulo (uses ../kulo if present).
+# Linux/macOS setup for Hain on its own: creates .venv and installs Hain and Dahon (the suite's PDF reader, ../dahon).
+# The suite's installer (../install.sh) sets up every app at once; you don't need this one then.
 cd "$(dirname "$0")"
 python3 -m venv .venv
-.venv/bin/pip install --upgrade pip
-.venv/bin/pip uninstall -y pagbabasa adobo folio >/dev/null 2>&1 || true   # Kulo's package used to be called adobo, and before that folio
-if [ -f ../kulo/pyproject.toml ]; then .venv/bin/pip install -e ../kulo
-elif [ -f ../folio/pyproject.toml ]; then .venv/bin/pip install -e ../folio; fi
-if [ -f ../dahon/pyproject.toml ]; then .venv/bin/python -m pip install -e ../dahon; fi
-.venv/bin/pip install -r requirements.txt
+.venv/bin/python -m pip install --upgrade pip
+if [ -f ../dahon/pyproject.toml ]; then .venv/bin/python -m pip install -e ../dahon
+else echo "Dahon (../dahon) isn't next to Hain: reference PDFs won't show. Use the Adobo Suite's installer."; fi
+.venv/bin/python -m pip install -r requirements.txt
 echo "Done. Start with ./run.sh"

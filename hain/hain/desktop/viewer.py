@@ -1,4 +1,5 @@
-"""Reference PDF pane, built on Kulo's DocView (github.com/devyaegis/Adobo-Suite, folder kulo/; Python package `kulo`)."""
+"""Reference PDF pane: shows the cited PDF at the right page, highlights the passage, and lets you quote from it.
+Built on Dahon (the suite's PDF reader; see pdfview.py). Kulo, when installed, opens a PDF for annotating."""
 from __future__ import annotations
 
 import os
@@ -6,16 +7,12 @@ import shutil
 import subprocess
 import sys
 
-import pymupdf
 from PySide6.QtCore import QSettings, Qt, Signal
 from PySide6.QtWidgets import (QHBoxLayout, QLabel, QPushButton, QStackedWidget, QToolButton, QVBoxLayout, QWidget)
 
-try:
-    from kulo.document import DocModel
-    from kulo.view import DocView
-    HAVE_FOLIO = True
-except ImportError:  # pragma: no cover - shown in the UI instead
-    HAVE_FOLIO = False
+from .pdfview import PdfView, dahon
+
+HAVE_FOLIO = dahon is not None          # (name kept: other code checks it) can PDFs be shown?
 
 
 class SourcePane(QWidget):
@@ -27,7 +24,7 @@ class SourcePane(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.settings = QSettings("Verity", "VerityViewer")
-        self.views: dict[str, "DocView"] = {}
+        self.views: dict[str, "PdfView"] = {}
         self.current: str | None = None
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
@@ -73,7 +70,7 @@ class SourcePane(QWidget):
         self.stack = QStackedWidget()
         self.empty = QLabel("Reference PDFs open here.\n\nAdd PDFs from the Sources tab, or put them in a "
                             "“references” folder next to your document." if HAVE_FOLIO else
-                            "Kulo isn't installed, so PDFs can't be shown.\npip install -e ../kulo",
+                            "Dahon isn't installed, so PDFs can't be shown.\npip install -e ../dahon",
                             alignment=Qt.AlignCenter, objectName="muted")
         self.empty.setWordWrap(True)
         self.stack.addWidget(self.empty)
@@ -91,15 +88,15 @@ class SourcePane(QWidget):
         for b in (self.b_prev, self.b_next, self.b_quote, self.b_ai, self.b_folio):
             b.setEnabled(on)
 
-    def view(self) -> "DocView | None":
+    def view(self) -> "PdfView | None":
         return self.views.get(self.current) if self.current else None
 
-    def open(self, path: str) -> "DocView | None":
+    def open(self, path: str) -> "PdfView | None":
         if not HAVE_FOLIO or not os.path.exists(path):
             return None
         v = self.views.get(path)
         if v is None:
-            v = DocView(DocModel(path), self.settings)
+            v = PdfView(path, self.settings)
             v.page_changed.connect(self._update_page)
             v.selection_changed.connect(lambda on: self.b_quote.setEnabled(on))
             self.views[path] = v
@@ -117,7 +114,7 @@ class SourcePane(QWidget):
             return
         self.title.setText(heading or target.title or os.path.basename(target.pdf))
         if target.rects:
-            v.hits = [(p, pymupdf.Rect(r)) for p, r in target.rects]
+            v.hits = [(p, tuple(r)) for p, r in target.rects]
             v.hit_idx = 0
             v.go_to_page(target.rects[0][0], v.hits[0][1])
             conf = "" if target.score >= 0.5 else "  ·  closest match, please check"

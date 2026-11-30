@@ -1,11 +1,10 @@
 PySide6>=6.6
-pymupdf>=1.24
+pypdfium2>=4.30
 python-docx>=1.1
 requests>=2.31
 beautifulsoup4>=4.12
 lxml>=4.9
 flask>=3.0
-# Kulo (PDF viewer used for reference PDFs; formerly Adobo / Folio)
-kulo @ git+https://github.com/devyaegis/Adobo-Suite.git#subdirectory=kulo
+# Dahon (the suite's PDF reader, for reference PDFs) comes with the Adobo Suite: pip install -e ../dahon
 # Spell check as you type (Review > Spelling). Optional: without it the command is just disabled.
 pyspellchecker>=0.8

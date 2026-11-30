@@ -28,7 +28,7 @@ from collections import OrderedDict
 import pypdfium2 as _pdfium
 import pypdfium2.raw as _raw
 
-__all__ = ["open", "Document", "Page", "Annot", "Rect", "Quad", "Point", "FileDataError",
+__all__ = ["open", "Document", "Page", "Annot", "Rect", "Quad", "Point", "Matrix", "Pixmap", "FileDataError",
            "TEXT_PRESERVE_LIGATURES", "TEXT_PRESERVE_WHITESPACE", "TEXT_PRESERVE_IMAGES", "TEXT_INHIBIT_SPACES",
            "TEXT_DEHYPHENATE", "TEXT_PRESERVE_SPANS", "TEXT_MEDIABOX_CLIP"]
 VersionBind = "dahon 0.2"
@@ -162,6 +162,69 @@ class Quad:
         return f"Quad({self.ul!r}, {self.ur!r}, {self.ll!r}, {self.lr!r})"
 
 
+class Matrix:
+    """PyMuPDF's Matrix, for what Dahon draws: Matrix(s, s) (a scale) or Matrix(a, b, c, d, e, f)."""
+    __slots__ = ("a", "b", "c", "d", "e", "f")
+
+    def __init__(self, *v):
+        if len(v) == 1:
+            v = tuple(v[0])
+        if len(v) == 2:
+            v = (v[0], 0.0, 0.0, v[1], 0.0, 0.0)
+        if len(v) != 6:
+            raise ValueError("Matrix needs 2 or 6 numbers")
+        self.a, self.b, self.c, self.d, self.e, self.f = (float(x) for x in v)
+
+    def __iter__(self):
+        return iter((self.a, self.b, self.c, self.d, self.e, self.f))
+
+    def __getitem__(self, i):
+        return tuple(self)[i]
+
+    def __repr__(self):
+        return "Matrix(%g, %g, %g, %g, %g, %g)" % tuple(self)
+
+
+class Pixmap:
+    """A drawn page: `samples` (RGB, or RGBA with straight alpha), width, height, stride, n (3 or 4), and
+    x, y: where it sits on the whole-page image (non-zero for a clip). Like PyMuPDF's Pixmap, for those parts."""
+
+    def __init__(self, width, height, stride, n, samples, x=0, y=0, alpha=False):
+        self.width, self.height, self.stride, self.n = width, height, stride, n
+        self.samples, self.x, self.y, self.alpha = samples, x, y, bool(alpha)
+        self.premultiplied = False                     # PyMuPDF's are; Dahon's alpha is straight
+
+    w = property(lambda s: s.width)
+    h = property(lambda s: s.height)
+    irect = property(lambda s: (s.x, s.y, s.x + s.width, s.y + s.height))
+    samples_mv = property(lambda s: memoryview(s.samples))
+
+    def pixel(self, x: int, y: int) -> tuple:
+        o = y * self.stride + x * self.n
+        return tuple(self.samples[o:o + self.n])
+
+    def tobytes(self, output: str = "png") -> bytes:
+        """The image as a PNG (the only format Dahon writes)."""
+        import struct
+        import zlib
+        if output.lower() != "png":
+            raise ValueError("Dahon writes PNG only")
+        row = self.width * self.n
+        raw = b"".join(b"\x00" + self.samples[y * self.stride:y * self.stride + row] for y in range(self.height))
+
+        def chunk(tag, data):
+            return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+        head = struct.pack(">IIBBBBB", self.width, self.height, 8, 6 if self.alpha else 2, 0, 0, 0)
+        return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", head) + chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b"")
+
+    def save(self, path: str, output: str = "png"):
+        with builtins.open(path, "wb") as f:
+            f.write(self.tobytes(output))
+
+    def __repr__(self):
+        return f"Pixmap({self.width} x {self.height}, {'RGBA' if self.alpha else 'RGB'})"
+
+
 # ------------------------------------------------------------------ documents
 _META = {"Title": "title", "Author": "author", "Subject": "subject", "Keywords": "keywords", "Creator": "creator",
          "Producer": "producer", "CreationDate": "creationDate", "ModDate": "modDate"}
@@ -182,6 +245,9 @@ class Document:
             raise FileNotFoundError(f"no such file: '{src}'")
         try:
             self._pdf = _pdfium.PdfDocument(src, password=password)
+            if _raw.FPDF_GetFormType(self._pdf.raw) != _raw.FORMTYPE_NONE:
+                self._pdf.init_forms()                 # form fields are drawn by PDFium's form layer, which must
+                                                       # exist before any page is loaded
         except _pdfium.PdfiumError as e:
             raise FileDataError(f"cannot open {'document' if stream is not None else src!r}: {e}") from e
         self._src, self._password = src, password                # for worker processes
@@ -283,6 +349,11 @@ class Document:
         else:
             res = [i for i, has in zip(pages, res) if has]
         return res
+
+    def _form(self):
+        """PDFium's form handle (for drawing form fields), or None when the document has no forms."""
+        env = getattr(self._pdf, "formenv", None)
+        return env.raw if env is not None else None
 
     def _may_have_annots(self) -> bool:
         """False only when the file provably has no annotations: no "/Annots" key anywhere in its bytes, and nothing
@@ -1132,6 +1203,53 @@ class Page:
 
         text = "".join("\n".join(line_text(ln) for ln in b) + "\n" for b in blocks)
         return self._dehyphenate(text) if dehy else text
+
+    # -- drawing
+    def get_pixmap(self, matrix=None, dpi=None, alpha: bool = False, annots: bool = True, clip=None,
+                   colorspace=None, **_ignored) -> "Pixmap":
+        """The page drawn as an image, like PyMuPDF's: `matrix` (a scale; Matrix(s, s)) or `dpi`, the page as shown
+        (rotation applied), sized like MuPDF sizes it. alpha=True: transparent background, RGBA with straight
+        (not premultiplied) alpha, unlike PyMuPDF: Pixmap.premultiplied says so (Qt: QImage.Format_RGBA8888).
+        annots=False: the page content without annotations or form fields. `clip`: only that part of the page
+        (page.rect coordinates); the Pixmap's x, y say where it sits on the whole-page image."""
+        import math
+        if matrix is not None:
+            a, b, c, d = matrix[0], matrix[1], matrix[2], matrix[3]
+            if b or c or a <= 0 or abs(a - d) > 1e-9:
+                raise ValueError("Dahon draws pages with an even scale only: Matrix(s, s)")
+            s = float(a)
+        else:
+            s = (dpi / 72.0) if dpi else 1.0
+        r = self.rect
+        full_w = max(1, math.ceil(r.width * s - 0.001))         # MuPDF's rounding (fz_round_rect)
+        full_h = max(1, math.ceil(r.height * s - 0.001))
+        if clip is not None:
+            c = Rect(clip) & r
+            if c.is_empty:
+                raise ValueError("clip is outside the page")
+            x0, y0 = math.floor(c.x0 * s + 0.001), math.floor(c.y0 * s + 0.001)
+            x1, y1 = min(math.ceil(c.x1 * s - 0.001), full_w), min(math.ceil(c.y1 * s - 0.001), full_h)
+        else:
+            x0, y0, x1, y1 = 0, 0, full_w, full_h
+        w, h = max(1, x1 - x0), max(1, y1 - y0)
+        fmt = _raw.FPDFBitmap_BGRA if alpha else _raw.FPDFBitmap_BGR     # (this PDFium can't make premultiplied)
+        bitmap = _raw.FPDFBitmap_CreateEx(w, h, fmt, None, 0)
+        if not bitmap:
+            raise MemoryError(f"cannot make a {w} x {h} image")
+        try:
+            _raw.FPDFBitmap_FillRect(bitmap, 0, 0, w, h, 0x00000000 if alpha else 0xFFFFFFFF)
+            flags = _raw.FPDF_REVERSE_BYTE_ORDER | (_raw.FPDF_ANNOT if annots else 0)
+            raw_page = self._page.raw
+            _raw.FPDF_RenderPageBitmap(bitmap, raw_page, -x0, -y0, full_w, full_h, 0, flags)
+            form = self.parent._form()
+            if annots and form is not None:                         # form fields are drawn by the form layer
+                _raw.FPDF_FFLDraw(form, bitmap, raw_page, -x0, -y0, full_w, full_h, 0, flags)
+            stride = _raw.FPDFBitmap_GetStride(bitmap)
+            buf = _raw.FPDFBitmap_GetBuffer(bitmap)
+            samples = ctypes.string_at(buf, stride * h)
+        finally:
+            _raw.FPDFBitmap_Destroy(bitmap)
+        return Pixmap(w, h, stride, 4 if alpha else 3, samples, x0, y0, alpha)
 
     def search_for(self, needle: str, quads: bool = False) -> list:
         """Where `needle` appears on the page (case-insensitive), one Rect per line it spans."""

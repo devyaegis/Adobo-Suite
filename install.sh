@@ -21,4 +21,10 @@ $PY -m pip install -r .venv/write-reqs.txt
 $PY -m pip install -r sarsa/requirements.txt
 $PY -m pip install -r gisa/requirements.txt
 $PY sync_sourcenote.py
+# Text recognition for scanned PDFs (Gisa, Kulo) uses the Tesseract program
+if ! command -v tesseract >/dev/null 2>&1; then
+  echo "Scanned PDFs need Tesseract. Install it with:"
+  echo "  Arch / CachyOS:  sudo pacman -S tesseract tesseract-data-eng"
+  echo "  Ubuntu / Debian: sudo apt install tesseract-ocr tesseract-ocr-eng"
+fi
 echo "Done. Start with ./sarsa.sh (Sarsa, your learning hub), ./hain.sh (Hain), ./kulo.sh (Kulo) or ./gisa.sh (Gisa). For AI features: install Ollama, then 'ollama pull llama3.2'."

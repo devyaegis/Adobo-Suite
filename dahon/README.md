@@ -23,8 +23,22 @@ with pymupdf.open("paper.pdf") as doc:              # or pymupdf.open(stream=pdf
 
 **In:** documents from a path or bytes, page count, metadata, page labels; pages with their size and rotation;
 text as plain text, words, blocks or spans with font sizes (`dict`); search; images; reading annotations;
-`Rect`, `Quad`, `Point` and the `TEXT_*` flags.
-**Not in (yet):** drawing pages, editing, saving, text recognition. Kulo still uses PyMuPDF for those.
+drawing pages (`page.get_pixmap(matrix=dahon.Matrix(s, s) | dpi=, alpha=, annots=, clip=)`, form fields
+included); text recognition for scans (`dahon.ocr`, with the Tesseract program); `Rect`, `Quad`, `Point`, `Matrix`,
+`Pixmap` and the `TEXT_*` flags.
+**Not in (yet):** editing and saving PDFs. Kulo still uses PyMuPDF for those.
+
+**Drawing** is checked by `python dahon/tests/render_test.py [your.pdf ...]`: same image sizes as PyMuPDF, the same
+picture within anti-aliasing (compared over 8 x 8 pixel blocks), rotated and cropped pages, clips, transparency,
+annotations on and off, form fields. On 40 real PDFs (636 page drawings) every size matched and Dahon drew 14% faster.
+Where the engines differ on purpose: PDFium draws zero-width "hairlines" one pixel wide (as the PDF spec asks;
+MuPDF draws them fainter), and scales detailed pictures slightly differently. With `alpha=True` the RGBA is straight
+(`Pixmap.premultiplied` is False; Qt: `QImage.Format_RGBA8888`), not premultiplied as in PyMuPDF.
+
+**Text recognition**: `dahon.ocr.recognise(page, lang)` draws the page at 300 dpi, reads it with Tesseract and
+returns words like `get_text("words")`, in the same coordinates (rotated pages too). Install Tesseract with
+`winget install UB-Mannheim.TesseractOCR` (Windows; the suite's installer does it) or
+`sudo pacman -S tesseract tesseract-data-eng` (CachyOS). Checked by `python dahon/tests/ocr_test.py`.
 
 ## How does it compare with PyMuPDF?
 **Same answers.** `python dahon/tests/compat_test.py` (needs PyMuPDF, only for the comparison) runs the suite's own

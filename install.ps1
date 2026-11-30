@@ -30,6 +30,17 @@ Invoke-Step "install Hain's requirements" { & $Py -m pip install -r .venv\write-
 Invoke-Step "install Sarsa's requirements" { & $Py -m pip install -r sarsa\requirements.txt }
 Invoke-Step "install Gisa's requirements" { & $Py -m pip install -r gisa\requirements.txt }
 Invoke-Step "check shared files" { & $Py sync_sourcenote.py }
+# Text recognition for scanned PDFs (Gisa, Kulo) uses the Tesseract program
+$tess = & $Py -c "import dahon.ocr as o; print(o.tesseract() or '')"
+if (-not $tess) {
+    if (Get-Command winget -ErrorAction SilentlyContinue) {
+        Write-Host "==> Installing Tesseract (text recognition for scanned PDFs)"
+        winget install -e --id UB-Mannheim.TesseractOCR --silent --accept-package-agreements --accept-source-agreements
+        if ($LASTEXITCODE -ne 0) { Write-Host "   Tesseract didn't install; scanned PDFs can't be read until it is: winget install UB-Mannheim.TesseractOCR" }
+    } else {
+        Write-Host "Scanned PDFs need Tesseract: install it from https://github.com/UB-Mannheim/tesseract/wiki"
+    }
+}
 # Start menu "Adobo Suite" + a Sarsa desktop shortcut (skip with -NoShortcuts)
 if ($args -notcontains "-NoShortcuts") {
     & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "make-shortcuts.ps1")
