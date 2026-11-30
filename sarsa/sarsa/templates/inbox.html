@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon %}
+{% block title %}Inbox · Sarsa{% endblock %}
+{% block body %}
+<div class="page-head"><h1>Inbox <span class="count">{{ items|length + more }}</span></h1></div>
+<p class="muted lede">Activity from Kulo, Hain and Gisa that Sarsa couldn't match to a skill. Assign it, and tick
+  “always” to count that folder for the skill from now on.</p>
+
+{% if items %}
+<form method="post" action="/inbox/assign" class="inbox">
+  <ul class="events box">
+    {% for e in items %}
+    <li><label class="check"><input type="checkbox" name="id" value="{{ e.id }}"><span class="sr">Select</span></label>
+      {{ icon(e.kind) }}<span>{{ describe(e) }}<br><span class="small muted mono">{{ e.ref or '' }}</span></span>
+      <span class="muted small num">{{ e.ts[:10] }}</span></li>
+    {% endfor %}
+  </ul>
+  {% if more %}<p class="small muted">And {{ more }} older.</p>{% endif %}
+  <div class="assign-bar">
+    <label class="inline">Assign to
+      <select name="skill" required>{% for s in st.skills %}<option value="{{ s.slug }}">{{ s.title }}</option>{% endfor %}</select></label>
+    <label class="check"><input type="checkbox" name="rule" checked> Always count these folders for it</label>
+    <button class="btn btn-primary" {% if not st.skills %}disabled{% endif %}>Assign selected</button>
+  </div>
+</form>
+{% else %}
+<p class="empty muted box">All sorted. New reading, writing and notes land here when they don't match a skill's tags or folders.</p>
+{% endif %}
+{% endblock %}

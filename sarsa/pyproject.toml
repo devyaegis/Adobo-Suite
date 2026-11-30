@@ -1,0 +1,16 @@
+[project]
+name = "sarsa"
+version = "0.1.0"
+description = "Sarsa: a GitHub for learning skills. Part of the Adobo Suite."
+license = {text = "PolyForm-Noncommercial-1.0.0"}
+requires-python = ">=3.10"
+dependencies = ["flask>=3.0", "markdown>=3.5"]
+
+[project.scripts]
+sarsa = "sarsa.__main__:main"
+
+[tool.setuptools]
+packages = ["sarsa"]
+
+[tool.setuptools.package-data]
+sarsa = ["templates/*.html", "static/*"]

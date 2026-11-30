@@ -1,8 +1,0 @@
-__pycache__/
-*.pyc
-.venv/
-*.db
-samples/
-*.verity.json
-*.sulat.json
-*.adobo.json
