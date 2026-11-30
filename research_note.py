@@ -133,6 +133,62 @@ def page_texts(pdf: str) -> list[tuple[str, str]]:
     return out
 
 
+def is_scan(pdf: str) -> bool:
+    """Most pages are images with (almost) no text: a scan. A short text PDF is not a scan."""
+    import pymupdf
+    try:
+        with pymupdf.open(pdf) as doc:
+            n = doc.page_count
+            scans = sum(1 for p in doc if len("".join(p.get_text("text").split())) < 30 and p.get_images(full=False))
+    except Exception:  # noqa: BLE001
+        return False
+    return n > 0 and scans >= max(1, round(n * 0.6))
+
+
+def _pagbabasa_ocr():
+    """Pagbabasa's text recognition, when Pagbabasa sits next to Gisa (the Adobo suite) or is installed."""
+    suite = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "pagbabasa")
+    if os.path.isfile(os.path.join(suite, "pagbabasa", "ocr.py")) and suite not in sys.path:
+        sys.path.insert(0, suite)
+    try:
+        from pagbabasa import ocr     # noqa: PLC0415
+        return ocr
+    except ImportError:
+        return None
+
+
+def ocr_page_texts(pdf: str, log) -> list[tuple[str, str]] | None:
+    """A scan's text, recognised page by page with Pagbabasa (in memory: the PDF itself isn't changed).
+    None when text recognition isn't available."""
+    import pymupdf
+    ocr = _pagbabasa_ocr()
+    if ocr is None:
+        log("  ! this PDF is a scan (no text) and Pagbabasa's text recognition isn't available: install the Adobo "
+            "suite, or run `pagbabasa ocr` on it first")
+        return None
+    td = ocr.tessdata()
+    langs = ocr.languages(td)
+    if not td or not langs:
+        log("  ! this PDF is a scan (no text). " + ocr.INSTALL_HELP.splitlines()[0] + " "
+            + ocr.INSTALL_HELP.splitlines()[1].strip())
+        return None
+    lang = ocr.default_language(langs)
+    out = []
+    with pymupdf.open(pdf) as doc:
+        labels = sn.page_labels(doc)
+        log(f"  scanned PDF: recognising its text with Pagbabasa ({doc.page_count} pages, {lang}; 2-5 s per page) …")
+        for i, page in enumerate(doc):
+            try:
+                words = ocr.recognise(page, lang, ocr.DPI, td)
+            except Exception as e:  # noqa: BLE001 - one bad page never stops the note
+                log(f"  ! page {labels[i]}: {e}")
+                words = []
+            out.append((labels[i], " ".join(w[4] for w in words)))
+            if (i + 1) % 10 == 0:
+                log(f"  … {i + 1}/{doc.page_count} pages")
+    return out
+
+
 def chunks(pages: list[tuple[str, str]], words: int) -> list[str]:
     out, cur, n = [], [], 0
     for label, text in pages:
@@ -201,7 +257,12 @@ def process(pdf: str, notes: str, model: str, use_ai: bool, online: bool, fullte
             log("  Crossref: nothing found")
     meta.citekey = meta.citekey or sn.make_citekey(meta)
     path = existing or os.path.join(notes, sn.note_filename(meta))
-    return _finish(meta, page_texts(pdf), path, model, use_ai, fulltext, chunk_words, log, tags, kb, "pages")
+    pages = page_texts(pdf)
+    if (use_ai or fulltext) and is_scan(pdf):
+        recognised = ocr_page_texts(pdf, log)
+        if recognised and any(t for _, t in recognised):
+            pages, fulltext = recognised, True     # keep the recognised text, so ask and --deep can re-read it
+    return _finish(meta, pages, path, model, use_ai, fulltext, chunk_words, log, tags, kb, "pages")
 
 
 def process_web(url: str, notes: str, model: str, use_ai: bool, chunk_words: int, log, tags=(), kb=True):

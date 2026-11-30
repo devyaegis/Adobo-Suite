@@ -181,6 +181,8 @@ def best_pages(meta: sn.SourceMeta, path: str, q: list[str], budget: int) -> lis
             pages = rn.page_texts(meta.pdf)
         except Exception:  # noqa: BLE001 - fall back to the full-text note
             pages = []
+    if pages and rn.is_scan(meta.pdf):
+        pages = []                 # a scan: its recognised text is in the .fulltext.md note
     if not pages:
         ft = os.path.join(os.path.dirname(path), f"{meta.citekey}.fulltext.md")
         if os.path.isfile(ft):

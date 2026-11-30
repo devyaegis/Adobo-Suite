@@ -60,6 +60,7 @@ python research_note.py paper.pdf                    # or a folder of PDFs
 python research_note.py paper.pdf --notes "D:/Vault/Sources" --online --fulltext
 ```
 
+- **Scanned PDFs**: Gisa recognises their text first with Pagbabasa's OCR (when Pagbabasa sits next to it, as in the Adobo suite, and Tesseract's language files are installed). That happens in memory, so your PDF isn't changed, and the recognised text is kept as `<citekey>.fulltext.md` for `ask` and `brief --deep`.
 - **Details**: title, authors, year and DOI come from the PDF. `--online` fills gaps from Crossref, sending only
   the DOI or title.
 - **AI analysis**: summary, key findings with page numbers, methods, limitations, key terms. The model reads the

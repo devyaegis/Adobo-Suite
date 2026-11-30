@@ -450,7 +450,8 @@ def source_pages(db, key) -> list[tuple[str, str]]:
         return []
     if r["kind"] == "pdf" and r["location"] and os.path.isfile(r["location"]):
         try:
-            return rn.page_texts(r["location"])
+            if not rn.is_scan(r["location"]):   # a scan falls through to its recognised .fulltext.md
+                return rn.page_texts(r["location"])
         except Exception:  # noqa: BLE001
             pass
     if r["note"]:
