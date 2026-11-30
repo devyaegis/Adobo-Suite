@@ -229,15 +229,48 @@ class Document:
             yield self[i]
 
     # -- whole-document jobs (Dahon's own; PyMuPDF code can use them when present: hasattr(doc, "get_texts"))
-    def get_texts(self, option: str = "text", flags: int | None = None, sort: bool = False, pages=None) -> list:
-        """[page.get_text(option, flags=flags, sort=sort) for each page], computed in parallel worker processes for
-        long documents. The result is exactly what the page-by-page loop gives."""
+    def get_texts(self, option: str = "text", flags: int | None = None, sort: bool = False, pages=None,
+                  clips=None) -> list:
+        """[page.get_text(option, flags=flags, sort=sort, clip=clip) for each page], shared with worker processes for
+        long documents. The result is exactly what the page-by-page loop gives. `clips`: one clip per page (in the
+        order of `pages`), or None; a clip may also be a list of rects, whose results are joined."""
         pages = list(range(self.page_count) if pages is None else pages)
-        job = ("text", option, flags, sort)
+        clipmap = None
+        if clips is not None:
+            clipmap = {}
+            for p, c in zip(pages, clips):
+                clipmap[p] = (None if c is None else [tuple(r) for r in c] if _is_rect_list(c) else tuple(c))
+        job = ("text", option, flags, sort, clipmap)
         res = _parallel(self, job, pages)
         if res is None:
-            res = [self[i].get_text(option, flags=flags, sort=sort) for i in pages]
+            res = _run_job(self, job, pages)
         return res
+
+    def get_annots(self, pages=None, near_words: bool = False, sort: bool = True) -> list:
+        """[list(page.annots()) for each page], shared with worker processes for long documents. Each annotation
+        is a snapshot (type, rect, vertices, info, colors); a file that provably has none is answered at once.
+        near_words: [(annots, words), ...] instead, where words = page.get_text("words", sort=sort, clip=...) for
+        the area the page's annotations cover (3 pt around it), or None on a page without annotations: read in the
+        same pass, while the page is loaded anyway."""
+        pages = list(range(self.page_count) if pages is None else pages)
+        if not self._may_have_annots():
+            return [([], None) if near_words else [] for _ in pages]
+        job = ("annots", (sort,) if near_words else None)
+        res = _parallel(self, job, pages)
+        if res is None:
+            res = _run_job(self, job, pages)
+        for item in res:                              # snapshots: they don't keep their page
+            for a in (item[0] if near_words else item):
+                a.parent = None
+        return res
+
+    def page_size(self, i: int) -> tuple[float, float]:
+        """(width, height) of page.rect, without loading the page."""
+        s = _raw.FS_SIZEF()
+        if _raw.FPDF_GetPageSizeByIndexF(self._pdf.raw, i, s):
+            return float(s.width), float(s.height)
+        r = self[i].rect
+        return r.width, r.height
 
     def annot_pages(self) -> list[int]:
         """Numbers of the pages that have annotations page.annots() would list (no links, form fields, pop-ups)."""
@@ -299,106 +332,285 @@ def _bytes_may_have_annots(data) -> bool:
 
 
 # ------------------------------------------------------------------ worker processes for long documents
-# PDFium isn't thread-safe, so long whole-document jobs are split over a few processes. Each opens the file itself
-# and runs the same page code as here, so results are identical. Anything going wrong (no Python to start, a
-# frozen app, a worker crash, a timeout) means the job simply runs in this process instead.
-_COST = {"text": 0.003, "words": 0.0065, "blocks": 0.0065, "dict": 0.012, "annot_pages": 0.0017}  # s per page
-_STARTUP = (0.30, 0.06)   # s for w workers to start and open the file: 0.30 + 0.06 * w (measured on Windows,
-                          # including the slowdown when several start at once)
+# PDFium isn't thread-safe, so long whole-document jobs are shared with worker processes. Each opens the file
+# itself and runs the same page code as here, so results are identical.
+#
+# How the work is shared: the pages are cut into small batches; this process and every worker that is up take
+# the next batch whenever they're free. Fast cores do more, slow ones less (laptops mix both), and workers still
+# starting up simply join in late, so nothing waits for them. Any batch a worker fails to return (it crashed,
+# hung, or answered oddly) is done here instead, so a result is never missing or wrong; only slower.
+#
+# The workers stay up (a pool) for later jobs, and leave after 10 idle minutes. An app that stays open can start
+# them early with dahon.warm(). Nothing runs in workers for short jobs, or in a frozen app.
+_COST = {"text": 0.003, "words": 0.0065, "blocks": 0.0035, "dict": 0.012, "annot_pages": 0.0017,
+         "annots": 0.0018}  # s per page
+_WORTH_STARTING = 0.35    # s of work at least, before starting workers (they take ~0.3 s to come up)
+_BATCH_SECONDS = 0.05     # aim for this much work per batch: small enough to balance, big enough to be cheap
 # started with -I -S (no site, no environment): it gets exactly the two folders it needs, which is faster
 _BOOT = "import sys; sys.path[:0] = sys.argv[1:3]; from dahon._worker import main; main()"
+_POOL = None
 
 
-def _plan(job: tuple, n_pages: int) -> tuple[int, int]:
-    """(worker processes, pages this process does itself), or (0, n) when splitting wouldn't save time.
-    This process starts on its share at once, so it takes the pages it can do while the workers start up."""
+def _worker_count() -> int:
+    if getattr(sys, "frozen", False) or not sys.executable:
+        return 0
     env = os.environ.get("DAHON_WORKERS", "")
-    # one worker per physical core, roughly: os.cpu_count() counts hyper-threads, which don't help here
-    cap = int(env) if env.strip().isdigit() else min((os.cpu_count() or 2) // 2, 6)
-    if cap < 1 or getattr(sys, "frozen", False) or not sys.executable:
-        return 0, n_pages
-    c = _COST.get(job[1] if job[0] == "text" else job[0], 0.005)
-    alone = n_pages * c
-    best = (0, n_pages, alone)
-    for w in range(1, cap + 1):
-        s = _STARTUP[0] + _STARTUP[1] * w
-        mine = int((w * s / c + n_pages) / (w + 1))              # equal finish: mine*c == s + rest/w*c
-        if mine >= n_pages:
-            continue
-        t = max(mine * c, s + (n_pages - mine) / w * c)
-        if t < best[2]:
-            best = (w, mine, t)
-    w, mine, t = best
-    return (w, mine) if w and t < alone * 0.8 else (0, n_pages)
+    # every core but this process's (measured: 7 workers on an 8-thread laptop beat 3 by ~1.8x)
+    return int(env) if env.strip().isdigit() else min(max((os.cpu_count() or 2) - 1, 0), 12)
+
+
+class _Pool:
+    def __init__(self, n: int):
+        import threading
+        self.n = n
+        self.lock = threading.Lock()             # one job at a time; a second caller just works alone
+        self.procs: list = [None] * n
+        self.ready = [threading.Event() for _ in range(n)]
+        self.closed = False
+        threading.Thread(target=self._spawn, daemon=True).start()   # never makes the caller wait
+
+    def _spawn(self):
+        import subprocess
+        import threading
+        flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+        pkg_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        lib_dir = os.path.dirname(os.path.dirname(os.path.abspath(_pdfium.__file__)))
+        for i in range(self.n):
+            if self.closed:
+                return
+            try:
+                p = subprocess.Popen([sys.executable, "-I", "-S", "-c", _BOOT, pkg_dir, lib_dir, "serve"],
+                                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                     creationflags=flags)
+            except OSError:
+                return
+            self.procs[i] = p
+            threading.Thread(target=self._await_ready, args=(i, p), daemon=True).start()
+
+    def _await_ready(self, i: int, p):
+        try:
+            if p.stdout.read(1) == b"R":           # the worker has loaded PDFium and waits for work
+                self.ready[i].set()
+        except (OSError, ValueError):
+            pass
+
+    def usable(self) -> bool:
+        return not self.closed and any(p is None or p.poll() is None for p in self.procs)
+
+    def close(self):
+        self.closed = True
+        for p in self.procs:                      # workers hold nothing worth finishing: stop them now
+            if p is not None:
+                try:
+                    p.kill()
+                    p.wait(timeout=2)
+                except Exception:  # noqa: BLE001
+                    pass
+
+
+def warm(workers: int | None = None) -> int:
+    """Start Dahon's worker processes now, in the background, so a later long-document job doesn't wait for them.
+    For apps that stay open; harmless to call again. Returns how many workers are (being) started."""
+    global _POOL
+    n = _worker_count() if workers is None else max(int(workers), 0)
+    if n < 1:
+        return 0
+    if _POOL is not None and _POOL.usable() and _POOL.n == n:
+        return n
+    _close_pool()
+    _POOL = _Pool(n)
+    import atexit
+    atexit.register(_close_pool)
+    return n
+
+
+def _close_pool():
+    global _POOL
+    if _POOL is not None:
+        _POOL.close()
+        _POOL = None
 
 
 def _parallel(doc: Document, job: tuple, pages: list[int]):
-    """The job's per-page results, from worker processes plus this one; None to run it here instead."""
-    w, mine = _plan(job, len(pages))
-    if not w:
+    """The job's per-page results, shared with worker processes; None to run it here as usual instead."""
+    global _POOL
+    c = _COST.get(job[1] if job[0] == "text" else job[0], 0.005)
+    pool = _POOL
+    if pool is not None and not pool.usable():     # its workers left after idling: start again for later
+        _close_pool()
+        pool = None
+    if pool is None:
+        if len(pages) * c < _WORTH_STARTING or _worker_count() < 1:
+            return None
+        # started by a job (not by an app's warm()): one worker per physical core, so starting them doesn't
+        # crowd out the job itself; an app that wants every core calls dahon.warm() early
+        warm(max(min(_worker_count(), (os.cpu_count() or 2) // 2), 1))
+        pool = _POOL
+        if pool is None:
+            return None
+    elif len(pages) * c < 0.02:                     # a couple of pages: not worth even a message
         return None
-    here, rest = pages[:mine], pages[mine:]
-    size = -(-len(rest) // w)
-    there = [rest[i:i + size] for i in range(0, len(rest), size)]
-    import pickle
-    import subprocess
-    import tempfile
-    flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
-    pkg_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    lib_dir = os.path.dirname(os.path.dirname(os.path.abspath(_pdfium.__file__)))   # where pypdfium2 is installed
-    src, tmp, procs = doc._src, None, []
+    if not pool.lock.acquire(blocking=False):
+        return None
     try:
-        if isinstance(src, bytes):                 # opened from memory: workers read one temporary copy
-            fd, tmp = tempfile.mkstemp(prefix="dahon-", suffix=".pdf")
-            with os.fdopen(fd, "wb") as f:
-                f.write(src)
-            src = tmp
-        for chunk in there:
-            p = subprocess.Popen([sys.executable, "-I", "-S", "-c", _BOOT, pkg_dir, lib_dir], stdin=subprocess.PIPE,
-                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, creationflags=flags)
-            procs.append(p)
-            # the job is a few hundred bytes, so this never waits: workers get it the moment they're up
-            p.stdin.write(pickle.dumps({"src": src, "password": doc._password, "job": job, "pages": chunk},
-                                       protocol=pickle.HIGHEST_PROTOCOL))
-            p.stdin.close()
-        mine_res = _run_job(doc, job, here)        # this process's share, while the workers do theirs
-        theirs = []
-        for p, chunk in zip(procs, there):
-            out, _ = p.communicate(timeout=300)
-            r = pickle.loads(out) if p.returncode == 0 and out else None
-            if not isinstance(r, list) or len(r) != len(chunk):
-                return None
-            theirs.append(r)
-    except (OSError, ValueError, EOFError, pickle.UnpicklingError, subprocess.TimeoutExpired):
-        return None                                # any trouble: the caller does it all here instead
+        return _share(pool, doc, job, pages, c)
     finally:
-        for p in procs:
-            if p.poll() is None:
-                p.kill()
-                p.wait()
+        pool.lock.release()
+
+
+def _share(pool: _Pool, doc: Document, job: tuple, pages: list[int], c: float) -> list:
+    import pickle
+    import tempfile
+    import threading
+    import time
+    size = max(1, int(_BATCH_SECONDS / c))
+    batches = [pages[i:i + size] for i in range(0, len(pages), size)]
+    results: list = [None] * len(batches)
+    queue = list(range(len(batches)))[::-1]        # pop() takes the next batch, in page order
+    qlock = threading.Lock()
+    trouble = []
+
+    def take():
+        with qlock:
+            return queue.pop() if queue else None
+
+    src, tmp = doc._src, None
+    if isinstance(src, bytes):                     # opened from memory: workers read one temporary copy
+        fd, tmp = tempfile.mkstemp(prefix="dahon-", suffix=".pdf")
+        with os.fdopen(fd, "wb") as f:
+            f.write(src)
+        src = tmp
+
+    def feed(i: int):
+        while not pool.ready[i].wait(0.01):        # not up yet: join in later, unless there's nothing left
+            with qlock:
+                if not queue:
+                    return
+            if pool.closed:
+                return
+        p = pool.procs[i]
+        while True:
+            k = take()
+            if k is None:
+                return
+            try:
+                data = pickle.dumps({"src": src, "password": doc._password, "job": job, "pages": batches[k]},
+                                    protocol=pickle.HIGHEST_PROTOCOL)
+                p.stdin.write(len(data).to_bytes(8, "little") + data)
+                p.stdin.flush()
+                from dahon._worker import _read
+                head = _read(p.stdout, 8)
+                body = _read(p.stdout, int.from_bytes(head, "little")) if head else None
+                if body is None:
+                    raise OSError("a Dahon worker stopped")
+                ok, value = pickle.loads(body)
+                if not ok or not isinstance(value, list) or len(value) != len(batches[k]):
+                    raise ValueError("a Dahon worker answered oddly")
+                results[k] = value
+            except Exception:  # noqa: BLE001 - this worker is out; its batch gets done here
+                trouble.append(i)
+                return
+
+    try:
+        feeders = [threading.Thread(target=feed, args=(i,), daemon=True) for i in range(pool.n)]
+        for t in feeders:
+            t.start()
+        start = time.perf_counter()
+        while True:                                # this process works through batches too
+            k = take()
+            if k is None:
+                break
+            results[k] = _run_job(doc, job, batches[k])
+        # wait for batches still out with workers, but never long: a slow one is redone here
+        deadline = time.perf_counter() + max(5.0, 4 * (time.perf_counter() - start))
+        for t in feeders:
+            t.join(max(0.0, deadline - time.perf_counter()))
+        stuck = any(t.is_alive() for t in feeders)
+        done = list(results)                       # a snapshot: a late worker can't change it now
+        if not stuck and not trouble:              # workers keep the file open between batches: release it
+            try:
+                rel = pickle.dumps({"release": True}, protocol=pickle.HIGHEST_PROTOCOL)
+                from dahon._worker import _read
+                for i, p in enumerate(pool.procs):
+                    if p is not None and pool.ready[i].is_set() and p.poll() is None:
+                        p.stdin.write(len(rel).to_bytes(8, "little") + rel)
+                        p.stdin.flush()
+                        head = _read(p.stdout, 8)
+                        if not head or _read(p.stdout, int.from_bytes(head, "little")) is None:
+                            raise OSError("a Dahon worker stopped")
+            except (OSError, ValueError):
+                trouble.append(-1)
+        for k, r in enumerate(done):
+            if r is None:
+                done[k] = _run_job(doc, job, batches[k])
+        if stuck or trouble:                       # a worker misbehaved: start clean next time
+            pool.close()
+            if _POOL is pool:
+                _close_pool()
+    finally:
         if tmp:
             try:
                 os.remove(tmp)
             except OSError:
                 pass
-    out = list(mine_res)
-    for r in theirs:
+    out = []
+    for r in done:
         out += r
     return out
 
 
+def _annots_area(anns) -> tuple:
+    """The area a page's annotations cover (their rects and quad points), 3 pt around it."""
+    xs, ys = [], []
+    for a in anns:
+        for p in (a.vertices or []):
+            xs.append(p[0])
+            ys.append(p[1])
+        xs += [a.rect[0], a.rect[2]]
+        ys += [a.rect[1], a.rect[3]]
+    return (min(xs) - 3, min(ys) - 3, max(xs) + 3, max(ys) + 3)
+
+
+def _is_rect_list(c) -> bool:
+    return isinstance(c, (list, tuple)) and len(c) > 0 and isinstance(c[0], (list, tuple, Rect))
+
+
 def _run_job(doc: Document, job: tuple, pages: list[int]) -> list:
     if job[0] == "text":
-        _, option, flags, sort = job
-        return [doc[i].get_text(option, flags=flags, sort=sort) for i in pages]
+        _, option, flags, sort, clipmap = job
+        out = []
+        for i in pages:
+            clip = clipmap.get(i) if clipmap else None
+            if clip is not None and _is_rect_list(clip):
+                if option == "dict":
+                    raise ValueError("several clips at once work for text, words and blocks, not dict")
+                parts = [doc[i].get_text(option, flags=flags, sort=sort, clip=c) for c in clip]
+                out.append("".join(parts) if option == "text" else [x for part in parts for x in part])
+            else:
+                out.append(doc[i].get_text(option, flags=flags, sort=sort, clip=clip))
+        return out
     if job[0] == "annot_pages":
         return [doc[i]._has_annots() for i in pages]
+    if job[0] == "annots":
+        near = job[1]
+        out = []
+        for i in pages:
+            anns = list(doc[i].annots())
+            if near is None:
+                out.append(anns)
+            elif not anns:
+                out.append((anns, None))
+            else:
+                out.append((anns, doc[i].get_text("words", sort=near[0], clip=_annots_area(anns))))
+        return out
     raise ValueError(f"unknown job {job[0]!r}")
 
 
 # ------------------------------------------------------------------ pages
 _HYPHENS = "-­‐‑"
 _WORD = re.compile(r"[^\s\x00\x02]+\x02?|\x02")      # a word as PDFium's text has it (\x02: hyphen at a line end)
+_LINE = re.compile(r"[^\r\n\x02]*\x02|[^\r\n\x02]+")    # a line: up to a line break, or through a line-end hyphen
+_SMALL_MARKS = re.compile(r"[^\w]")                    # anything but letters and digits: punctuation boxes are small
 _NL = ("\n", None, 0, 0, 0, 0.0)
 
 
@@ -411,6 +623,7 @@ class Page:
         self._tp = None
         self._text = None            # PDFium's text for the page, one character per character index
         self._chars = None           # (with_sizes, [(char, x0, y0, x1, y1, size), ...]) for the careful path
+        self._rough = None           # rough line positions (see _rough_lines)
 
     @property
     def _page(self):
@@ -570,8 +783,128 @@ class Page:
             words.append(cur)
         return words
 
-    def _lines(self, clip: bool, sizes: bool = False) -> list[list[list]]:
-        """Lines of words; a word is [x0, y0, x1, y1, text, sizes, last char's x0].
+    def _segments(self, clip: bool) -> list[tuple] | None:
+        """The page's text lines, measured cheaply: (start, end, box or None, text) per line, where box is
+        [x0, y0, x1, y1] from the line's first and last character, and None when the line looks unusual (letters
+        running backwards, uneven heights, partly off the page, no box) and needs word-by-word treatment.
+        None when the page's text can't be used this way."""
+        text = self._all_text()
+        if text is None:
+            return None
+        raw = self._textpage().raw
+        get_box = _raw.FPDFText_GetLooseCharBox
+        box = _raw.FS_RECTF()
+        l0, t0 = self._box[0], self._box[3]
+        W, H = self._unrotated.x1, self._unrotated.y1
+        out = []
+        for m in _LINE.finditer(text):
+            s, e = m.span()
+            seg = m.group()
+            spans = [t.span() for t in _WORD.finditer(text, s, e)]
+            if not spans:
+                continue
+            tokens = [text[x:y] for x, y in spans]
+            a = s + len(seg) - len(seg.lstrip())
+            b = s + len(seg.rstrip()) - 1
+            ok = text[a] not in "\x00" and get_box(raw, a, box)
+            if ok:
+                ax0, ay0, ax1, ay1 = box.left - l0, t0 - box.top, box.right - l0, t0 - box.bottom
+                ok = get_box(raw, b, box)
+            if ok:
+                bx0, by0, bx1, by1 = box.left - l0, t0 - box.top, box.right - l0, t0 - box.bottom
+                h = ay1 - ay0
+                tol = 0.3 * h
+                ok = (bx0 >= ax0 and bx1 >= ax1 and -tol <= by0 - ay0 <= tol and -tol <= by1 - ay1 <= tol
+                      and (not clip or (ax0 >= 0 and ay0 >= 0 and bx1 <= W and ay1 <= H)))
+                # Words that are long or hold small punctuation (whose boxes are tiny: a heading run into its dot
+                # leader, "etc.", "a,b") get the word path's own test; if any would be treated word by word there,
+                # the whole line is. Plain short words can't hide a gap, so they cost nothing here.
+                for x, y in spans if ok else ():
+                    if y - x < 8 and not _SMALL_MARKS.search(text, x, y):
+                        continue
+                    if not get_box(raw, x, box):
+                        ok = False
+                        break
+                    wx0, wy0, wx1, wy1 = box.left - l0, t0 - box.top, box.right - l0, t0 - box.bottom
+                    if y - 1 != x and not get_box(raw, y - 1, box):
+                        ok = False
+                        break
+                    vx0, vy0, vx1, vy1 = box.left - l0, t0 - box.top, box.right - l0, t0 - box.bottom
+                    wh = wy1 - wy0
+                    wt = 0.3 * wh
+                    if not (vx0 >= wx0 and vx1 >= wx1 and -wt <= vy0 - wy0 <= wt and -wt <= vy1 - wy1 <= wt
+                            and vx1 - wx0 <= (wh if wh > 1.0 else 1.0) * 0.85 * (0.7 * (y - x) + 0.3)):
+                        ok = False
+                        break
+            words = " ".join(t[:-1] + "-" if t[-1] == "\x02" else t for t in tokens)
+            out.append((s, e, [ax0, ay0 if ay0 < by0 else by0, bx1, ay1 if ay1 > by1 else by1, bx0] if ok else None,
+                        words))
+        return out
+
+    def _coarse_lines(self, clip: bool) -> list[list[list]]:
+        """Lines as one "word" each (the line's words joined by spaces, the line's box): all that blocks and plain
+        text need, at one measurement per line instead of per word. Unusual lines get the word-by-word path."""
+        segs = self._segments(clip)
+        if segs is None:
+            return self._lines(clip)
+        lines, zero = [], [0.0]
+        for s, e, bx, words in segs:
+            if bx is None:
+                lines += self._lines(clip, False, s, e)
+            else:
+                lines.append([[bx[0], bx[1], bx[2], bx[3], words, zero, bx[4]]])
+        return lines
+
+    def _rough_lines(self) -> list[tuple] | None:
+        """(start, end, box or None) per text line, box = the span of its first and last characters' boxes.
+        Two measurements per line, kept for the page: enough to tell where a line roughly is."""
+        if self._rough is not None:
+            return self._rough or None
+        text = self._all_text()
+        if text is None:
+            self._rough = False
+            return None
+        raw = self._textpage().raw
+        get_box = _raw.FPDFText_GetLooseCharBox
+        box = _raw.FS_RECTF()
+        l0, t0 = self._box[0], self._box[3]
+        out = []
+        for m in _LINE.finditer(text):
+            s, e = m.span()
+            seg = m.group()
+            a = s + len(seg) - len(seg.lstrip())
+            b = s + len(seg.rstrip()) - 1
+            if b < a:
+                continue
+            bx = None
+            if get_box(raw, a, box):
+                x0, y0, x1, y1 = box.left - l0, t0 - box.top, box.right - l0, t0 - box.bottom
+                if get_box(raw, b, box):
+                    bx = (min(x0, box.left - l0), min(y0, t0 - box.top), max(x1, box.right - l0),
+                          max(y1, t0 - box.bottom))
+            out.append((s, e, bx))
+        self._rough = out
+        return out
+
+    def _lines_in(self, clip: bool, area: Rect) -> list[list[list]]:
+        """Word lines, but only for lines that can reach `area` (a clip): lines located roughly first, so a page's
+        header or footer costs a few lines' work, not the whole page's. The words are then filtered exactly."""
+        rough = self._rough_lines()
+        if rough is None:
+            return self._lines(clip)
+        lines = []
+        ax0, ay0, ax1, ay1 = area
+        for s, e, bx in rough:
+            if bx is not None:
+                pad = 2 * max(bx[3] - bx[1], 2.0)      # generous slack: the rough box only sees two characters
+                if bx[2] + pad < ax0 or bx[0] - pad > ax1 or bx[3] + pad < ay0 or bx[1] - pad > ay1:
+                    continue
+            lines += self._lines(clip, False, s, e)
+        return lines
+
+    def _lines(self, clip: bool, sizes: bool = False, start: int = 0, stop: int | None = None) -> list[list[list]]:
+        """Lines of words; a word is [x0, y0, x1, y1, text, sizes, last char's x0]. `start`/`stop`: only that part
+        of the page's text (character indices).
 
         Fast path: the words come from the page's text in one call, and each word's box from its first and last
         characters. A word that looks unusual (letters out of order, uneven heights, gaps, partly off the page, a
@@ -588,9 +921,9 @@ class Page:
         box = _raw.FS_RECTF()
         l0, t0 = self._box[0], self._box[3]
         W, H = self._unrotated.x1, self._unrotated.y1
-        lines, words, end = [], [], 0
+        lines, words, end = [], [], start
         zero = [0.0]
-        for m in _WORD.finditer(text):
+        for m in _WORD.finditer(text, start, len(text) if stop is None else stop):
             a, end2 = m.span()
             b = end2 - 1
             if words and a > end and ("\n" in text[end:a] or "\r" in text[end:a]):
@@ -664,10 +997,11 @@ class Page:
                 out.append(line)
         return out
 
-    def _blocks(self, clip: bool, sort: bool, sizes: bool = False) -> list[list[list]]:
+    def _blocks(self, clip: bool, sort: bool, sizes: bool = False, lines: list | None = None) -> list[list[list]]:
         """Lines grouped into blocks: a new block where the gap to the line above is larger than a line's height."""
         blocks, prev = [], None
-        lines = self._lines(clip, sizes)
+        if lines is None:
+            lines = self._lines(clip, sizes)
         if self._rot:                    # PDFium reads a rotated page as shown; PyMuPDF goes top to bottom unrotated
             lines.sort(key=lambda ln: (round(min(w[1] for w in ln)), min(w[0] for w in ln)))
         metas = []                       # per block: [x0, y1 max] and per line: (y3 min, x0) for sorting
@@ -727,9 +1061,17 @@ class Page:
             return self._plain_text(dehy)                # PDFium's own reading order, one call
         if option not in ("text", "words", "blocks", "dict"):
             raise ValueError(f"Dahon supports get_text 'text', 'words', 'blocks' and 'dict', not {option!r}")
-        blocks = self._blocks(clipping, sort, sizes=option == "dict")
+        if area is not None and option == "words":
+            lines = self._lines_in(clipping, area)           # only lines that can reach the clip
+        elif option in ("blocks", "text"):
+            lines = self._coarse_lines(clipping)              # these need lines, not each word's box
+        else:
+            lines = self._lines(clipping, option == "dict")
+        blocks = self._blocks(clipping, sort, sizes=option == "dict", lines=lines)
         if area is not None:
-            blocks = [[[w for w in ln if area.intersects(w[:4])] for ln in b] for b in blocks]
+            cx0, cy0, cx1, cy1 = area                # same test as Rect.intersects, without building Rects
+            blocks = [[[w for w in ln if max(cx0, w[0]) < min(cx1, w[2]) and max(cy0, w[1]) < min(cy1, w[3])]
+                       for ln in b] for b in blocks]
             blocks = [[ln for ln in b if ln] for b in blocks]
             blocks = [b for b in blocks if b]
 
@@ -896,6 +1238,13 @@ def _annot_color(handle, fill_first: bool) -> list[float] | None:
 
 class Annot:
     """A snapshot of one annotation: everything is read when the page's annots() reaches it."""
+
+    def __getstate__(self):                           # sent between processes without its page
+        return {k: v for k, v in self.__dict__.items() if k != "parent"}
+
+    def __setstate__(self, state):
+        self.__dict__.update(state)
+        self.parent = None
 
     def __init__(self, page: Page, handle):
         self.parent = page

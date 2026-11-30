@@ -34,22 +34,40 @@ are mostly Dahon being more faithful: ligatures come out as plain "fi"/"fl" (so 
 type), invisible zero-width spaces are dropped, and dot leaders keep every dot (PyMuPDF drops half). Known gaps:
 Thai vowel marks come out in a different order; a PDF with a broken font gives garbage in both.
 
-**Speed** (`python dahon/tests/bench.py <pdfs>`: each job in a fresh process, as when you run Gisa; median of 5):
-- Papers and reports (two ~20-page papers, 6 jobs each): faster in 11 of 12 jobs, by up to 20%; Hain's import of
-  one was 6% slower.
-- Citation details: faster on every PDF tried, books included (up to 1.2x).
-- Loading the library: under 1 ms, against PyMuPDF's 0.2-0.4 s.
-- Long books (307 and ~600 pages): about even for Gisa reading the whole book (0.90 s vs 0.90 s; 1.71 s vs 1.52 s)
-  and checking for a scan; slower for word-level jobs: Hain importing it (1.3x), reading its highlights (1.4-1.7x),
-  page numbers when the PDF has no page labels (1.5x on the ~600-page book). PDFium itself needs about 2.6 ms to load
-  a page and its text, against MuPDF's ~1.6 ms for the whole job, and starting worker processes costs ~0.3 s on
-  Windows, so this is close to the floor.
-- Install: about 8 MB (pypdfium2) against 105 MB (PyMuPDF).
+**Speed** (`python dahon/tests/bench.py [--app] <pdfs>`; median of 5; an 8-thread Windows laptop; a 307-page and
+a ~600-page book, and a ~20-page paper):
 
-**Long PDFs.** `doc.get_texts(...)` and `doc.annot_pages()` (Dahon's own) do a whole document at once, spreading
-long ones over worker processes (one per physical core, at most 6; `DAHON_WORKERS=0` turns them off). The results
-are exactly what the page-by-page loop gives. A file that provably has no annotations is answered without loading a
-single page.
+*Inside an app that stays open* (Hain, Sarsa: the app calls `dahon.warm()` at start-up), long books:
+| Job | 307 pages | ~600 pages |
+|---|---|---|
+| Gisa reading the whole book | 1.6x faster | 1.5x faster |
+| Is it a scan? | 1.6x faster | 1.8x faster |
+| Highlights and their text | about even (1.0x) | 1.2x faster |
+| Hain importing the book | about even (1.0-1.3x faster across runs) | 1.1x faster |
+| Page numbers | 14x faster | 1.8x faster |
+| Citation details | 1.3x faster | 1.6x faster |
+
+On a short paper everything takes a few milliseconds with either library (Dahon is sometimes a few ms slower).
+
+*A fresh process each time* (running Gisa from the command line): reading a whole book is even with PyMuPDF
+(0.98 s vs 0.95 s; 1.43 s vs 1.46 s), scan checks within 10%, page numbers and citation details faster, and on short
+papers every job is as fast or faster. Hain's import (1.2-1.3x) and reading highlights (1.3-1.9x) are slower this
+way, but in the suite those only run inside Hain, where the pool is warm.
+
+Why the two differ: PDFium needs ~3 ms to load a page and its text on one core, more than PyMuPDF spends on the
+whole job (~2 ms). Dahon wins by sharing the pages with worker processes, which take ~0.3 s to start; an open app
+starts them once, in the background.
+
+Install: about 8 MB (pypdfium2) against 105 MB (PyMuPDF).
+
+**Long PDFs.** Dahon's own whole-document calls: `doc.get_texts(option, ..., pages=, clips=)`,
+`doc.get_annots(near_words=True)` (annotations and the words near them, in one pass), `doc.annot_pages()` and
+`doc.page_size(i)` (no page load). They give exactly what the page-by-page loop gives. Long documents are shared
+with worker processes in small batches (fast cores take more, a slow or failing worker's batches are done in-process,
+so a result is never missing or different). `dahon.warm()` starts the pool early; otherwise the first long job
+starts it (one worker per physical core). Workers release the file after every job (Windows locks open files) and
+leave after 10 idle minutes. `DAHON_WORKERS=0` turns them off; frozen apps never use them. A file that provably has
+no annotations is answered without loading a single page.
 
 ## Install
 The suite's installer sets it up. On its own: `pip install -e ./dahon`.

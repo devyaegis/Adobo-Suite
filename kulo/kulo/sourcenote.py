@@ -423,12 +423,20 @@ def page_labels(doc) -> list[str]:
         pass
     offsets = Counter()
     first = range(min(n, 40))
-    # Dahon reads the pages' words in one go (in parallel for long PDFs); PyMuPDF page by page
-    words = doc.get_texts("words", pages=first) if hasattr(doc, "get_texts") else None
+    edges = None
+    if hasattr(doc, "get_texts"):
+        # Dahon reads just the top and bottom tenth of each page, all pages in one go (the test below still decides)
+        big = 1e9
+        hs = [doc.page_size(i)[1] for i in first]
+        edges = doc.get_texts("words", pages=list(first),
+                              clips=[[(-big, -big, big, 0.1 * h), (-big, 0.9 * h, big, big)] for h in hs])
     for i in first:
-        page = doc[i]
-        h = page.rect.height
-        for w in (words[i] if words is not None else page.get_text("words")):
+        if edges is not None:
+            h, words = hs[i], edges[i]
+        else:
+            page = doc[i]
+            h, words = page.rect.height, page.get_text("words")
+        for w in words:
             if (w[3] < 0.1 * h or w[1] > 0.9 * h) and w[4].isdigit() and len(w[4]) <= 5:
                 offsets[int(w[4]) - i] += 1
     if offsets:
@@ -453,11 +461,17 @@ def pdf_annotations(pdf) -> list[Highlight]:
     ctx = pymupdf.open(pdf) if isinstance(pdf, str) else contextlib.nullcontext(pdf)
     with ctx as doc:
         labels = page_labels(doc)
-        # Dahon finds the annotated pages first (in parallel for long PDFs); PyMuPDF looks at every page
-        pages = doc.annot_pages() if hasattr(doc, "annot_pages") else range(doc.page_count)
-        for pno in pages:
-            page = doc[pno]
-            annots = list(page.annots() or [])
+        pre = None
+        if hasattr(doc, "get_annots"):
+            # Dahon: every page's annotations, then the words near them, each in one go (shared with worker
+            # processes for long PDFs). PyMuPDF: page by page below. The picking below is the same for both.
+            pre = {pno: item for pno, item in enumerate(doc.get_annots(near_words=True, sort=True)) if item[0]}
+        for pno in (sorted(pre) if pre is not None else range(doc.page_count)):
+            if pre is not None:
+                annots, page_words = pre[pno]
+            else:
+                page = doc[pno]
+                annots, page_words = list(page.annots() or []), None
             if not annots:
                 continue
             words = None
@@ -474,7 +488,7 @@ def pdf_annotations(pdf) -> list[Highlight]:
                         out.append(Highlight("", labels[pno], comment, "note", hexc))
                     continue
                 if words is None:
-                    words = page.get_text("words", sort=True)
+                    words = page_words if page_words is not None else page.get_text("words", sort=True)
                 v = a.vertices or []
                 quads = [pymupdf.Quad(v[i:i + 4]).rect for i in range(0, len(v) - 3, 4)] or [a.rect]
                 picked = []
