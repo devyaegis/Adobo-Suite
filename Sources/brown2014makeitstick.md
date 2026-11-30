@@ -16,10 +16,10 @@ status: example
 ---
 # Make It Stick: The Science of Successful Learning
 
-*An example source note: this is the format Pagbabasa, Gisa and Sulat share. Delete it whenever you like.*
+*An example source note: this is the format Kulo, Gisa and Hain share. Delete it whenever you like.*
 
 ## My notes
-The book behind how Isip works: retrieval practice ([[Quizzes]] in Isip), spacing (a little every day, which the
+The book behind how Sarsa works: retrieval practice ([[Quizzes]] in Sarsa), spacing (a little every day, which the
 contribution chart rewards) and interleaving (several skills side by side).
 
 ## AI analysis
@@ -27,5 +27,5 @@ contribution chart rewards) and interleaving (several skills side by side).
 <!-- /gisa:analysis -->
 
 ## Highlights
-<!-- pagbabasa:highlights -->
-<!-- /pagbabasa:highlights -->
+<!-- kulo:highlights -->
+<!-- /kulo:highlights -->

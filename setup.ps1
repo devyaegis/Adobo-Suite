@@ -1,4 +1,4 @@
-# Adobo Starter (Windows): installs the Adobo apps and connects them to this vault.
+# Sahog (Windows): installs the Adobo apps and connects them to this vault.
 #   powershell -ExecutionPolicy Bypass -File setup.ps1                     install into .adobo\ inside this vault
 #   $env:ADOBO_DIR = "$HOME\Adobo"; powershell -ExecutionPolicy Bypass -File setup.ps1   use Adobo somewhere else
 # Run it again any time to update the apps. Needs: Git and Python 3.10+ (python.org, "Add to PATH" ticked).
@@ -24,4 +24,4 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 New-Item -ItemType Directory -Force (Join-Path $Vault ".starter") | Out-Null
 [IO.File]::WriteAllText((Join-Path $Vault ".starter\adobo-path"), $Adobo)   # no BOM: start.bat reads it
 & (Join-Path $Adobo ".venv\Scripts\python.exe") (Join-Path $Vault ".starter\connect.py") $Vault $Adobo
-Write-Host "`nAll set. Start Isip with start.bat and open this folder as a vault in Obsidian."
+Write-Host "`nAll set. Start Sarsa with start.bat and open this folder as a vault in Obsidian."

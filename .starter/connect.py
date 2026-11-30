@@ -2,8 +2,8 @@
 
     python .starter/connect.py <vault> <adobo>
 
-- Isip:      its home is <vault>/Isip, and Pagbabasa, Sulat and Gisa send their activity there
-             (~/.config/adobo/isip-home).
+- Sarsa:      its home is <vault>/Sarsa, and Kulo, Hain and Gisa send their activity there
+             (~/.config/adobo/sarsa-home).
 - Gisa:      new source notes go to <vault>/Sources (~/.gisa.json "notes"), unless you already chose a folder.
 - Obsidian:  nothing to do: open <vault> as a vault.
 """
@@ -14,16 +14,16 @@ import sys
 
 def main(vault: str, adobo: str) -> int:
     vault, adobo = os.path.abspath(vault), os.path.abspath(adobo)
-    home = os.path.join(vault, "Isip")
-    os.environ["ISIP_HOME"] = home
-    sys.path.insert(0, os.path.join(adobo, "isip"))
-    from isip import activity, store  # noqa: PLC0415 - Adobo's own Isip
+    home = os.path.join(vault, "Sarsa")
+    os.environ["SARSA_HOME"] = home
+    sys.path.insert(0, os.path.join(adobo, "sarsa"))
+    from sarsa import activity, store  # noqa: PLC0415 - Adobo's own Sarsa
 
     store.ensure_home(home)                                   # writes the pointer the other apps read
     for s in store.skills():
         store.ensure_ids(s)                                   # lessons get their progress ids
         store.ensure_dirs(s)
-    print(f"Isip home:      {home}")
+    print(f"Sarsa home:      {home}")
     print(f"  (the other apps find it through {activity.pointer_file()})")
 
     sources = os.path.join(vault, "Sources")

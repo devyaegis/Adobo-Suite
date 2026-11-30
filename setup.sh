@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# Adobo Starter (Linux/macOS): installs the Adobo apps and connects them to this vault.
+# Sahog (Linux/macOS): installs the Adobo apps and connects them to this vault.
 #   ./setup.sh                        install into .adobo/ inside this vault (hidden from Obsidian, not synced)
 #   ADOBO_DIR=~/Adobo ./setup.sh      use (or install) Adobo somewhere else
 # Run it again any time to update the apps. Needs: git, Python 3.10+ (python3-venv on Debian/Ubuntu),
@@ -27,4 +27,4 @@ printf '%s\n' "$ADOBO" > "$VAULT/.starter/adobo-path"
 "$ADOBO/.venv/bin/python" "$VAULT/.starter/connect.py" "$VAULT" "$ADOBO"
 chmod +x "$VAULT/start.sh" 2>/dev/null || true
 echo
-echo "All set. Start Isip with ./start.sh and open this folder as a vault in Obsidian."
+echo "All set. Start Sarsa with ./start.sh and open this folder as a vault in Obsidian."

@@ -24,5 +24,5 @@ Your own thoughts. No Adobo app ever rewrites this section. Link ideas with [[do
 <!-- /gisa:analysis -->
 
 ## Highlights
-<!-- pagbabasa:highlights -->
-<!-- /pagbabasa:highlights -->
+<!-- kulo:highlights -->
+<!-- /kulo:highlights -->

@@ -1,5 +1,5 @@
 @echo off
-rem Opens Isip on this vault. Extra arguments go to Isip, e.g.  start.bat log adobo 30 "first session"
+rem Opens Sarsa on this vault. Extra arguments go to Sarsa, e.g.  start.bat log adobo 30 "first session"
 set VAULT=%~dp0
 set ADOBO=
 if exist "%VAULT%.starter\adobo-path" set /p ADOBO=<"%VAULT%.starter\adobo-path"
@@ -8,5 +8,5 @@ if not exist "%ADOBO%\.venv\Scripts\python.exe" (
   pause
   exit /b 1
 )
-set ISIP_HOME=%VAULT%Isip
-call "%ADOBO%\isip.bat" %*
+set SARSA_HOME=%VAULT%Sarsa
+call "%ADOBO%\sarsa.bat" %*
