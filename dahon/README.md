@@ -43,7 +43,7 @@ a ~600-page book, and a ~20-page paper):
 | Gisa reading the whole book | 1.6x faster | 1.5x faster |
 | Is it a scan? | 1.6x faster | 1.8x faster |
 | Highlights and their text | about even (1.0x) | 1.2x faster |
-| Hain importing the book | about even (1.0-1.3x faster across runs) | 1.1x faster |
+| Hain importing the book | about even (from 3% slower to 1.3x faster across runs) | 1.1x faster |
 | Page numbers | 14x faster | 1.8x faster |
 | Citation details | 1.3x faster | 1.6x faster |
 
