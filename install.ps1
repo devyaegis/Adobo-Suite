@@ -1,16 +1,32 @@
-# Adobo: sets up Sarsa, Kulo, Hain and Gisa in one virtual environment (.venv).
+# Adobo Suite: sets up Sarsa, Kulo, Hain and Gisa in one virtual environment (.venv). Run it again to update.
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
-if (-not (Test-Path .venv)) { python -m venv .venv }
-.venv\Scripts\python -m pip install --upgrade pip
-# Kulo's package used to be called "adobo", and before that "folio"; drop the old install so the new path is used
+$Venv = Join-Path $PSScriptRoot ".venv"
+$Py = Join-Path $Venv "Scripts\python.exe"
+
+function Invoke-Step([string]$What, [scriptblock]$Cmd) {
+    & $Cmd
+    if ($LASTEXITCODE -ne 0) { Write-Host "`nFailed: $What (exit code $LASTEXITCODE). Nothing else was changed."; exit $LASTEXITCODE }
+}
+
+# A .venv made in another folder (the suite was moved or renamed) has old paths baked in: start it fresh.
+$cfg = Join-Path $Venv "pyvenv.cfg"
+if ((Test-Path $cfg) -and ((Get-Content $cfg -Raw) -match '(?m)^command = .*-m venv (.+?)\s*$') -and
+    ([IO.Path]::GetFullPath($Matches[1]) -ne [IO.Path]::GetFullPath($Venv))) {
+    Write-Host "==> The suite folder moved; rebuilding .venv"
+    Remove-Item -Recurse -Force $Venv
+}
+if (-not (Test-Path $Py)) { Invoke-Step "create .venv" { python -m venv .venv } }
+Invoke-Step "update pip" { & $Py -m pip install --upgrade pip }
+# Kulo's package used to be called "pagbabasa", "adobo" and "folio"; drop an old install so the new path is used
 $ErrorActionPreference = "Continue"     # pip warns on stderr when a package isn't installed
-.venv\Scripts\python -m pip uninstall -y -q pagbabasa folio adobo 2>&1 | Out-Null
+& $Py -m pip uninstall -y -q pagbabasa folio adobo 2>&1 | Out-Null
 $ErrorActionPreference = "Stop"
-.venv\Scripts\pip install -e .\kulo
-# Hain's requirements, minus the Kulo line (installed above from the local checkout)
+Invoke-Step "install Kulo" { & $Py -m pip install -e .\kulo }
+# Hain's requirements, minus the Kulo line (installed above from this folder)
 Get-Content hain\requirements.txt | Where-Object { $_ -notmatch '^\s*(kulo|pagbabasa|adobo|folio)\b' } | Set-Content -Encoding utf8 .venv\write-reqs.txt
-.venv\Scripts\pip install -r .venv\write-reqs.txt
-.venv\Scripts\pip install -r sarsa\requirements.txt
-.venv\Scripts\python sync_sourcenote.py
+Invoke-Step "install Hain's requirements" { & $Py -m pip install -r .venv\write-reqs.txt }
+Invoke-Step "install Sarsa's requirements" { & $Py -m pip install -r sarsa\requirements.txt }
+Invoke-Step "install Gisa's requirements" { & $Py -m pip install -r gisa\requirements.txt }
+Invoke-Step "check shared files" { & $Py sync_sourcenote.py }
 Write-Host "`nDone. Start with sarsa.bat (Sarsa, your learning hub), hain.bat (Hain), kulo.bat (Kulo) or gisa.bat (Gisa). For AI features: install Ollama, then 'ollama pull llama3.2'."
