@@ -93,7 +93,10 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1
 
 **4. For the AI features**, download the model once: `ollama pull llama3.2`
 
-**5. Start an app** by double-clicking its launcher in the `Adobo` folder, or from PowerShell:
+**5. Start an app** from the Start menu: the installer adds an **Adobo Suite** folder (Sarsa, Kulo, Hain) and a Sarsa
+shortcut on your desktop. Sarsa opens in its own window and stops a few minutes after you close it. To redo the
+shortcuts (say, after moving the folder) run `make-shortcuts.ps1`; `make-shortcuts.ps1 -Remove` takes them away.
+Or use the launchers in the `Adobo` folder, from PowerShell:
 ```powershell
 .\sarsa.bat                          # Sarsa      (opens in your browser)
 .\hain.bat                         # Hain     (or: .\hain.bat "C:\path\paper.docx")

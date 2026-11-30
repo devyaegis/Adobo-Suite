@@ -1411,6 +1411,12 @@ def main():
     icon_path = os.path.join(os.path.dirname(__file__), "icon.svg")
     if os.path.exists(icon_path):
         app.setWindowIcon(QIcon(icon_path))
+    if sys.platform == "win32":            # its own taskbar button and icon, not Python's
+        try:
+            import ctypes
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Adobo.Kulo")
+        except Exception:  # noqa: BLE001
+            pass
     settings = open_settings()
     apply_theme(app, settings.value("theme", "system"))
     w = MainWindow([a for a in sys.argv[1:] if not a.startswith("-")])

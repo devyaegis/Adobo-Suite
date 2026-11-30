@@ -22,16 +22,14 @@ RUN="$HERE/run.sh"
 [[ -x "$HERE/../sarsa.sh" && -d "$HERE/../kulo" ]] && RUN="$(cd "$HERE/.." && pwd)/sarsa.sh"
 
 mkdir -p "$APPS" "$(dirname "$ICON")"
-cat > "$ICON" <<'SVG'
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" rx="4" fill="#8e93e3"/><rect x="3" y="3" width="4.5" height="4.5" rx="1.2" fill="#fff" opacity=".55"/><rect x="8.5" y="3" width="4.5" height="4.5" rx="1.2" fill="#fff" opacity=".8"/><rect x="3" y="8.5" width="4.5" height="4.5" rx="1.2" fill="#fff" opacity=".8"/><rect x="8.5" y="8.5" width="4.5" height="4.5" rx="1.2" fill="#fff"/></svg>
-SVG
+cp "$HERE/sarsa/static/sarsa.svg" "$ICON"
 cat > "$DESKTOP" <<DESK
 [Desktop Entry]
 Type=Application
 Name=Sarsa
 GenericName=Learning hub
-Comment=Your skills, curriculum and contribution chart (opens in the browser)
-Exec=$RUN
+Comment=Your skills, curriculum and contribution chart (opens in its own window)
+Exec=$RUN --app
 Icon=sarsa
 Terminal=false
 Categories=Education;Office;

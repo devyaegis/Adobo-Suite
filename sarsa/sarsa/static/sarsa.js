@@ -144,6 +144,9 @@
     session.addEventListener("close", stop);
   }
 
+  // ---- tell Sarsa this window is still open (an app-window Sarsa stops a few minutes after the last one closes)
+  setInterval(() => { fetch("/alive", { cache: "no-store" }).catch(() => {}); }, 20000);
+
   // ---- small conveniences
   $$(".tracker-scroll").forEach(el => { el.scrollLeft = el.scrollWidth; });   // phones: open on this week
   $$("[data-edit-toggle]").forEach(b => b.addEventListener("click", () => {

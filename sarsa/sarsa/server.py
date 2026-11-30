@@ -6,6 +6,7 @@ import glob
 import json
 import os
 import re
+import time
 from collections import defaultdict
 from dataclasses import dataclass
 from urllib.parse import quote, urlparse
@@ -25,9 +26,22 @@ app.config["TEMPLATES_AUTO_RELOAD"] = True
 app.config["MAX_CONTENT_LENGTH"] = 300 * 1024 * 1024      # uploads to a skill's files/ folder
 
 
+# ------------------------------------------------------------------ app window: stop after it's closed
+LAST_SEEN = time.time()      # last request from any Sarsa page
+IDLE_EXIT = 0                # seconds; set by `python -m sarsa --app` (0: run until stopped)
+
+
+@app.get("/alive")
+def alive():
+    """Open pages ping this, so a Sarsa started as an app window knows when its last window has closed."""
+    return "", 204
+
+
 # ------------------------------------------------------------------ safety: only this computer's browser
 @app.before_request
 def same_origin_only():
+    global LAST_SEEN
+    LAST_SEEN = time.time()                            # a Sarsa window is still open (see /alive)
     host = (request.host or "").split(":")[0]
     if host not in ("127.0.0.1", "localhost") and not app.testing:
         abort(403)                                     # blocks DNS-rebinding pages

@@ -1120,6 +1120,15 @@ def main(argv=None):
     app = QApplication.instance() or QApplication(sys.argv[:1])
     app.setApplicationName(APP)
     app.setOrganizationName("Adobo")       # the suite
+    icon_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "icon.svg")
+    if os.path.isfile(icon_path):
+        app.setWindowIcon(QIcon(icon_path))
+    if sys.platform == "win32":            # its own taskbar button and icon, not Python's
+        try:
+            import ctypes
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Adobo.Hain")
+        except Exception:  # noqa: BLE001
+            pass
     apply_look(app)
     w = MainWindow(argv[0] if argv else None)
     w.show()

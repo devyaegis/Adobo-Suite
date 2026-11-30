@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}Sarsa{% endblock %}</title>
 {% block head %}{% endblock %}
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='1' y='1' width='6' height='6' rx='1.5' fill='%2391c37a'/%3E%3Crect x='9' y='1' width='6' height='6' rx='1.5' fill='%233f7a35'/%3E%3Crect x='1' y='9' width='6' height='6' rx='1.5' fill='%233f7a35'/%3E%3Crect x='9' y='9' width='6' height='6' rx='1.5' fill='%231f4d1a'/%3E%3C/svg%3E">
+<link rel="icon" href="{{ url_for('static', filename='sarsa.svg') }}" type="image/svg+xml">
 <link rel="stylesheet" href="{{ url_for('static', filename='sarsa.css') }}">
 <script>try{var t=localStorage.getItem('sarsa-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 </head>

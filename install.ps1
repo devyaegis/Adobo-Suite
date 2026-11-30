@@ -29,4 +29,8 @@ Invoke-Step "install Hain's requirements" { & $Py -m pip install -r .venv\write-
 Invoke-Step "install Sarsa's requirements" { & $Py -m pip install -r sarsa\requirements.txt }
 Invoke-Step "install Gisa's requirements" { & $Py -m pip install -r gisa\requirements.txt }
 Invoke-Step "check shared files" { & $Py sync_sourcenote.py }
-Write-Host "`nDone. Start with sarsa.bat (Sarsa, your learning hub), hain.bat (Hain), kulo.bat (Kulo) or gisa.bat (Gisa). For AI features: install Ollama, then 'ollama pull llama3.2'."
+# Start menu "Adobo Suite" + a Sarsa desktop shortcut (skip with -NoShortcuts)
+if ($args -notcontains "-NoShortcuts") {
+    & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "make-shortcuts.ps1")
+}
+Write-Host "`nDone. Open Sarsa, Kulo or Hain from the Start menu (Adobo Suite), or with sarsa.bat, kulo.bat, hain.bat and gisa.bat here. For AI features: install Ollama, then 'ollama pull llama3.2'."
