@@ -6,6 +6,6 @@ beautifulsoup4>=4.12
 lxml>=4.9
 flask>=3.0
 # Kulo (PDF viewer used for reference PDFs; formerly Adobo / Folio)
-kulo @ git+https://github.com/devyaegis/Kulo.git
+kulo @ git+https://github.com/devyaegis/Adobo-Suite.git#subdirectory=kulo
 # Spell check as you type (Review > Spelling). Optional: without it the command is just disabled.
 pyspellchecker>=0.8

@@ -6,10 +6,10 @@ Each app works on its own. Together they share one plain-Markdown **source note*
 
 | | App | What it does | On its own |
 |---|---|---|---|
-| 🌱 | **[Sarsa](https://github.com/devyaegis/Sarsa)** (`sarsa/`) | Your learning hub: each skill is a repo with a goal, a curriculum and a contribution chart with streaks. Gisa drafts curricula, quizzes you and reviews your week. Reading, writing and notes in the other apps count automatically | A GitHub for learning skills |
-| 📄 | **[Kulo](https://github.com/devyaegis/Kulo)** (`kulo/`) | Fast PDF reader & editor. Highlight, note and annotate, then export highlights with page numbers to Markdown | A complete Adobe Acrobat alternative |
-| 🤖 | **[Gisa](https://github.com/devyaegis/Gisa)** (`gisa/`) | Local AI assistant (Ollama). Turns a PDF into a source note with a summary and page-cited key findings | Search your notes (`gisa find`), ask a source (`gisa ask`), PDF → Markdown |
-| ✍️ | **[Hain](https://github.com/devyaegis/Hain)** (`hain/`) | Word processor for researchers: tables, pictures, page layout, headers/footers, TOC, footnotes, comments, spell check. Checks citations, quotes, page numbers and copied text; builds bibliographies in APA / MLA / Chicago / Harvard / IEEE | A Word alternative + Turnitin-style checker |
+| 🌱 | **[Sarsa](sarsa/)** (`sarsa/`) | Your learning hub: each skill is a repo with a goal, a curriculum and a contribution chart with streaks. Gisa drafts curricula, quizzes you and reviews your week. Reading, writing and notes in the other apps count automatically | A GitHub for learning skills |
+| 📄 | **[Kulo](kulo/)** (`kulo/`) | Fast PDF reader & editor. Highlight, note and annotate, then export highlights with page numbers to Markdown | A complete Adobe Acrobat alternative |
+| 🤖 | **[Gisa](gisa/)** (`gisa/`) | Local AI assistant (Ollama). Turns a PDF into a source note with a summary and page-cited key findings | Search your notes (`gisa find`), ask a source (`gisa ask`), PDF → Markdown |
+| ✍️ | **[Hain](hain/)** (`hain/`) | Word processor for researchers: tables, pictures, page layout, headers/footers, TOC, footnotes, comments, spell check. Checks citations, quotes, page numbers and copied text; builds bibliographies in APA / MLA / Chicago / Harvard / IEEE | A Word alternative + Turnitin-style checker |
 | 🗂️ | **Obsidian** (not included) | Link and organise your source notes | — |
 
 Nothing is uploaded anywhere. Gisa runs on your computer, and online lookups (Crossref, the optional web
@@ -50,7 +50,7 @@ check the copies match, or `--fix` to copy the canonical versions to the others.
 
 ## Starting from scratch? Use Sahog
 
-[**Sahog**](https://github.com/devyaegis/Sahog) is a template repository that is a ready-made
+[**Sahog**](sahog/) is a template repository that is a ready-made
 Obsidian vault: Sarsa's home, a `Sources/` folder, note templates and a guided first skill. Press **Use this
 template**, clone your copy, run `setup.ps1` (Windows) or `./setup.sh` (Linux/macOS), and it installs Adobo and
 connects every app to the vault. Sarsa's **Sync** keeps the vault on GitHub, so a second computer is one clone away.
@@ -75,7 +75,7 @@ Close PowerShell and open a new one so it finds the new programs.
 **2. Download Adobo:**
 ```powershell
 cd $HOME
-git clone --recurse-submodules https://github.com/devyaegis/Adobo-Suite.git Adobo
+git clone https://github.com/devyaegis/Adobo-Suite.git Adobo
 cd Adobo
 ```
 
@@ -113,7 +113,7 @@ curl -fsSL https://ollama.com/install.sh | sh
 **2. Download Adobo:**
 ```bash
 cd ~
-git clone --recurse-submodules https://github.com/devyaegis/Adobo-Suite.git Adobo
+git clone https://github.com/devyaegis/Adobo-Suite.git Adobo
 cd Adobo
 ```
 
@@ -142,15 +142,9 @@ see [kulo/README.md](kulo/README.md). `sarsa/install-desktop.sh` adds Sarsa to y
 - **Linux: blank or flickering window on Wayland**: start the app with `QT_QPA_PLATFORM=xcb ./hain.sh`.
 - **"Ollama isn't running"**: open the Ollama app (Windows) or run `ollama serve` (Linux), and check `ollama list`
   shows `llama3.2`.
-- **`kulo/` or `gisa/` is empty**: you cloned without `--recurse-submodules`. Run `git submodule update --init`.
 
 ### Use one app on its own
-| App | Repository | Guide |
-|---|---|---|
-| Sarsa | [devyaegis/Sarsa](https://github.com/devyaegis/Sarsa) | Windows and Linux, Python (Flask) |
-| Kulo | [devyaegis/Kulo](https://github.com/devyaegis/Kulo) | Windows installer, Arch installer, any Linux via `run.sh` |
-| Gisa | [devyaegis/Gisa](https://github.com/devyaegis/Gisa) | Windows and Linux, Python + Ollama |
-| Hain | [devyaegis/Hain](https://github.com/devyaegis/Hain) | Windows and Linux, Python (Kulo installed automatically) |
+Every app is a folder here and has its own installer and guide: [sarsa/](sarsa/), [kulo/](kulo/), [gisa/](gisa/) and [hain/](hain/).
 
 ## Try it without your own files
 ```powershell
@@ -165,8 +159,6 @@ see [kulo/README.md](kulo/README.md). `sarsa/install-desktop.sh` adds Sarsa to y
 ## Updating
 ```
 git pull
-git submodule sync
-git submodule update --init --remote --merge     # newest Kulo and Gisa
 ```
 Then run the installer again (`install.ps1` on Windows, `./install.sh` on Linux) to pick up new requirements.
 That's also the fix after the rename from the old folder names (`folio`, `verity`, `research-bot`).

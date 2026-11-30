@@ -46,9 +46,9 @@ Sarsa runs on your computer and opens in your browser. Nothing is uploaded.
 | From | What counts | Points |
 |---|---|---|
 | Sarsa | study time · lessons · quizzes | 1 per 15 min · 3 · 1–4 by score |
-| [Kulo](https://github.com/devyaegis/Kulo) | pages read (8+ s on screen) · highlights saved · notes exported | 1 per 10 pages · ¼ each · 2 |
-| [Hain](https://github.com/devyaegis/Hain) | words added when you save | 1 per 250 words |
-| [Gisa](https://github.com/devyaegis/Gisa) | source notes | 2 |
+| [Kulo](https://github.com/devyaegis/Adobo-Suite/tree/main/kulo) | pages read (8+ s on screen) · highlights saved · notes exported | 1 per 10 pages · ¼ each · 2 |
+| [Hain](https://github.com/devyaegis/Adobo-Suite/tree/main/hain) | words added when you save | 1 per 250 words |
+| [Gisa](https://github.com/devyaegis/Adobo-Suite/tree/main/gisa) | source notes | 2 |
 | Git | your commits in repos linked to a skill (local folders or `github:owner/name`) | 1 each |
 
 A day's colour is relative to your own year (quartiles of your active days, like GitHub). A quiet week still shows
@@ -62,8 +62,8 @@ Activity is matched to a skill by:
 Everything else lands in the Inbox.
 
 ## Install & run
-**New to all of this?** Start from [Sahog](https://github.com/devyaegis/Sahog): a template Obsidian
-vault that installs Sarsa and the other Adobo apps and connects them for you.
+**New to all of this?** Start from [Sahog](https://github.com/devyaegis/Adobo-Suite/tree/main/sahog): a ready-made
+Obsidian vault that the suite's installer connects to Sarsa and the other apps for you.
 
 Sarsa needs **Python 3.10+**. The AI features also need [Ollama](https://ollama.com) with `ollama pull llama3.2`;
 everything else works without it. If you use the [Adobo Suite](https://github.com/devyaegis/Adobo-Suite), its installer sets Sarsa up
@@ -74,8 +74,8 @@ In **PowerShell** (install Git and Python first if needed: `winget install Git.G
 `winget install Python.Python.3.12`, then open a new PowerShell):
 ```powershell
 cd $HOME
-git clone https://github.com/devyaegis/Sarsa.git
-cd Sarsa
+git clone https://github.com/devyaegis/Adobo-Suite.git Adobo
+cd Adobo/sarsa
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -WithTools    # or without -WithTools for Sarsa alone
 .\run.bat
 ```
@@ -86,18 +86,17 @@ sudo apt install python3 python3-venv git libxcb-cursor0     # Ubuntu / Debian /
 sudo dnf install python3 git xcb-util-cursor                 # Fedora
 sudo pacman -S --needed python git xcb-util-cursor           # Arch / CachyOS / Manjaro
 cd ~
-git clone https://github.com/devyaegis/Sarsa.git
-cd Sarsa
+git clone https://github.com/devyaegis/Adobo-Suite.git Adobo
+cd Adobo/sarsa
 ./install.sh --with-tools        # or just ./install.sh for Sarsa alone
 ./run.sh
 ./install-desktop.sh             # optional: add Sarsa to your app menu (--autostart to start it at login)
 ```
 
 ### With all the Adobo tools
-`--with-tools` (Windows: `install.ps1 -WithTools`) also downloads [Kulo](https://github.com/devyaegis/Kulo),
-[Hain](https://github.com/devyaegis/Hain) and [Gisa](https://github.com/devyaegis/Gisa) into `tools/` and installs
-them into Sarsa's `.venv`. Run it again to update them. If you use the [Adobo Suite](https://github.com/devyaegis/Adobo-Suite)
-suite instead, Sarsa finds the tools next to it on its own. Settings shows which tools Sarsa found.
+`--with-tools` (Windows: `install.ps1 -WithTools`) also installs [Kulo](../kulo), [Hain](../hain) and
+[Gisa](../gisa), which sit next to Sarsa in the suite, into Sarsa's `.venv`. With the suite's own installer you don't
+need this: Sarsa finds the apps next to it on its own. Settings shows which tools Sarsa found.
 
 Sarsa opens at <http://127.0.0.1:5077>. Running it again while it's open just shows the page. Stop it with Ctrl+C.
 

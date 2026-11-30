@@ -1,8 +1,6 @@
 # Adobo: sets up Sarsa, Kulo, Hain and Gisa in one virtual environment (.venv).
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
-git submodule sync
-git submodule update --init --recursive
 if (-not (Test-Path .venv)) { python -m venv .venv }
 .venv\Scripts\python -m pip install --upgrade pip
 # Kulo's package used to be called "adobo", and before that "folio"; drop the old install so the new path is used

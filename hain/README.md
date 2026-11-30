@@ -37,9 +37,9 @@ headers/footers with page-number fields, TOC field, footnotes and comments. File
 - **Quotes:** each quotation is looked up in the cited PDF. It tells you if the page number is wrong, missing, or the quote isn't word-for-word.
 - **Plagiarism:** finds wording copied from your reference PDFs (and optionally your Hain library and the web) and tells you whether it's uncited, or cited but missing quotation marks.
 - **Insert as quote:** select text in a PDF and insert it as a quotation with the right citation and page number.
-- **Gisa, the local AI (optional):** uses Ollama (`llama3.2`, as in [Gisa](https://github.com/devyaegis/gisa)) to check whether a cited passage actually supports your sentence, or to critique a paragraph. Nothing leaves your computer.
+- **Gisa, the local AI (optional):** uses Ollama (`llama3.2`, as in [Gisa](https://github.com/devyaegis/Adobo-Suite/tree/main/gisa)) to check whether a cited passage actually supports your sentence, or to critique a paragraph. Nothing leaves your computer.
 
-The PDF pane is [Kulo](https://github.com/devyaegis/Kulo). Click **Kulo ↗** to annotate a source in the full editor.
+The PDF pane is [Kulo](https://github.com/devyaegis/Adobo-Suite/tree/main/kulo). Click **Kulo ↗** to annotate a source in the full editor.
 
 ## Adobo
 Each app works on its own. Together they share one plain-Markdown **source note** per source ([SOURCE_NOTES.md](SOURCE_NOTES.md)), kept in your Obsidian vault:
@@ -58,8 +58,8 @@ In **PowerShell** (install Git and Python first if needed: `winget install Git.G
 then open a new PowerShell):
 ```powershell
 cd $HOME
-git clone https://github.com/devyaegis/Hain.git
-cd Hain
+git clone https://github.com/devyaegis/Adobo-Suite.git Adobo
+cd Adobo/hain
 powershell -ExecutionPolicy Bypass -File .\install.ps1
 .\run.bat                     # or: .\run.bat "C:\path\to\paper.docx"
 ```
@@ -70,8 +70,8 @@ sudo apt install python3 python3-venv git libxcb-cursor0     # Ubuntu / Debian /
 sudo dnf install python3 git xcb-util-cursor                 # Fedora
 sudo pacman -S --needed python git xcb-util-cursor           # Arch / CachyOS / Manjaro
 cd ~
-git clone https://github.com/devyaegis/Hain.git
-cd Hain
+git clone https://github.com/devyaegis/Adobo-Suite.git Adobo
+cd Adobo/hain
 ./install.sh
 ./run.sh                      # or: ./run.sh ~/paper.docx
 ```

@@ -57,8 +57,8 @@ Close PowerShell and open a new one, so it can find the newly installed programs
 **2. Download Kulo:**
 ```powershell
 cd $HOME
-git clone https://github.com/devyaegis/Kulo.git
-cd Kulo
+git clone https://github.com/devyaegis/Adobo-Suite.git Adobo
+cd Adobo/kulo
 ```
 
 **3. Install it:**
@@ -91,8 +91,8 @@ powershell -ExecutionPolicy Bypass -File .\install-windows.ps1
 ```zsh
 sudo pacman -S --needed git
 cd ~
-git clone https://github.com/devyaegis/Kulo.git
-cd Kulo
+git clone https://github.com/devyaegis/Adobo-Suite.git Adobo
+cd Adobo/kulo
 ```
 
 **2. Install it:**
@@ -137,13 +137,13 @@ sudo zypper install python3 git libxcb-cursor0               # openSUSE
 **2. Download and run Kulo:**
 ```bash
 cd ~
-git clone https://github.com/devyaegis/Kulo.git
-cd Kulo
+git clone https://github.com/devyaegis/Adobo-Suite.git Adobo
+cd Adobo/kulo
 ./run.sh                 # first run sets up .venv (about a minute), then opens Kulo
 ./run.sh file.pdf        # open a file
 ```
 
-**Update to the latest version:** `cd ~/kulo && git pull`, then `./run.sh` as usual.
+**Update to the latest version:** `cd ~/Adobo && git pull`, then `./run.sh` as usual.
 (If new requirements were added, run `.venv/bin/pip install -r requirements.txt` once.)
 
 ---

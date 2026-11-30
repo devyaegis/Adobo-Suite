@@ -21,8 +21,8 @@ Close PowerShell and open a new one, then:
 ```powershell
 ollama pull llama3.2
 cd $HOME
-git clone https://github.com/devyaegis/gisa.git
-cd gisa
+git clone https://github.com/devyaegis/Adobo-Suite.git Adobo
+cd Adobo/gisa
 py -3 -m venv .venv
 .venv\Scripts\pip install -r requirements.txt
 .venv\Scripts\python research_note.py --help
@@ -40,8 +40,8 @@ Then:
 ```bash
 ollama pull llama3.2
 cd ~
-git clone https://github.com/devyaegis/gisa.git
-cd gisa
+git clone https://github.com/devyaegis/Adobo-Suite.git Adobo
+cd Adobo/gisa
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 .venv/bin/python research_note.py --help
@@ -72,7 +72,7 @@ python research_note.py paper.pdf --notes "D:/Vault/Sources" --online --fulltext
   From the launcher: `launch_agent.ps1 -Mode note`.
 
 The notes follow [SOURCE_NOTES.md](SOURCE_NOTES.md), the format shared with
-[Kulo](https://github.com/devyaegis/Kulo), which adds your PDF highlights, and Hain,
+[Kulo](https://github.com/devyaegis/Adobo-Suite/tree/main/kulo), which adds your PDF highlights, and Hain,
 which cites the sources, checks quotes and pages, and builds the bibliography.
 
 ## Search and ask

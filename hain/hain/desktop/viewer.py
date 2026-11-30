@@ -1,4 +1,4 @@
-"""Reference PDF pane, built on Kulo's DocView (github.com/devyaegis/Kulo; Python package `kulo`)."""
+"""Reference PDF pane, built on Kulo's DocView (github.com/devyaegis/Adobo-Suite, folder kulo/; Python package `kulo`)."""
 from __future__ import annotations
 
 import os

@@ -2,8 +2,6 @@
 # Adobo: sets up Sarsa, Kulo, Hain and Gisa in one virtual environment (.venv).
 set -e
 cd "$(dirname "$0")"
-git submodule sync
-git submodule update --init --recursive
 [ -d .venv ] || python3 -m venv .venv
 .venv/bin/pip install --upgrade pip
 # Kulo's package used to be called "adobo", and before that "folio"; drop the old install so the new path is used
