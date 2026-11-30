@@ -1,0 +1,13 @@
+# the apps, installed per computer by setup.sh / setup.ps1
+.adobo/
+.starter/adobo-path
+# Isip's cache
+Isip/.cache/
+# Obsidian: per-device layout and plugins you install yourself
+.obsidian/workspace.json
+.obsidian/workspace-mobile.json
+.obsidian/plugins/
+.obsidian/themes/
+.trash/
+.DS_Store
+__pycache__/
