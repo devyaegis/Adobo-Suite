@@ -1,0 +1,16 @@
+[project]
+name = "kulo"
+version = "0.1.0"
+description = "Kulo: fast PDF reader & editor for Windows and Linux (formerly Pagbabasa, Adobo and Folio)"
+license = {text = "PolyForm-Noncommercial-1.0.0"}
+requires-python = ">=3.10"
+dependencies = ["PySide6>=6.6", "PyMuPDF>=1.24"]
+
+[project.gui-scripts]
+kulo = "kulo.app:main"
+
+[tool.setuptools]
+packages = ["kulo"]
+
+[tool.setuptools.package-data]
+kulo = ["icon.svg"]
