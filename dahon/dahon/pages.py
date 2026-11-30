@@ -344,6 +344,7 @@ def insert_text(page, point, text, fontsize: float = 11, fontname: str = "helv",
     anticlockwise; more lines follow below it. A standard font by name, or `fontfile` (a .ttf / .otf / .ttc,
     embedded once per document; `fontname` is its name on the page). Returns the number of lines."""
     g = Geometry(page._edit_obj())
+    fontfile = fontfile or _fallback(text, fontname)
     if fontfile:
         from .fonts import embedded
         e = embedded(page.parent, fontfile)
@@ -368,6 +369,14 @@ def insert_text(page, point, text, fontsize: float = 11, fontname: str = "helv",
     ops.append("ET")
     _add(page, "\n".join(o for o in ops if o), overlay)
     return len(lines)
+
+
+def _fallback(text: str, fontname: str) -> str | None:
+    """An installed font for text the standard fonts can't write (other scripts), or None."""
+    from .sysfonts import find_covering, standard_ok
+    if standard_ok(text):
+        return None
+    return find_covering(text, bold="Bold" in font_of(fontname)[1])
 
 
 def _file_font_name(page, e, wanted: str | None) -> str:
@@ -403,31 +412,39 @@ def insert_textbox(page, rect, text, fontsize: float = 11, fontname: str = "helv
     ascender, lines (ascender - descender) apart. Returns the height left over; if it's negative the text didn't fit
     and nothing was written (PyMuPDF's rule)."""
     from . import Rect
-    if fontfile:
-        raise NotImplementedError("Dahon writes text in the standard PDF fonts only (no fontfile yet)")
+    fontfile = fontfile or _fallback(text, fontname)
     if int(rotate) % 90:
         raise ValueError("rotate must be a multiple of 90")
     g = Geometry(page._edit_obj())
     r = g.rect_pdf(Rect(rect))
     rect_pdf = (min(r[0], r[2]), min(r[1], r[3]), max(r[0], r[2]), max(r[1], r[3]))
     _, font = font_of(fontname)
-    asc, desc = METRICS[font]
+    emb = None
+    if fontfile:
+        from .fonts import embedded
+        emb = embedded(page.parent, fontfile)
+        asc, desc = emb.ff.ascent / emb.ff.upm, emb.ff.descent / emb.ff.upm
+        measure = emb.ff.text_length
+    else:
+        asc, desc = METRICS[font]
+        measure = lambda t, sz: text_width(t, font, sz)          # noqa: E731
     step = fontsize * (lineheight if lineheight else (asc - desc))
     bw, bh, m = _box_frame(rect_pdf, rotate)
-    lines = wrap(text, font, fontsize, bw)
+    lines = wrap(text, font, fontsize, bw, measure)
     used = len(lines) * step - desc * fontsize
     spare = bh - used
     if spare < -1e-3:
         return spare
-    name, _ = _font_ref(page, fontname)
+    name = _file_font_name(page, emb, fontname) if emb is not None else _font_ref(page, fontname)[0]
+    show = emb.encode if emb is not None else _pdf_text
     gs = _gs_name(page, fill_opacity, stroke_opacity)
     ops = [f"/{gs} gs" if gs else "", " ".join(_f(v) for v in m) + " cm", "BT", f"/{name} {_f(fontsize)} Tf",
            _rgb_ops(color or (0, 0, 0), False)]
     for k, line in enumerate(lines):
-        w = text_width(line, font, fontsize)
+        w = measure(line, fontsize)
         x = {1: (bw - w) / 2, 2: bw - w}.get(int(align), 0)
         y = asc * fontsize + k * step
-        ops.append(f"1 0 0 -1 {_f(x)} {_f(y)} Tm {_pdf_text(line)} Tj")
+        ops.append(f"1 0 0 -1 {_f(x)} {_f(y)} Tm {show(line)} Tj")
     ops.append("ET")
     _add(page, "\n".join(o for o in ops if o), overlay)
     return spare
@@ -585,8 +602,52 @@ def zip_pdf(data: bytes) -> bytes:
         return d.convert_to_pdf()
 
 
+PICTURE_MAGIC = (b"\x89PNG", b"\xff\xd8", b"II*\x00", b"MM\x00*", b"BM", b"GIF8", b"RIFF")
+
+
+def is_picture(head: bytes) -> bool:
+    """PNG, JPEG, TIFF, BMP, GIF or WebP (by their first bytes)."""
+    return any(head.startswith(m) for m in PICTURE_MAGIC) and (not head.startswith(b"RIFF") or b"WEBP" in head[:16])
+
+
+def picture_frames(data: bytes) -> list:
+    """A picture as PNG / JPEG bytes Dahon can place, one per frame (a multi-page TIFF gives several). PNG and JPEG
+    pass through; anything else goes through Pillow, keeping its resolution."""
+    from .edit import _png
+    if data[:2] == b"\xff\xd8":
+        return [data]
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        try:
+            _png(data)
+            return [data]
+        except (ValueError, KeyError):
+            pass                                       # 16-bit or interlaced: Pillow rewrites it
+    from PIL import Image, ImageSequence
+    im = Image.open(io.BytesIO(data))
+    dpi = im.info.get("dpi")
+    out = []
+    for frame in ImageSequence.Iterator(im):
+        f = frame.copy()
+        if f.mode not in ("RGB", "RGBA", "L"):
+            alpha = "A" in f.mode or "transparency" in f.info
+            f = f.convert("RGBA" if alpha else "L" if f.mode in ("1", "I", "I;16", "F") else "RGB")
+        buf = io.BytesIO()
+        f.save(buf, "PNG", **({"dpi": tuple(int(round(float(v))) for v in dpi)} if dpi else {}))
+        out.append(buf.getvalue())
+    return out
+
+
 def image_pdf(data: bytes) -> bytes:
-    """A one-page PDF showing a PNG or JPEG at 96 dpi (as MuPDF converts pictures without a resolution)."""
+    """A PDF showing a picture, a page per frame, at its resolution or else 96 dpi (as MuPDF converts pictures)."""
+    frames = picture_frames(data)
+    if len(frames) > 1:
+        out = pikepdf.new()
+        for fr in frames:
+            out.pages.extend(pikepdf.open(io.BytesIO(image_pdf(fr))).pages)
+        buf = io.BytesIO()
+        out.save(buf)
+        return buf.getvalue()
+    data = frames[0]
     from .edit import _jpeg_size, _png, image_xobject
     pdf = pikepdf.new()
     if data[:2] == b"\xff\xd8":

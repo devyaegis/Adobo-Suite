@@ -431,7 +431,7 @@ def _read(path) -> bytes:
 
 def _head(path) -> bytes:
     with builtins.open(path, "rb") as f:
-        return f.read(8)
+        return f.read(16)
 
 
 def _empty_pdf() -> bytes:
@@ -476,8 +476,9 @@ class Document:
         if stream is None and not os.path.isfile(src):
             raise FileNotFoundError(f"no such file: '{src}'")
         self.is_pdf, self._image = True, None
-        head = src[:8] if isinstance(src, bytes) else _head(src)
-        if head[:8] == b"\x89PNG\r\n\x1a\n" or head[:2] == b"\xff\xd8":   # a picture: shown as a one-page PDF
+        head = src[:16] if isinstance(src, bytes) else _head(src)
+        from .pages import is_picture
+        if is_picture(head):                           # a picture (PNG, JPEG, TIFF, BMP, GIF, WebP): a page a frame
             from .pages import image_pdf
             self._image = src if isinstance(src, bytes) else _read(src)
             src, self.is_pdf = image_pdf(self._image), False

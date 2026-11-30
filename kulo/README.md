@@ -14,7 +14,7 @@ A fast, free PDF reader and editor for Windows and Linux. It's built on Dahon, t
 - Smooth on heavy files: when pages are slow to draw (e.g. scanned books), they're rendered in the background by two helper processes, so scrolling, zooming and editing never freeze. Pages near the view are prepared ahead of time, and only the pages an edit touches are redrawn.
 - Clickable links, text selection and copy, and double-click to select a line
 - Dark, light or system theme, plus **Night reading** (inverts pages)
-- Opens PDF, CBZ comic books and PNG / JPEG pictures (non-PDFs are converted to PDF); EPUB and XPS too with the optional converter (`pip install pymupdf`)
+- Opens PDF, CBZ comic books and pictures (PNG, JPEG, TIFF with all its pages, BMP, GIF, WebP; non-PDFs are converted to PDF); EPUB and XPS too with the optional converter (`pip install pymupdf`)
 
 **Editing (works like macOS Preview)**
 - Everything you add stays a live object. **Click** to select it, **drag** to move it, pull the **handles** to resize it (Shift keeps proportions), and use the arrow keys to nudge it (Shift moves 10 pt). **Ctrl+D** duplicates and **Del** deletes.

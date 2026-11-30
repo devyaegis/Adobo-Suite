@@ -162,6 +162,50 @@ ref_words = sorted(w[4] for w in rp.get_text("words"))
 mine_words = sorted(w[4] for w in pymupdf.open(out)[0].get_text("words"))
 check(ref_words == mine_words, f"the same words remain as with PyMuPDF's redaction ({len(mine_words)})")
 
+# ---- 1b. scanned books: text kept as the shape of a picture's transparency mask (mixed raster), and stencils
+def masked_fixture(path):
+    import pikepdf
+    import zlib as _z
+    pdf = pikepdf.new()
+    w, h = 400, 200
+    color = pikepdf.Stream(pdf, _z.compress(bytes([20, 20, 120]) * (w * h)))
+    color.Filter, color.Type, color.Subtype = pikepdf.Name.FlateDecode, pikepdf.Name.XObject, pikepdf.Name.Image
+    color.Width, color.Height, color.ColorSpace, color.BitsPerComponent = w, h, pikepdf.Name.DeviceRGB, 8
+    # the "text": 1 = opaque in a 1-bit soft mask; stripes 4 px wide every 8 px
+    rows = bytes([0b11110000]) * (w // 8)
+    sm = pikepdf.Stream(pdf, _z.compress(rows * h))
+    sm.Filter, sm.Type, sm.Subtype = pikepdf.Name.FlateDecode, pikepdf.Name.XObject, pikepdf.Name.Image
+    sm.Width, sm.Height, sm.ColorSpace, sm.BitsPerComponent = w, h, pikepdf.Name.DeviceGray, 1
+    color.SMask = pdf.make_indirect(sm)
+    # a stencil (painted where 0): a solid bar
+    st = pikepdf.Stream(pdf, _z.compress(bytes(w // 8) * 40))
+    st.Filter, st.Type, st.Subtype = pikepdf.Name.FlateDecode, pikepdf.Name.XObject, pikepdf.Name.Image
+    st.Width, st.Height, st.ImageMask, st.BitsPerComponent = w, 40, True, 1
+    page = pdf.make_indirect(pikepdf.Dictionary(
+        Type=pikepdf.Name.Page, MediaBox=[0, 0, 400, 500],
+        Contents=pdf.make_stream(b"q 400 0 0 200 0 300 cm /C Do Q q 0 0.5 0 rg 400 0 0 40 0 100 cm /S Do Q"),
+        Resources=pikepdf.Dictionary(XObject=pikepdf.Dictionary(C=pdf.make_indirect(color),
+                                                                S=pdf.make_indirect(st)))))
+    pdf.pages.append(pikepdf.Page(page))
+    pdf.save(path)
+
+
+mp = os.path.join(TMP, "masked.pdf")
+masked_fixture(mp)
+md = dahon.open(mp)
+mpg = md[0]
+before_m = arr(mpg.get_pixmap(dpi=72))
+mpg.add_redact_annot(dahon.Rect(100, 50, 200, 150), fill=False)      # over the striped picture
+mpg.add_redact_annot(dahon.Rect(300, 360, 380, 420), fill=False)     # over the stencil bar
+mpg.apply_redactions()
+after_m = arr(md[0].get_pixmap(dpi=72))
+check(after_m[60:140, 110:190].min() >= 250 and after_m[365:415, 305:375].min() >= 250,
+      "masked picture and stencil: the marked parts are empty (the text shapes in the masks are gone, no fill)")
+outside = np.ones(after_m.shape[:2], bool)
+outside[48:153, 98:203] = False
+outside[358:423, 298:383] = False
+check(np.abs(after_m - before_m).max(axis=2)[outside].max() <= 2, "and everything else looks exactly the same")
+
 # ---- 2. Kulo's line editing: remove a line's characters, write the new text on its baseline
 ed = dahon.open(SRC)
 ep = ed[0]
@@ -325,5 +369,128 @@ check(ok, f"links read like PyMuPDF's: {[(x['kind'], x.get('page'), x.get('uri')
 # ---- 6. text in a box (Kulo's highlight comments, case-sensitive search)
 tb = dahon.open(SRC)[0].get_textbox(dahon.Rect(40, 65, 400, 90))
 check(tb == pymupdf.open(SRC)[0].get_textbox(pymupdf.Rect(40, 65, 400, 90)), f"get_textbox: {tb!r}")
+
+# ---- 7. other scripts: page text, text boxes and the OCR layer use an installed font that has the characters
+from dahon import sysfonts  # noqa: E402
+
+SAMPLES = {"Chinese": "你好，世界", "Japanese": "こんにちは世界", "Korean": "안녕하세요", "Thai": "สวัสดีครับ",
+           "Greek": "Καλημέρα κόσμε", "Cyrillic": "Привет, мир", "Hindi": "नमस्ते दुनिया"}
+avail = {k: v for k, v in SAMPLES.items() if sysfonts.find_covering(v)}
+print(f"     installed fonts cover: {', '.join(avail) or 'none'}")
+sd = dahon.open()
+sp = sd.new_page(width=500, height=800)
+y = 60
+for name, txt in avail.items():
+    sp.insert_text((50, y), f"{name}: {txt}", fontsize=16)
+    y += 40
+sp.insert_textbox(dahon.Rect(50, y, 450, y + 80), "Центрированный текст в рамке", fontsize=14,
+                  align=dahon.TEXT_ALIGN_CENTER)
+fb = sp.add_freetext_annot((50, y + 100, 450, y + 160), avail.get("Chinese", "Ελληνικά"), richtext=True,
+                           style="font-family:Helvetica; font-size:16pt; color:#103080")
+tw = dahon.TextWriter(sp.rect)
+tw.append((50, y + 220), "Αόρατο", font=dahon.Font("helv"), fontsize=12)
+tw.write_text(sp, render_mode=3)
+so = os.path.join(TMP, "scripts.pdf")
+sd.save(so)
+S = pymupdf.open(so)
+got = S[0].get_text()
+missing = [n for n, t in avail.items() if t not in got]
+check(not missing and "Центрированный" in got and "Αόρατο" in got,
+      f"other scripts read back exactly from the saved file (missing: {missing})")
+annot_text = [a.info["content"] for a in S[0].annots()]
+check(annot_text == [avail.get("Chinese", "Ελληνικά")], f"the text box keeps its words: {annot_text}")
+look = arr(dahon.open(so)[0].get_pixmap(dpi=72))
+inked = all(look[yy - 14:yy + 2, 120:300].min() < 128 for yy in range(60, 60 + 40 * len(avail), 40))
+check(inked, "every script is drawn (no blank or empty boxes)")
+box_area = look[y + 100:y + 160, 50:450]
+check(box_area.min() < 128, "the text box's characters are drawn")
+fonts_used = [f[3] for f in S[0].get_fonts()]
+check(all("+" in f for f in fonts_used if f and f[0] != "H" and "Helvetica" not in f),
+      f"fallback fonts are embedded as subsets: {fonts_used}")
+check(os.path.getsize(so) < 400_000, f"and stay small ({os.path.getsize(so) // 1024} kB for {len(avail)} scripts)")
+charis = sysfonts.find_family("Charis SIL")
+if charis:
+    cd = dahon.open()
+    cp = cd.new_page()
+    cp.add_freetext_annot((50, 50, 300, 100), "Charis text", richtext=True,
+                          style="font-family:Charis SIL; font-size:14pt; color:#000000")
+    co = os.path.join(TMP, "charis.pdf")
+    cd.save(co)
+    check(any("Charis" in f[3] for f in pymupdf.open(co)[0].get_fonts()) or
+          any("Charis" in (pymupdf.open(co).xref_object(x) or "") for x in range(1, pymupdf.open(co).xref_length())),
+          "a text box in Charis SIL uses Charis SIL (installed), not Times")
+else:
+    print("     (Charis SIL isn't installed: a Charis text box is drawn in Times)")
+
+# ---- 8. redaction in CJK fonts: vertical writing (Identity-V), and an embedded CMap mixing 1- and 2-byte codes
+cjk = sysfonts.find_covering("縦書きの秘密テキスト")
+if cjk:
+    import pikepdf
+    from dahon.fonts import Embedded, font_file
+
+    vp = os.path.join(TMP, "vertical.pdf")
+    pdf = pikepdf.new()
+    ff = font_file(cjk)
+    ev = Embedded(pdf, ff)                                   # vertical: the same font, Identity-V
+    vtext = "縦書きの秘密テキスト"
+    vhex = ev.encode(vtext)
+    ev.font.Encoding = pikepdf.Name("/Identity-V")
+    # mixed codes: bytes 00-7F are one-byte codes, 8000-FFFF two-byte; CID = glyph number (CIDToGIDMap Identity)
+    em = Embedded(pdf, ff)
+    mtext = "AB秘C"
+    em.encode(mtext)                                         # widths and glyphs for these characters
+    codes, cmap_lines, uni_lines = b"", [], []
+    for k, ch in enumerate(mtext):
+        g = ff.glyph(ch)
+        code = bytes([ord(ch)]) if ord(ch) < 0x80 else (0x8000 + k).to_bytes(2, "big")
+        codes += code
+        cmap_lines.append(f"<{code.hex().upper()}> {g}")
+        uni_lines.append(f"<{code.hex().upper()}> <{ch.encode('utf-16-be').hex().upper()}>")
+    cm = ("/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /Mixed def /CMapType 1 def\n"
+          "2 begincodespacerange <00> <7F> <8000> <FFFF> endcodespacerange\n"
+          f"{len(cmap_lines)} begincidchar\n" + "\n".join(cmap_lines) + "\nendcidchar endcmap "
+          "CMapName currentdict /CMap defineresource pop end end")
+    cms = pdf.make_indirect(pikepdf.Stream(pdf, cm.encode()))
+    cms.Type, cms.CMapName = pikepdf.Name.CMap, pikepdf.Name("/Mixed")
+    cms.CIDSystemInfo = pikepdf.Dictionary(Registry=pikepdf.String("Adobe"), Ordering=pikepdf.String("Identity"),
+                                           Supplement=0)
+    em.font.Encoding = cms
+    tu = ("/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /U def /CMapType 2 def\n"
+          "2 begincodespacerange <00> <7F> <8000> <FFFF> endcodespacerange\n"
+          f"{len(uni_lines)} beginbfchar\n" + "\n".join(uni_lines) + "\nendbfchar endcmap "
+          "CMapName currentdict /CMap defineresource pop end end")
+    em.tounicode.write(tu.encode())
+    content = (f"BT /FV 24 Tf 1 0 0 1 200 700 Tm {vhex} Tj ET\n"
+               f"BT /FM 20 Tf 1 0 0 1 60 300 Tm <{codes.hex().upper()}> Tj ET").encode()
+    page = pdf.make_indirect(pikepdf.Dictionary(
+        Type=pikepdf.Name.Page, MediaBox=[0, 0, 400, 792], Contents=pdf.make_stream(content),
+        Resources=pikepdf.Dictionary(Font=pikepdf.Dictionary(FV=ev.font, FM=em.font))))
+    pdf.pages.append(pikepdf.Page(page))
+    pdf.save(vp)
+    vd = dahon.open(vp)
+    vpg = vd[0]
+    look_before = arr(vpg.get_pixmap(dpi=72))
+    # vertical: characters 5 and 6 (秘密) hang 24 pt apart below (200, 700)
+    v_mark = dahon.Rect(186, 792 - 700 + 24 * 4 + 2, 214, 792 - 700 + 24 * 6 - 2)
+    m_x0 = 60 + sum(ff.width(ff.glyph(c)) for c in "AB") * 20 / 1000
+    m_mark = dahon.Rect(m_x0 + 2, 792 - 300 - 16, m_x0 + 18, 792 - 300 + 2)
+    vpg.add_redact_annot(v_mark, fill=False)
+    vpg.add_redact_annot(m_mark, fill=False)
+    vpg.apply_redactions()
+    vo = os.path.join(TMP, "vertical_red.pdf")
+    vd.save(vo)
+    left = pymupdf.open(vo)[0].get_text().replace("\n", "")
+    check("秘" not in left and "密" not in left and all(c in left for c in "縦書きのテキストABC"),
+          f"vertical and mixed-code CJK: just the marked characters are gone ({left!r})")
+    look_after = arr(dahon.open(vo)[0].get_pixmap(dpi=72))
+    keep = np.ones(look_after.shape[:2], bool)
+    for r in (v_mark, m_mark):
+        keep[int(r.y0) - 2:int(r.y1) + 3, int(r.x0) - 2:int(r.x1) + 3] = False
+    dv = np.abs(look_after - look_before).max(axis=2)[keep]
+    under = look_after[int(v_mark.y0) + 2:int(v_mark.y1) - 2, int(v_mark.x0) + 2:int(v_mark.x1) - 2]
+    check(dv.max() <= 2 and under.min() >= 250,
+          f"the other characters stay exactly in place (largest change {dv.max():.0f}); the marked area is empty")
+else:
+    print("     (no installed CJK font: vertical-writing test skipped)")
 
 print(f"\n{len(fails)} failed" if fails else "\nALL DAHON TEXT TESTS PASSED")

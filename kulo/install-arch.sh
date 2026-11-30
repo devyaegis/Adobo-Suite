@@ -67,7 +67,7 @@ Exec=$BIN %F
 Icon=kulo
 Terminal=false
 Categories=Office;Viewer;Graphics;
-MimeType=application/pdf;application/vnd.comicbook+zip;image/png;image/jpeg;
+MimeType=application/pdf;application/vnd.comicbook+zip;image/png;image/jpeg;image/tiff;image/bmp;image/gif;image/webp;
 StartupWMClass=kulo
 DESK
 

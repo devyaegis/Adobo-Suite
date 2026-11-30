@@ -59,6 +59,71 @@ class FontFile:
     def glyph(self, ch: str) -> int:
         return self.cmap.get(ord(ch), 0)
 
+    # -- subsets: the same glyph numbers, outlines only for the glyphs used (TrueType outlines only)
+    def _glyphs(self):
+        if getattr(self, "_loca", None) is None:
+            head = self.tables["head"]
+            n = len(self.advances)
+            loca = self.tables["loca"]
+            if struct.unpack(">h", head[50:52])[0]:      # long offsets
+                self._loca = list(struct.unpack(f">{n + 1}I", loca[:4 * (n + 1)]))
+            else:
+                self._loca = [v * 2 for v in struct.unpack(f">{n + 1}H", loca[:2 * (n + 1)])]
+        return self._loca
+
+    def _components(self, gid: int) -> list:
+        loca, glyf = self._glyphs(), self.tables["glyf"]
+        a, b = loca[gid], loca[gid + 1]
+        if b - a < 10 or struct.unpack(">h", glyf[a:a + 2])[0] >= 0:
+            return []
+        out, p = [], a + 10
+        while p + 4 <= b:
+            flags, comp = struct.unpack(">HH", glyf[p:p + 4])
+            out.append(comp)
+            p += 4 + (4 if flags & 1 else 2)
+            p += 8 if flags & 0x80 else 4 if flags & 0x40 else 2 if flags & 0x08 else 0
+            if not flags & 0x20:
+                break
+        return out
+
+    def subset(self, gids) -> bytes:
+        """The font with outlines only for `gids` (and the parts composite glyphs are made of); glyph numbers
+        unchanged, so the PDF's glyph codes stay valid. CFF fonts are returned whole."""
+        if self.cff or "glyf" not in self.tables or "loca" not in self.tables:
+            return self.data
+        loca, glyf = self._glyphs(), self.tables["glyf"]
+        keep, todo = {0}, list(gids)
+        while todo:
+            g = todo.pop()
+            if g in keep or g >= len(loca) - 1:
+                continue
+            keep.add(g)
+            todo += self._components(g)
+        new_glyf, new_loca = bytearray(), []
+        for g in range(len(loca) - 1):
+            new_loca.append(len(new_glyf))
+            if g in keep:
+                new_glyf += glyf[loca[g]:loca[g + 1]]
+                new_glyf += b"\0" * (-len(new_glyf) % 4)
+        new_loca.append(len(new_glyf))
+        head = bytearray(self.tables["head"])
+        head[8:12] = b"\0\0\0\0"                          # checkSumAdjustment: worked out below
+        head[50:52] = struct.pack(">h", 1)               # long loca offsets
+        tables = {"head": bytes(head), "loca": struct.pack(f">{len(new_loca)}I", *new_loca),
+                  "glyf": bytes(new_glyf)}
+        for tag in ("hhea", "hmtx", "maxp", "cvt ", "fpgm", "prep", "OS/2", "name", "post"):
+            if tag in self.tables:
+                tables[tag] = self.tables[tag]
+        if len(self.tables.get("cmap", b"")) < 65536:     # small enough to keep (helps other readers)
+            tables["cmap"] = self.tables["cmap"]
+        if "post" in tables:                              # glyph names aren't needed: version 3
+            tables["post"] = b"\x00\x03\x00\x00" + tables["post"][4:32]
+        out = _sfnt(tables)
+        total = sum(struct.unpack(f">{len(out) // 4}I", out + b"\0" * (-len(out) % 4))) & 0xFFFFFFFF
+        pos = out.index(b"head")                          # the directory entry, then the table itself
+        off = struct.unpack(">I", out[pos + 8:pos + 12])[0]
+        return out[:off + 8] + struct.pack(">I", (0xB1B0AFBA - total) & 0xFFFFFFFF) + out[off + 12:]
+
     def width(self, gid: int) -> float:
         """Advance of a glyph in 1/1000 of the size."""
         return self.advances[gid] * 1000.0 / self.upm if gid < len(self.advances) else 0.0
@@ -74,6 +139,23 @@ def _tables(raw: bytes, base: int = 0) -> dict:
         tag, _sum, off, length = struct.unpack(">4sIII", raw[base + 12 + 16 * i:base + 28 + 16 * i])
         out[tag.decode("latin-1")] = raw[off:off + length]
     return out
+
+
+def _sfnt(tables: dict) -> bytes:
+    """A TrueType file from its tables (with their checksums)."""
+    tags = sorted(tables)
+    n = len(tags)
+    es = max(k for k in range(16) if (1 << k) <= n)
+    head = b"\x00\x01\x00\x00" + struct.pack(">HHHH", n, (1 << es) * 16, es, n * 16 - (1 << es) * 16)
+    pos = 12 + 16 * n
+    entries, body = b"", b""
+    for t in tags:
+        d = tables[t]
+        padded = d + b"\0" * (-len(d) % 4)
+        csum = sum(struct.unpack(f">{len(padded) // 4}I", padded)) & 0xFFFFFFFF if padded else 0
+        entries += struct.pack(">4sIII", t.encode("latin-1"), csum, pos + len(body), len(d))
+        body += padded
+    return head + entries + body
 
 
 def _first_face(raw: bytes) -> bytes:
@@ -189,20 +271,28 @@ class Embedded:
     def __init__(self, pdf, ff: FontFile):
         self.pdf, self.ff = pdf, ff
         self.used: dict[int, str] = {}                  # glyph -> the text it stands for
-        stream = pikepdf.Stream(pdf, ff.data)
+        self.subsetting = not ff.cff and "glyf" in ff.tables
+        import random
+        import string
+        tag = "".join(random.choice(string.ascii_uppercase) for _ in range(6))
+        name = (tag + "+" if self.subsetting else "") + ff.ps_name    # a subset's name, as the PDF spec asks
+        data = ff.subset([]) if self.subsetting else ff.data
+        stream = pikepdf.Stream(pdf, data)
         if ff.cff:
             stream.Subtype = Name.OpenType
         else:
-            stream.Length1 = len(ff.data)
+            stream.Length1 = len(data)
+        self.stream = stream
         k = 1000.0 / ff.upm
         flags = 32 | (1 if ff.fixed else 0) | (2 if ff.serif else 0) | (64 if ff.italic_angle else 0)
-        desc = Dictionary(Type=Name.FontDescriptor, FontName=Name("/" + ff.ps_name), Flags=flags,
+        desc = Dictionary(Type=Name.FontDescriptor, FontName=Name("/" + name), Flags=flags,
                           FontBBox=Array([round(v * k) for v in ff.bbox]), ItalicAngle=round(ff.italic_angle, 2),
                           Ascent=round(ff.ascent * k), Descent=round(ff.descent * k),
                           CapHeight=round(ff.cap_height * k), StemV=140 if ff.weight >= 600 else 80)
-        desc["/FontFile3" if ff.cff else "/FontFile2"] = pdf.make_indirect(stream)
+        self.stream = pdf.make_indirect(stream)
+        desc["/FontFile3" if ff.cff else "/FontFile2"] = self.stream
         cid = Dictionary(Type=Name.Font, Subtype=Name.CIDFontType0 if ff.cff else Name.CIDFontType2,
-                         BaseFont=Name("/" + ff.ps_name),
+                         BaseFont=Name("/" + name),
                          CIDSystemInfo=Dictionary(Registry=pikepdf.String("Adobe"),
                                                   Ordering=pikepdf.String("Identity"), Supplement=0),
                          FontDescriptor=pdf.make_indirect(desc), DW=1000, W=Array([]))
@@ -211,7 +301,7 @@ class Embedded:
         self.cid = pdf.make_indirect(cid)
         self.tounicode = pdf.make_indirect(pikepdf.Stream(pdf, b""))
         self.font = pdf.make_indirect(Dictionary(Type=Name.Font, Subtype=Name.Type0,
-                                                 BaseFont=Name("/" + ff.ps_name), Encoding=Name("/Identity-H"),
+                                                 BaseFont=Name("/" + name), Encoding=Name("/Identity-H"),
                                                  DescendantFonts=Array([self.cid]), ToUnicode=self.tounicode))
 
     def encode(self, text: str) -> str:
@@ -229,6 +319,10 @@ class Embedded:
 
     def _update(self):
         gids = sorted(self.used)
+        if self.subsetting:                              # outlines for the glyphs used so far
+            data = self.ff.subset(gids)
+            self.stream.write(data)
+            self.stream.Length1 = len(data)
         w = Array()
         for g in gids:
             w.append(g)
@@ -319,7 +413,12 @@ class TextWriter:
         ops = [f"/{gs} gs" if gs else "", "BT", f"{int(render_mode)} Tr", _rgb_ops(color or self.color or (0, 0, 0),
                                                                                    False)]
         names: dict = {}
+        from .sysfonts import find_covering, standard_ok
         for p, text, font, size in self.items:
+            if not font.file and not standard_ok(text):  # another script: an installed font that has it
+                path = find_covering(text, font.is_bold)
+                if path:
+                    font = Font(fontfile=path)
             if font.file:
                 e = embedded(page.parent, font.file.path)
                 name = names.get(id(e)) or _resource_font(page, e)

@@ -31,7 +31,8 @@ included); text recognition for scans (`dahon.ocr`, with the Tesseract program);
 **Editing:** annotations, text boxes and image stamps; page tools; document info; passwords; redaction and line
 editing (text really removed); fonts embedded from your system; form fields; links; the OCR text layer; smaller
 pictures. See Editing below. **Not in:** XPS and EPUB books (an optional add-on: with `pip install pymupdf`, Dahon
-converts them through it), TIFF pictures, digital signatures.
+converts them through it); shaping for scripts that need it (Hindi and other Indic scripts, Arabic: their letters are
+written but not joined or reordered); digital signatures.
 
 **Drawing** is checked by `python dahon/tests/render_test.py [your.pdf ...]`: same image sizes as PyMuPDF, the same
 picture within anti-aliasing (compared over 8 x 8 pixel blocks), rotated and cropped pages, clips, transparency,
@@ -114,7 +115,8 @@ the standard fonts (page numbers, watermarks, white-out; `rotation_matrix` / `de
 `doc.set_metadata`, `get_toc`, `bake()` (flatten); `doc.save` / `tobytes` with `encryption=PDF_ENCRYPT_AES_256`,
 `user_pw`, `owner_pw`, `permissions` (as in PyMuPDF the default writes no password; `PDF_ENCRYPT_KEEP` keeps the one
 it was opened with); locked files open with `needs_pass` and `authenticate(password)`; PNG and JPEG pictures open
-as one-page documents, CBZ comic books as a page per picture (`is_pdf` False, `convert_to_pdf()`). `dahon.open()`
+as one-page documents (TIFF, BMP, GIF and WebP too, through Pillow; a multi-page TIFF gives a page each), CBZ comic
+books as a page per picture (`is_pdf` False, `convert_to_pdf()`). `dahon.open()`
 makes a new, empty document. `doc.rewrite_images(dpi_threshold, dpi_target, quality)` shrinks pictures shown above a
 resolution (in place, transparency kept).
 On a 900-page, 199 MB book, deleting or moving a page takes a few milliseconds; the next drawing writes the document
@@ -132,6 +134,16 @@ blanked in the file; drawings it covers are dropped. Kulo's line editing is the 
 document (Type0, with a ToUnicode map, so the new words copy, search and select). `get_text("dict")` spans carry the
 font name, bold/italic/serif flags, colour and baseline, so an edited line keeps its look and place. `Font` and
 `TextWriter` (many words at once; `render_mode=3` writes the invisible OCR text layer), `page.get_fonts()`.
+Fonts are embedded as subsets (only the glyphs used: a line in Arial adds ~30 kB, not 1 MB).
+
+**Other scripts.** Text the standard fonts can't write (Chinese, Japanese, Korean, Thai, Greek, Cyrillic, Hindi ...)
+in text boxes, `insert_text`, `insert_textbox` and the OCR layer is written in an installed font that has every
+character (Arial, Segoe UI, Microsoft YaHei, MS Gothic, Malgun Gothic, Leelawadee, Nirmala on Windows; DejaVu and
+Noto on Linux), embedded as a subset. A text box in a family that's installed (Charis SIL, say) uses that font.
+Redaction reads composite fonts through their CMaps: Identity, embedded CMaps with mixed 1- and 2-byte codes,
+Shift-JIS / EUC / GBK / Big5 encodings, and vertical writing (Identity-V, `/W2` metrics). Scanned books whose text
+is kept as a picture's transparency mask (mixed raster; JBIG2) have the mask blanked too; pictures Pillow can't
+decode (JBIG2) are decoded by PDFium and stored back as one-bit Flate, so only the marked pixels change.
 
 **Forms and links**: `page.widgets()` gives each field's type, name, label, value and choices, `field_value = ...` then
 `update()` fills it in (text and choice fields redrawn by qpdf); `page.add_widget(Widget())` makes one;

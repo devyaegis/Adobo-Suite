@@ -779,14 +779,17 @@ def _style_of(a) -> dict:
     return s
 
 
-def wrap(text: str, font: str, size: float, width: float) -> list:
-    """Lines of `text` (its own line breaks kept) wrapped at spaces to fit `width` points."""
+def wrap(text: str, font: str, size: float, width: float, measure=None) -> list:
+    """Lines of `text` (its own line breaks kept) wrapped at spaces to fit `width` points. `measure(text, size)`
+    for an embedded font; else the standard font `font`."""
+    if measure is None:
+        measure = lambda t, sz: text_width(t, font, sz)          # noqa: E731
     out = []
     for para in text.split("\n"):
         line = ""
         for w in para.split(" "):
             trial = w if not line else line + " " + w
-            if line and text_width(trial, font, size) > width + 0.01:
+            if line and measure(trial, size) > width + 0.01:
                 out.append(line)
                 line = w
             else:
@@ -819,6 +822,8 @@ def _draw_freetext(a):
     st = _style_of(a)
     font = base14(st["family"], st["bold"], st["italic"])
     size = st["size"]
+    text = str(a.obj.get("/Contents", ""))
+    emb = _box_font(a, st, text)                    # an installed font (Charis SIL, or one for other scripts)
     r = [float(x) for x in a.obj.Rect]
     rect = (min(r[0], r[2]), min(r[1], r[3]), max(r[0], r[2]), max(r[1], r[3]))
     x0, y0, x1, y1 = rect
@@ -832,21 +837,49 @@ def _draw_freetext(a):
     ops.append(box + " W n")
     ops.append(" ".join(_f(v) for v in m) + " cm")
     ops.append("BT\n/F0 " + _f(size) + " Tf\n" + _rgb_ops(st["color"], False))
-    for k, line in enumerate(wrap(str(a.obj.get("/Contents", "")), font, size, bw)):
+    measure = emb.ff.text_length if emb is not None else None
+    show = emb.encode if emb is not None else _pdf_text
+    for k, line in enumerate(wrap(text, font, size, bw, measure)):
         y = 0.9 * size + k * 1.2 * size
         if k and y - 0.9 * size > bh:                 # past the bottom of the box
             break
         if line:
-            ops.append(f"1 0 0 -1 0 {_f(y)} Tm {_pdf_text(line)} Tj")
+            ops.append(f"1 0 0 -1 0 {_f(y)} Tm {show(line)} Tj")
     ops.append("ET")
     pdf = a.parent.parent._editable().pdf
-    fdict = pdf.make_indirect(Dictionary(Type=Name.Font, Subtype=Name.Type1, BaseFont=Name("/" + font),
-                                         Encoding=Name.WinAnsiEncoding))
+    if emb is not None:
+        fdict = emb.font
+    else:
+        fdict = pdf.make_indirect(Dictionary(Type=Name.Font, Subtype=Name.Type1, BaseFont=Name("/" + font),
+                                             Encoding=Name.WinAnsiEncoding))
     a.obj.DA = String(f"{_rgb_ops(st['color'], False)} /{_DA_NAMES[font]} {_f(size)} Tf")
     a.obj.RD = Array([0, 0, 0, 0])
     if a.obj.get("/BS") is None:
         a.obj.BS = Dictionary(W=0)
     a._set_ap(rect, "\n".join(ops), a._gs(), {"/Font": Dictionary({"/F0": fdict})})
+
+
+def _box_font(a, st, text):
+    """The embedded font a text box needs, or None for a standard one: its own family when it's installed and not
+    one of the standard three (Charis SIL ...), else an installed font with all its characters when the standard
+    fonts can't write them."""
+    from .sysfonts import find_covering, find_family, needed_chars, standard_ok
+    from .fonts import embedded, font_file
+    doc = a.parent.parent
+    fam = (st["family"] or "").strip()
+    if FAMILIES.get(fam.lower()) is None or fam.lower().startswith("charis"):
+        path = find_family(fam, st["bold"], st["italic"])
+        if path:
+            try:
+                ff = font_file(path)
+                if all(c in ff.cmap for c in needed_chars(text)):
+                    return embedded(doc, path)
+            except Exception:                            # noqa: BLE001 - an unreadable font: the fallbacks
+                pass
+    if standard_ok(text):
+        return None
+    path = find_covering(text, st["bold"])
+    return embedded(doc, path) if path else None
 
 
 _DRAW["FreeText"] = _draw_freetext
@@ -955,8 +988,11 @@ def _jpeg_size(data: bytes) -> tuple:
 
 
 def image_xobject(pdf, data: bytes):
-    """An image XObject (with a soft mask if it has transparency) from PNG or JPEG bytes."""
+    """An image XObject (with a soft mask if it has transparency) from picture bytes: PNG and JPEG directly; TIFF,
+    BMP, GIF, WebP and unusual PNGs through Pillow (the first frame)."""
     import zlib
+    from .pages import picture_frames
+    data = picture_frames(data)[0]
     if data[:2] == b"\xff\xd8":
         w, h, comps = _jpeg_size(data)
         img = pikepdf.Stream(pdf, data)

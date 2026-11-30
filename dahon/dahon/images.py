@@ -67,7 +67,13 @@ def _uses(pdf) -> dict:
 def _resample(img, size, lossy: bool, quality: int, was_jpeg: bool):
     """(data, filter, colour space) for a picture resampled to `size`."""
     from PIL import Image
-    pim = pikepdf.PdfImage(img).as_pil_image()
+    try:
+        pim = pikepdf.PdfImage(img).as_pil_image(apply_mask=False)
+    except Exception:                                    # noqa: BLE001 - JBIG2 and friends: PDFium decodes them
+        from .redact import _decode_with_pdfium
+        pim = _decode_with_pdfium(img)
+        if pim is None:
+            raise
     if pim.mode not in ("RGB", "L", "CMYK"):
         pim = pim.convert("RGB")
     pim = pim.resize(size, Image.LANCZOS)
@@ -116,7 +122,12 @@ def rewrite_images(doc, dpi_threshold=None, dpi_target=0, quality=0, lossy=True,
         if smask is not None and isinstance(smask, pikepdf.Stream):
             try:
                 from PIL import Image
-                m = pikepdf.PdfImage(smask).as_pil_image().convert("L").resize(size, Image.LANCZOS)
+                try:
+                    m = pikepdf.PdfImage(smask).as_pil_image(apply_mask=False)
+                except Exception:                        # noqa: BLE001
+                    from .redact import _decode_with_pdfium
+                    m = _decode_with_pdfium(smask)
+                m = m.convert("L").resize(size, Image.LANCZOS)
                 smask.write(zlib.compress(m.tobytes(), 9), filter=Name.FlateDecode)
                 for key in ("/DecodeParms", "/Decode", "/Matte"):
                     if key in smask:

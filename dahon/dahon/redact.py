@@ -59,9 +59,37 @@ _STD_ALIASES = (("arial", "Helvetica"), ("helvetica", "Helvetica"), ("times", "T
                 ("courier", "Courier"))
 
 
+_MIXED_CMAPS = ("RKSJ", "EUC", "GBK", "GBpc", "GBT", "B5pc", "ETen", "HKscs", "KSC", "UHC", "Big5", "CNS")
+
+
+def _parse_cmap(data: bytes):
+    """From an embedded CMap: its code space ([(bytes, low, high)]), code -> CID ranges and writing mode."""
+    import re
+    text = data.decode("latin-1", "replace")
+    spaces, ranges = [], []
+    for block in re.findall(r"begincodespacerange(.*?)endcodespacerange", text, re.S):
+        for lo, hi in re.findall(r"<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>", block):
+            spaces.append((len(lo) // 2, int(lo, 16), int(hi, 16)))
+    for block in re.findall(r"begincidrange(.*?)endcidrange", text, re.S):
+        for lo, hi, cid in re.findall(r"<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*(\d+)", block):
+            ranges.append((int(lo, 16), int(hi, 16), int(cid)))
+    for block in re.findall(r"begincidchar(.*?)endcidchar", text, re.S):
+        for code, cid in re.findall(r"<([0-9A-Fa-f]+)>\s*(\d+)", block):
+            ranges.append((int(code, 16), int(code, 16), int(cid)))
+    vertical = bool(re.search(r"/WMode\s+1", text))
+    return spaces, ranges, vertical
+
+
 class _FontInfo:
     def __init__(self, f):
         self.two_byte = False
+        self.spaces: list = []                           # code space of a composite font's CMap (bytes, lo, hi)
+        self.mixed = False                               # 1- and 2-byte codes, told apart by the first byte
+        self.sjis = False
+        self.cid_ranges: list = []                       # code -> CID, from an embedded CMap (else CID = code)
+        self.vertical = False
+        self.w2: dict = {}                               # vertical metrics: CID -> (w1, vx, vy), text space
+        self.dw2 = (0.88, -1.0)
         self.type3 = False
         self.widths: dict[int, float] = {}
         self.default = 0.0
@@ -74,8 +102,43 @@ class _FontInfo:
         desc = f.get("/FontDescriptor")
         if sub == "/Type0":
             self.two_byte = True
+            enc = f.get("/Encoding")
+            if isinstance(enc, pikepdf.Stream):          # an embedded CMap
+                try:
+                    self.spaces, self.cid_ranges, self.vertical = _parse_cmap(enc.read_bytes())
+                except pikepdf.PdfError:
+                    pass
+                if not self.vertical and int(enc.get("/WMode", 0)) == 1:
+                    self.vertical = True
+            elif enc is not None:                        # a predefined one, by name
+                name = str(enc)
+                self.vertical = name.endswith("-V")
+                self.mixed = any(k in name for k in _MIXED_CMAPS)
+                self.sjis = "RKSJ" in name
             kids = f.get("/DescendantFonts")
             cid = kids[0] if kids is not None and len(kids) else Dictionary()
+            dw2 = cid.get("/DW2")
+            if dw2 is not None and len(dw2) == 2:
+                self.dw2 = (_num(dw2[0]) * 0.001, _num(dw2[1]) * 0.001)
+            w2 = cid.get("/W2")
+            if w2 is not None:
+                items, i = list(w2), 0
+                while i < len(items):
+                    first = int(items[i])
+                    nxt = items[i + 1] if i + 1 < len(items) else None
+                    if isinstance(nxt, Array):
+                        vals = [_num(v) * 0.001 for v in nxt]
+                        for k in range(len(vals) // 3):
+                            self.w2[first + k] = tuple(vals[3 * k:3 * k + 3])
+                        i += 2
+                    elif i + 4 < len(items):
+                        last = int(items[i + 1])
+                        trip = tuple(_num(v) * 0.001 for v in items[i + 2:i + 5])
+                        for c in range(first, min(last, first + 70000) + 1):
+                            self.w2[c] = trip
+                        i += 5
+                    else:
+                        break
             desc = cid.get("/FontDescriptor")
             self.default = _num(cid.get("/DW", 1000)) * 0.001
             w = cid.get("/W")
@@ -132,14 +195,55 @@ class _FontInfo:
                 pass
 
     def codes(self, data: bytes) -> list[tuple[int, bytes]]:
+        if self.spaces:                                  # the CMap's own code space: 1 to 4 bytes a code
+            out, i = [], 0
+            while i < len(data):
+                for n in (1, 2, 3, 4):
+                    if i + n > len(data):
+                        break
+                    c = int.from_bytes(data[i:i + n], "big")
+                    if any(ln == n and lo <= c <= hi for ln, lo, hi in self.spaces):
+                        out.append((c, data[i:i + n]))
+                        i += n
+                        break
+                else:
+                    n = min(2, len(data) - i)            # not in the code space: the usual two bytes
+                    out.append((int.from_bytes(data[i:i + n], "big"), data[i:i + n]))
+                    i += n
+            return out
+        if self.mixed:                                   # Shift-JIS, EUC, GBK, Big5 ...: ASCII bytes stand alone
+            out, i = [], 0
+            while i < len(data):
+                b = data[i]
+                single = b < 0x80 or (self.sjis and 0xA1 <= b <= 0xDF)   # half-width katakana
+                if single or i + 1 >= len(data):
+                    out.append((b, data[i:i + 1]))
+                    i += 1
+                else:
+                    out.append(((b << 8) | data[i + 1], data[i:i + 2]))
+                    i += 2
+            return out
         if self.two_byte:
             if len(data) % 2:
                 data += b"\0"
             return [((data[i] << 8) | data[i + 1], data[i:i + 2]) for i in range(0, len(data), 2)]
         return [(b, bytes((b,))) for b in data]
 
+    def cid(self, code: int) -> int:
+        for lo, hi, base in self.cid_ranges:
+            if lo <= code <= hi:
+                return base + code - lo
+        return code
+
     def width(self, code: int) -> float:
-        return self.widths.get(code, self.default)
+        return self.widths.get(self.cid(code) if self.cid_ranges else code, self.default)
+
+    def vmetrics(self, code: int) -> tuple:
+        """Vertical writing: (w1 the downward advance, vx, vy the glyph's origin), text space units."""
+        c = self.cid(code) if self.cid_ranges else code
+        if c in self.w2:
+            return self.w2[c]
+        return (self.dw2[1], self.width(code) / 2, self.dw2[0])
 
 
 # ------------------------------------------------------------------ the page's drawing, read and rewritten
@@ -340,7 +444,8 @@ class _Rewriter:
                     n = _num(it)
                 except (TypeError, ValueError):
                     continue
-                tm = _mul((1, 0, 0, 1, -n / 1000.0 * fs * th, 0), tm)
+                tm = _mul((1, 0, 0, 1, 0, -n / 1000.0 * fs) if fi.vertical else
+                          (1, 0, 0, 1, -n / 1000.0 * fs * th, 0), tm)
                 if run:
                     out.append(pikepdf.String(bytes(run)))
                     run = bytearray()
@@ -350,11 +455,17 @@ class _Rewriter:
             for code, raw in fi.codes(data):
                 w = fi.width(code)
                 ws = st.tw if (len(raw) == 1 and code == 32) else 0.0
-                adv = (w * fs + st.tc + ws) * th
+                if fi.vertical:                          # top to bottom: the advance is w1 (downwards)
+                    w1, vx, vy = fi.vmetrics(code)
+                    step = w1 * fs + st.tc + ws
+                    cxy = (-vx + w / 2, mid_y - vy)      # the glyph is hung from its vertical origin (vx, vy)
+                else:
+                    step = w * fs + st.tc + ws
+                    cxy = (w / 2, mid_y)
                 kill = False
                 if self.text != TEXT_NONE and fs:
                     trm = _mul(_mul(trm_base, tm), st.ctm)
-                    cx, cy = _apply(trm, w / 2, mid_y)          # the character's middle, on the page
+                    cx, cy = _apply(trm, *cxy)                  # the character's middle, on the page
                     kill = _covered(self.rects, cx, cy)
                 if kill:
                     removed = True
@@ -362,10 +473,10 @@ class _Rewriter:
                     if run:
                         out.append(pikepdf.String(bytes(run)))
                         run = bytearray()
-                    out.append(-(w * fs + st.tc + ws) * 1000.0 / fs)
+                    out.append(-step * 1000.0 / fs)
                 else:
                     run += raw
-                tm = _mul((1, 0, 0, 1, adv, 0), tm)
+                tm = _mul((1, 0, 0, 1, 0, step) if fi.vertical else (1, 0, 0, 1, step * th, 0), tm)
         if run:
             out.append(pikepdf.String(bytes(run)))
         if not removed:
@@ -398,11 +509,19 @@ class _Rewriter:
         inv = _inv(ctm)
         if inv is None:
             return None
-        try:
-            from PIL import ImageDraw
-            pim = pikepdf.PdfImage(img).as_pil_image()
-        except Exception:                                # noqa: BLE001 - a picture Dahon can't decode: removed
-            return "drop"
+        from PIL import ImageDraw
+        stencil = bool(img.get("/ImageMask", False))
+        one_bit = stencil or int(img.get("/BitsPerComponent", 8)) == 1
+        pim = None
+        if not stencil:
+            try:
+                pim = pikepdf.PdfImage(img).as_pil_image(apply_mask=False)
+            except Exception:                            # noqa: BLE001 - JBIG2 and friends: PDFium decodes them
+                pim = None
+        if pim is None:
+            pim = _decode_with_pdfium(img)
+            if pim is None:
+                return "drop"                            # can't be read at all: nothing of it may stay
         w, h = pim.size
         if pim.mode not in ("RGB", "L", "CMYK", "1"):
             pim = pim.convert("RGB")
@@ -417,22 +536,81 @@ class _Rewriter:
             if px0 < px1 and py0 < py1:
                 fill = {"L": 255, "CMYK": (0, 0, 0, 0)}.get(pim.mode, (255, 255, 255))
                 draw.rectangle([px0, py0, px1 - 1, py1 - 1], fill=fill)
-        cs = {"RGB": Name.DeviceRGB, "L": Name.DeviceGray, "CMYK": Name.DeviceCMYK}[pim.mode]
-        jpeg = "/DCTDecode" in str(img.get("/Filter", ""))
-        if jpeg:
-            buf = io.BytesIO()
-            pim.save(buf, "JPEG", quality=92)
-            new = pikepdf.Stream(self.pdf, buf.getvalue())
-            new.Filter = Name.DCTDecode
+        new_obj = pikepdf.Stream(self.pdf, b"")
+        if one_bit:                                      # black and white stays one bit a pixel (scans stay small)
+            bw = pim.convert("L").point(lambda v: 255 if v >= 128 else 0).convert("1")
+            new_obj.write(zlib.compress(bw.tobytes(), 9), filter=Name.FlateDecode)
+            new_obj.BitsPerComponent = 1
+            if stencil:                                  # a stencil: 0 = painted, as drawn (black)
+                new_obj.ImageMask = True
+            else:
+                new_obj.ColorSpace = Name.DeviceGray
         else:
-            new = pikepdf.Stream(self.pdf, zlib.compress(pim.tobytes(), 6))
-            new.Filter = Name.FlateDecode
-        new.Type, new.Subtype, new.Width, new.Height = Name.XObject, Name.Image, w, h
-        new.ColorSpace, new.BitsPerComponent = cs, 8
-        for k in ("/SMask", "/Interpolate", "/Intent"):
+            cs = {"RGB": Name.DeviceRGB, "L": Name.DeviceGray, "CMYK": Name.DeviceCMYK}[pim.mode]
+            if "/DCTDecode" in str(img.get("/Filter", "")):
+                buf = io.BytesIO()
+                pim.save(buf, "JPEG", quality=92)
+                new_obj.write(buf.getvalue(), filter=Name.DCTDecode)
+            else:
+                new_obj.write(zlib.compress(pim.tobytes(), 6), filter=Name.FlateDecode)
+            new_obj.ColorSpace, new_obj.BitsPerComponent = cs, 8
+        new_obj.Type, new_obj.Subtype, new_obj.Width, new_obj.Height = Name.XObject, Name.Image, w, h
+        for k in ("/Interpolate", "/Intent", "/Decode") if one_bit else ("/Interpolate", "/Intent"):
             if k in img:
-                new[k] = img[k]
-        return self.pdf.make_indirect(new)
+                new_obj[k] = img[k]
+        smask = img.get("/SMask")
+        if isinstance(smask, pikepdf.Stream):
+            # the picture's transparency: scanned books (mixed raster) keep the shapes of the text in it,
+            # so it's blanked under the mark too (made fully transparent there)
+            m = self._blank_mask(smask, inv, hits)
+            new_obj.SMask = m if m is not None else smask
+        mask = img.get("/Mask")
+        if isinstance(mask, pikepdf.Stream):
+            m = self._blank_mask(mask, inv, hits, stencil=True)
+            if m is not None:
+                new_obj.Mask = m
+        elif mask is not None:
+            new_obj.Mask = mask                          # colour-key masking: kept
+        return self.pdf.make_indirect(new_obj)
+
+    def _blank_mask(self, mask, inv, hits, stencil=False):
+        """A copy of a transparency mask with the marked area see-through, or None if it can't be read."""
+        from PIL import ImageDraw
+        try:
+            if stencil:
+                raise ValueError
+            m = pikepdf.PdfImage(mask).as_pil_image(apply_mask=False).convert("L")
+        except Exception:                                # noqa: BLE001 - JBIG2 masks and stencils: PDFium
+            m = _decode_with_pdfium(mask)
+            if m is None:
+                return None
+            m = m.convert("L")
+        mw, mh = m.size
+        draw = ImageDraw.Draw(m)
+        # a soft mask: 0 = see-through; an explicit (stencil) mask as PDFium drew it: black = shown, white = hidden
+        clear = 255 if stencil else 0
+        for r in hits:
+            corners = [_apply(inv, x, y) for x, y in ((r[0], r[1]), (r[2], r[1]), (r[0], r[3]), (r[2], r[3]))]
+            u0, v0, u1, v1 = _bbox_of(corners)
+            x0, x1 = max(0, int(u0 * mw)), min(mw, int(u1 * mw + 0.999))
+            y0, y1 = max(0, int((1 - v1) * mh)), min(mh, int((1 - v0) * mh + 0.999))
+            if x0 < x1 and y0 < y1:
+                draw.rectangle([x0, y0, x1 - 1, y1 - 1], fill=clear)
+        out = pikepdf.Stream(self.pdf, b"")
+        if stencil:
+            # written as a stencil the PDF way round: sample 1 = hidden ("masked out")
+            bits = m.point(lambda v: 255 if v >= 128 else 0).convert("1")
+            out.write(zlib.compress(bits.tobytes(), 9), filter=Name.FlateDecode)
+            out.ImageMask, out.BitsPerComponent = True, 1   # Pillow's 1 (white) = hidden, as the PDF default reads it
+        elif int(mask.get("/BitsPerComponent", 8)) == 1:
+            bits = m.point(lambda v: 255 if v >= 128 else 0).convert("1")
+            out.write(zlib.compress(bits.tobytes(), 9), filter=Name.FlateDecode)
+            out.ColorSpace, out.BitsPerComponent = Name.DeviceGray, 1
+        else:
+            out.write(zlib.compress(m.tobytes(), 6), filter=Name.FlateDecode)
+            out.ColorSpace, out.BitsPerComponent = Name.DeviceGray, 8
+        out.Type, out.Subtype, out.Width, out.Height = Name.XObject, Name.Image, mw, mh
+        return self.pdf.make_indirect(out)
 
     # -- forms: their own drawing, rewritten into a copy
     def _form(self, form, ctm, outer_res):
@@ -463,6 +641,35 @@ class _Rewriter:
             r.XObject = xo
             copy.Resources = r
         return self.pdf.make_indirect(copy)
+
+
+def _decode_with_pdfium(img):
+    """A picture pikepdf / Pillow can't decode (JBIG2, unusual filters, stencil masks), drawn by PDFium alone on a
+    page of exactly its pixel size: its pixels, as a Pillow image (L or RGB), or None."""
+    import pypdfium2 as pdfium
+    w, h = int(img.get("/Width", 0)), int(img.get("/Height", 0))
+    if w <= 0 or h <= 0 or w * h > 400_000_000:
+        return None
+    mini = pikepdf.new()
+    copy = mini.copy_foreign(img)
+    for k in ("/SMask", "/Mask"):                       # the picture alone: its masks are handled apart
+        if k in copy:
+            del copy[k]
+    page = mini.make_indirect(Dictionary(Type=Name.Page, MediaBox=Array([0, 0, w, h]),
+                                         Contents=mini.make_stream(f"q 0 g {w} 0 0 {h} 0 0 cm /I Do Q".encode()),
+                                         Resources=Dictionary(XObject=Dictionary(I=copy))))
+    mini.pages.append(pikepdf.Page(page))
+    buf = io.BytesIO()
+    mini.save(buf)
+    try:
+        doc = pdfium.PdfDocument(buf.getvalue())
+        bmp = doc[0].render(scale=1, no_smoothimage=True, no_smoothpath=True, grayscale=bool(img.get("/ImageMask")) or
+                            str(img.get("/ColorSpace", "")) == "/DeviceGray" or int(img.get("/BitsPerComponent", 8)) == 1)
+        pim = bmp.to_pil()
+        doc.close()
+    except Exception:                                    # noqa: BLE001
+        return None
+    return pim.convert("L") if pim.mode in ("1", "L") else pim.convert("RGB")
 
 
 # ------------------------------------------------------------------ the page-level calls
