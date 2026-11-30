@@ -35,6 +35,7 @@ A fast, free PDF reader and editor for Windows and Linux. It's built on MuPDF, w
 - Page numbers, watermark, flatten annotations/forms
 - Password protect (AES-256 with permissions) or remove a password
 - Save a compressed copy, downsample images, export text or page images, print
+- **Recognise Text (OCR)** (Document menu, Ctrl+Shift+R): scanned pages get an invisible text layer where the words appear, so the page looks the same but you can select, search, copy and highlight its text (and the library, Gisa and Sulat can read it). Recognition runs in the background and is one undo step. Needs Tesseract's language files: `sudo pacman -S tesseract tesseract-data-eng` (Filipino: `tesseract-data-fil`); on Ubuntu `sudo apt install tesseract-ocr tesseract-ocr-eng`; on Windows the [UB Mannheim installer](https://github.com/UB-Mannheim/tesseract). From a terminal: `python -m pagbabasa ocr scan.pdf [-o out.pdf] [--lang eng+fil] [--all]`.
 - Edit document properties (title, author…)
 
 **Notes & research**
@@ -186,7 +187,7 @@ Help → Keyboard Shortcuts lists them all.
 - **Edit Text** keeps the line's look by default, using the closest built-in font (Helvetica, Times or Courier, with bold and italic). Pick any installed font in the style bar to change it.
 - **Redact** really deletes text and images under the box. **Whiteout** only covers them.
 - Digital (certificate) signatures aren't supported yet. Sign places a signature image.
-- No OCR yet. It's planned via Tesseract.
+- OCR takes about 2-5 seconds per page on a desktop CPU. It recognises printed text; handwriting comes out poorly.
 - Background rendering needs Pagbabasa to run from Python (`python -m pagbabasa`, run.bat, the ecosystem launchers). The packaged `.exe` renders every page in the main window, so very heavy scans are slower there. Set `PAGBABASA_NO_WORKERS=1` to turn background rendering off.
 - Undo keeps whole-file copies (up to 30 steps or 250 MB). On big scanned books each edit takes about 0.2 s to record.
 

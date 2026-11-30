@@ -225,6 +225,8 @@ class MainWindow(QMainWindow):
         self.a_protect = self.act("Password Protect…", g(self.protect))
         self.a_unprotect = self.act("Remove Password", g(self.unprotect))
         self.a_compress_imgs = self.act("Downsample Images (smaller file)", g(self.downsample))
+        self.a_ocr = self.act("Recognise Text (OCR)…", g(self.ocr_dialog), "Ctrl+Shift+R",
+                              "Make scanned pages searchable and selectable: adds an invisible text layer")
         self.a_signature = self.act("Change My Signature…", lambda: SignatureDialog(self).exec())
 
         self.a_about = self.act("About Pagbabasa", self.about)
@@ -293,6 +295,8 @@ class MainWindow(QMainWindow):
         d.addActions([self.a_merge, self.a_split, self.a_insert, self.a_rot_all])
         d.addSeparator()
         d.addActions([self.a_numbers, self.a_watermark, self.a_flatten])
+        d.addSeparator()
+        d.addAction(self.a_ocr)
         d.addSeparator()
         d.addActions([self.a_protect, self.a_unprotect, self.a_compress_imgs])
         h = mb.addMenu("&Help")
@@ -866,6 +870,143 @@ class MainWindow(QMainWindow):
             else:
                 self.statusBar().showMessage("Images downsampled. Save to keep.", 6000)
 
+    # ================= text recognition =================
+    def ocr_dialog(self):
+        from PySide6.QtWidgets import QDialog, QDialogButtonBox, QFormLayout
+        from . import ocr
+        m, v = self.model(), self.view()
+        if not m:
+            return
+        td = ocr.tessdata()
+        langs = ocr.languages(td)
+        if not td or not langs:
+            QMessageBox.information(self, "Recognise Text", ocr.INSTALL_HELP)
+            return
+        scans = ocr.scanned_pages(m.doc)
+        here = v.current_page if v else 0
+        dlg = QDialog(self)
+        dlg.setWindowTitle("Recognise Text (OCR)")
+        form = QFormLayout(dlg)
+        scope = QComboBox()
+        choices = []
+        if scans:
+            choices.append((f"Pages without text ({len(scans)} of {m.page_count})", scans))
+        choices += [(f"This page ({here + 1})", [here]), (f"Every page ({m.page_count})", list(range(m.page_count)))]
+        for label, _ in choices:
+            scope.addItem(label)
+        lang = QComboBox()
+        lang.setEditable(True)
+        default = ocr.default_language(langs)
+        lang.addItems([default] + [l for l in langs if l != default])
+        form.addRow("Pages:", scope)
+        form.addRow("Language:", lang)
+        hint = QLabel("Adds an invisible text layer: the pages look the same, but their text becomes selectable "
+                      "and searchable. About 2-5 seconds per page.")
+        hint.setWordWrap(True)
+        form.addRow(hint)
+        box = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        box.button(QDialogButtonBox.Ok).setText("Recognise")
+        box.accepted.connect(dlg.accept)
+        box.rejected.connect(dlg.reject)
+        form.addRow(box)
+        if not dlg.exec():
+            return
+        language = lang.currentText().strip() or default
+        err = ocr.check_language(language, langs)
+        if err:
+            QMessageBox.warning(self, "Recognise Text", err)
+            return
+        self.run_ocr(m, choices[scope.currentIndex()][1], language)
+
+    def run_ocr(self, m, pages, language):
+        """Recognise in a background process (the window stays responsive), then add all pages as one undo step."""
+        import json
+        from PySide6.QtCore import QProcess, QProcessEnvironment
+        from . import ocr
+        from .render import _python, workers_supported
+        progress = QProgressDialog("Recognising text…", "Cancel", 0, len(pages), self)
+        progress.setWindowModality(Qt.WindowModal)     # no edits to this document while it runs
+        progress.setMinimumDuration(0)
+        progress.setValue(0)
+        results, errors = {}, []
+        state = {"over": False}       # finished, cancelled or failed: later signals are ignored
+
+        def finish():
+            if state["over"]:
+                return
+            state["over"] = True
+            progress.close()
+            if not results:
+                QMessageBox.warning(self, "Recognise Text", "No text was recognised."
+                                    + (f"\n\n{errors[0]}" if errors else ""))
+                return
+            n = m.edit(lambda d: ocr.apply(d, results), pages=results.keys())
+            msg = f"Recognised {n} words on {len(results)} page(s). Save to keep."
+            if errors:
+                msg += f" {len(errors)} page(s) failed."
+            self.statusBar().showMessage(msg, 10000)
+
+        if not workers_supported():          # frozen builds: page by page in this process
+            td = ocr.tessdata()
+            for i, p in enumerate(pages):
+                if progress.wasCanceled():
+                    return
+                try:
+                    results[p] = ocr.recognise(m.doc[p], language, ocr.DPI, td)
+                except Exception as e:  # noqa: BLE001
+                    errors.append(f"page {p + 1}: {e}")
+                progress.setValue(i + 1)
+                QApplication.processEvents()
+            finish()
+            return
+
+        proc = QProcess(self)
+        env = QProcessEnvironment.systemEnvironment()
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        env.insert("PYTHONPATH", root + os.pathsep + env.value("PYTHONPATH", ""))
+        proc.setProcessEnvironment(env)
+        buf = {"out": b""}
+
+        def read():
+            buf["out"] += bytes(proc.readAllStandardOutput())
+            *lines, buf["out"] = buf["out"].split(b"\n")
+            for line in lines:
+                try:
+                    msg = json.loads(line)
+                except ValueError:
+                    continue
+                if "page" in msg:
+                    if "words" in msg:
+                        results[msg["page"]] = [tuple(w) for w in msg["words"]]
+                    else:
+                        errors.append(f"page {msg['page'] + 1}: {msg.get('error')}")
+                    progress.setValue(len(results) + len(errors))
+                    progress.setLabelText(f"Recognising text… {len(results) + len(errors)} of {len(pages)} pages")
+                elif msg.get("done"):
+                    finish()
+
+        def failed(*_):
+            if state["over"]:
+                return
+            state["over"] = True
+            progress.close()
+            err = bytes(proc.readAllStandardError()).decode(errors="replace").strip().splitlines()
+            QMessageBox.warning(self, "Recognise Text", "Text recognition stopped."
+                                + (f"\n\n{err[-1]}" if err else ""))
+
+        def cancel():
+            state["over"] = True
+            proc.kill()
+
+        proc.readyReadStandardOutput.connect(read)
+        proc.finished.connect(lambda code, _st: failed() if code else None)
+        proc.errorOccurred.connect(failed)
+        progress.canceled.connect(cancel)
+        proc.start(_python(), ["-m", "pagbabasa.ocr", "--worker", "--lang", language, "--dpi", str(ocr.DPI)]
+                   + [str(p) for p in pages])
+        proc.write(m.current_bytes())     # the document goes through the pipe; nothing is written to disk
+        proc.closeWriteChannel()
+
     def export_notes(self):
         from .notes_export import export_note
         path = export_note(self, self.model(), self.settings)
@@ -1188,6 +1329,9 @@ QStatusBar::item { border: none; }
 
 
 def main():
+    if len(sys.argv) > 1 and sys.argv[1] == "ocr":      # pagbabasa ocr scan.pdf: no window
+        from .ocr import cli
+        sys.exit(cli(sys.argv[2:]))
     if sys.platform.startswith("linux"):
         os.environ.setdefault("QT_QPA_PLATFORM", "wayland;xcb")
     app = QApplication(sys.argv)
