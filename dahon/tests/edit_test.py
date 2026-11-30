@@ -253,5 +253,123 @@ qa = next(x for x in qp.annots() if x.type[1] == "Square")
 check(abs(qa.rect.x0 - 49) < 0.01 and abs(qa.rect.y1 - 171) < 0.01,          # the outline's rect + 1 pt, as PyMuPDF
       f"rotated page: PyMuPDF reads the rect {qa.rect}")
 
+# ---- 7. text boxes and image stamps, made the way Kulo makes them (annots.add_text_box / restyle_text)
+def png_bytes():
+    pm = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 40, 30), True)
+    pm.set_rect(pm.irect, (30, 90, 200, 255))
+    pm.set_rect(pymupdf.IRect(0, 0, 20, 30), (220, 40, 40, 128))      # left half half see-through
+    return pm.tobytes("png")
+
+
+STYLE = "font-family:Helvetica; font-weight:bold; font-style:normal; font-size:14pt; color:#cc0000"
+STYLE2 = "font-family:Times; font-weight:normal; font-style:italic; font-size:16pt; color:#1040a0"
+TEXT = "Kulo text box\nsecond line"
+
+
+def make_boxes(page, lib, rot=0):
+    out = []
+    a = page.add_freetext_annot((50, 120, 200, 170), TEXT, richtext=True, style=STYLE,
+                                fill_color=(1, 1, 0.8), rotate=rot)
+    a.set_info(content=TEXT)
+    a.update()
+    out.append(("text box, bold, filled", a))
+    b = page.add_freetext_annot((220, 120, 380, 170), "plain box", richtext=True, style=STYLE2, rotate=rot)
+    b.set_info(content="plain box")
+    b.set_opacity(0.7)
+    b.update()
+    out.append(("text box, italic, 70%", b))
+    s = page.add_stamp_annot((60, 260, 180, 350), stamp=png_bytes())
+    out.append(("image stamp", s))
+    return out
+
+
+bsrc = os.path.join(TMP, "boxes.pdf")
+base_pdf(bsrc)
+rdoc = pymupdf.open(bsrc)
+rdocp = rdoc[0]
+rbox = make_boxes(rdocp, pymupdf)
+rb_path = os.path.join(TMP, "boxes_pymupdf.pdf")
+rdoc.save(rb_path)
+bd = dahon.open(bsrc)
+bp = bd[0]
+mbox = make_boxes(bp, dahon)
+mb_path = os.path.join(TMP, "boxes_dahon.pdf")
+bd.save(mb_path)
+
+# read back by PyMuPDF the way Kulo reads a text box
+rd2 = pymupdf.open(mb_path)
+rd2p = rd2[0]
+got = {a.type[1] + ":" + a.info.get("content", ""): a for a in rd2p.annots()}
+for label, a in rbox:
+    key = a.type[1] + ":" + a.info.get("content", "")
+    m = got.get(key)
+    if m is None:
+        check(False, f"{label}: PyMuPDF doesn't find it ({key})")
+        continue
+    ok = abs(m.opacity - a.opacity) < 0.01 and max(abs(u - v) for u, v in zip(m.rect, a.rect)) < 0.5
+    if a.type[1] == "FreeText":
+        ds_m, ds_r = rd2.xref_get_key(m.xref, "DS"), rdoc.xref_get_key(a.xref, "DS")
+        fill_m, fill_r = m.colors.get("fill") or [], a.colors.get("fill") or []
+        ok = ok and ds_m == ds_r and np.allclose(fill_m or [0], fill_r or [0], atol=0.01) and \
+            rd2.xref_get_key(m.xref, "RC")[0] == "string"
+    check(ok, f"{label}: PyMuPDF reads the same rect {m.rect}, opacity {m.opacity:.2f} (and style, fill, rich text)")
+
+# looks the same (the text is drawn by each library's own copy of the font: allow a little more)
+lm = arr(dahon.open(mb_path)[0].get_pixmap(dpi=144))
+lr = arr(dahon.open(rb_path)[0].get_pixmap(dpi=144))
+for label, a in mbox:
+    r = a.rect
+    y0, y1, x0, x1 = int(r.y0 * 2), int(r.y1 * 2) + 1, int(r.x0 * 2), int(r.x1 * 2) + 1
+    mm, oo = blocks_diff(lm[y0:y1, x0:x1], lr[y0:y1, x0:x1])
+    check(mm < 8.0 and oo < 0.08, f"{label}: looks like PyMuPDF's (block mean diff {mm:.2f}, {oo:.1%} blocks off)")
+
+# Kulo's restyle: xref_get_key / xref_set_key / get_pdf_str, then update
+tb = mbox[0][1]
+kind, ds = bd.xref_get_key(tb.xref, "DS")
+check(kind == "string" and ds == STYLE, f"xref_get_key DS -> {kind}: {ds[:40]}...")
+check(bd.xref_get_key(tb.xref, "Nope") == ("null", "null"), "xref_get_key on a missing key -> null")
+check(bd.xref_get_key(tb.xref, "RD")[0] == "array", "xref_get_key RD -> array")
+bd.xref_set_key(tb.xref, "DS", dahon.get_pdf_str(STYLE2))
+tb.set_info(content="Restyled – naïve")
+tb.update()
+p3 = os.path.join(TMP, "restyled.pdf")
+bd.save(p3)
+rr = pymupdf.open(p3)
+rrp = rr[0]
+ra = next(a for a in rrp.annots() if a.xref == tb.xref)
+check(rr.xref_get_key(ra.xref, "DS")[1] == STYLE2 and ra.info["content"] == "Restyled – naïve",
+      "restyled box: PyMuPDF reads the new style and words")
+words = " ".join(w[4] for w in pymupdf.open(p3)[0].get_text("words"))
+src_obj = bd.xref_object(tb.xref)
+check("/FreeText" in src_obj and "/DS" in src_obj, "xref_object gives the object's source")
+
+# drawn alone and composed = the page drawing (Kulo's previews), straight and on a turned page
+for rot in (0, 90):
+    path = os.path.join(TMP, f"boxes_rot{rot}.pdf")
+    base_pdf(path, rotation=rot)
+    xd = dahon.open(path)
+    xp = xd[0]
+    made = make_boxes(xp, dahon, rot=rot)
+    full = arr(xp.get_pixmap(matrix=dahon.Matrix(2, 2)))
+    comp = arr(xp.get_pixmap(matrix=dahon.Matrix(2, 2), annots=False))
+    for _, a in made:
+        ov = a.get_pixmap(matrix=dahon.Matrix(2, 2))
+        o = arr(ov)
+        rgb, al = o[..., :3], o[..., 3:4] / 255.0
+        region = comp[ov.y:ov.y + ov.height, ov.x:ov.x + ov.width]
+        region[:] = rgb * al + region * (1 - al)
+    d = np.abs(full - comp)
+    check(d.max() <= 3, f"rotation {rot}: text boxes and stamp drawn alone and composed = the page drawing "
+                        f"(largest difference {d.max():.0f})")
+    if rot:
+        ref90 = pymupdf.open(path)
+        r90p = ref90[0]
+        make_boxes(r90p, pymupdf, rot=rot)
+        p90 = os.path.join(TMP, "boxes_rot90_ref.pdf")
+        ref90.save(p90)
+        a1 = arr(dahon.open(p90)[0].get_pixmap(dpi=144))
+        mean, off = blocks_diff(full, a1)
+        check(mean < 2.0 and off < 0.03, f"rotation 90: looks like PyMuPDF's (block mean diff {mean:.2f}, {off:.1%} off)")
+
 print(f"\n{len(fails)} failed" if fails else "\nALL DAHON EDIT TESTS PASSED")
 sys.exit(1 if fails else 0)

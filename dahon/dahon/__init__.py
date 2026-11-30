@@ -236,6 +236,17 @@ def open(filename=None, stream=None, filetype=None, password=None) -> "Document"
     return Document(filename, stream, filetype, password)
 
 
+def get_pdf_str(s: str) -> str:
+    """`s` as PDF string source (for xref_set_key): (literal) when it fits Latin-1, else <FEFF...> UTF-16 hex."""
+    try:
+        s.encode("latin-1")
+    except UnicodeEncodeError:
+        return "<FEFF" + s.encode("utf-16-be").hex().upper() + ">"
+    out = s.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+    out = out.replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t")
+    return "(" + out + ")"
+
+
 class Document:
     def __init__(self, filename=None, stream=None, filetype=None, password=None):
         if filename is not None and not isinstance(filename, (str, os.PathLike)) and stream is None:
@@ -406,6 +417,49 @@ class Document:
         else:
             res = [i for i, has in zip(pages, res) if has]
         return res
+
+    # -- objects by number (PyMuPDF's xref_* calls; the document becomes editable)
+    def _xref(self, xref: int):
+        return self._editable().pdf.get_object((int(xref), 0))
+
+    def xref_get_key(self, xref: int, key: str) -> tuple[str, str]:
+        """(kind, value) of one key of object `xref`, as PyMuPDF gives it ("string", "name", "array", "null", ...)."""
+        from .edit import obj_kind
+        obj = self._xref(xref)
+        node = obj
+        for part in key.split("/"):                    # "AP/N" walks into sub-dictionaries
+            try:
+                node = node.get("/" + part)
+            except AttributeError:
+                node = None
+            if node is None:
+                return "null", "null"
+        return obj_kind(node)
+
+    def xref_set_key(self, xref: int, key: str, value: str):
+        """Set one key of object `xref` from PDF source text ("(text)", "/Name", "[1 2]", "null", "12 0 R")."""
+        import re
+
+        import pikepdf
+        obj = self._xref(xref)
+        *path, last = key.split("/")
+        for part in path:
+            obj = obj["/" + part]
+        value = value.strip()
+        if value == "null":
+            if ("/" + last) in obj:
+                del obj["/" + last]
+        elif re.fullmatch(r"\d+\s+0\s+R", value):
+            obj["/" + last] = self._xref(int(value.split()[0]))
+        else:
+            obj["/" + last] = pikepdf.Object.parse(value.encode("latin-1"))
+        self._edited()
+
+    def xref_object(self, xref: int, compressed: bool = False, **_ignored) -> str:
+        """Object `xref`'s source (its dictionary, for a stream)."""
+        obj = self._xref(xref)
+        src = obj.unparse(resolved=True) if hasattr(obj, "unparse") else str(obj)
+        return src.decode("latin-1") if isinstance(src, bytes) else src
 
     def _form(self):
         """PDFium's form handle (for drawing form fields), or None when the document has no forms."""
@@ -918,6 +972,55 @@ class Page:
         a.update()
         return a
 
+    def add_freetext_annot(self, rect, text, fontsize=11, fontname="Helv", text_color=None, fill_color=None,
+                           rotate=0, richtext=False, style=None, opacity=1, align=0, **_ignored):
+        """A text box (PyMuPDF's call). The words are drawn in a standard PDF font; with richtext, `style` is the
+        CSS-like /DS (font-family, weight, style, size, color) and `text` may be simple HTML (its text is kept)."""
+        import html
+        import re
+
+        from pikepdf import Array, Name, String
+        from .edit import _DA_NAMES, base14, css, new_annot, parse_style
+        if richtext:
+            st = parse_style(style or "")
+            plain = html.unescape(re.sub(r"<[^>]+>", "", re.sub(r"<br\s*/?>|</p>\s*<p[^>]*>", "\n", text or "")))
+        else:
+            name = (fontname or "Helv").lower()
+            fam = "Times" if name.startswith("ti") else "Courier" if name.startswith("co") else "Helvetica"
+            st = {"family": fam, "bold": name in ("hebo", "tibo", "cobo"), "italic": False, "size": float(fontsize),
+                  "color": tuple(text_color or (0, 0, 0))}
+            plain = text or ""
+        keys = dict(Contents=String(plain), Q=int(align),
+                    DA=String(f"0 0 0 rg /{_DA_NAMES[base14(st['family'], st['bold'], st['italic'])]} "
+                              f"{st['size']:g} Tf"))
+        if richtext:
+            keys["DS"] = String(style if style else css(**st))
+            keys["RC"] = String(text or "")
+        if fill_color:
+            keys["C"] = Array([float(c) for c in fill_color])
+        if rotate:
+            keys["Rotate"] = int(rotate) % 360
+        from pikepdf import Dictionary
+        a = new_annot(self, "FreeText", self._geom().rect_pdf(Rect(rect)), BS=Dictionary(W=0), **keys)
+        if not richtext and text_color:
+            r, g, b = (float(c) for c in text_color)
+            a.obj.DA = String(f"{r:g} {g:g} {b:g} rg /{fontname} {float(fontsize):g} Tf")
+        if opacity is not None and 0 <= opacity < 1:
+            a.set_opacity(opacity)
+        a.update()
+        return a
+
+    def add_stamp_annot(self, rect, stamp=0, **_ignored):
+        """An image stamp (`stamp` = PNG or JPEG bytes) filling `rect`. Text stamps (a number) aren't drawn yet."""
+        from pikepdf import Name, String
+        from .edit import draw_stamp, image_xobject, new_annot
+        if not isinstance(stamp, (bytes, bytearray)):
+            raise NotImplementedError("Dahon draws image stamps only (pass the image's bytes)")
+        a = new_annot(self, "Stamp", self._geom().rect_pdf(Rect(rect)), Name=Name.ImageStamp,
+                      Contents=String("Image Stamp"))
+        draw_stamp(a, image_xobject(self.parent._editable().pdf, bytes(stamp)))
+        return a
+
     def load_annot(self, ident):
         """The annotation with this xref (a number) or name (/NM), or None."""
         from .edit import live_annots
@@ -970,7 +1073,8 @@ class Page:
             clip = Rect(r) & page.rect
             if clip.is_empty:
                 clip = page.rect
-            return page.get_pixmap(matrix=matrix, dpi=dpi, alpha=alpha, clip=clip)
+            return page.get_pixmap(matrix=matrix, dpi=dpi, alpha=alpha, clip=clip,
+                                   _same_glyphs=annot.type[1] in ("FreeText", "Stamp"))
 
     def get_label(self) -> str:
         try:
@@ -1450,7 +1554,7 @@ class Page:
 
     # -- drawing
     def get_pixmap(self, matrix=None, dpi=None, alpha: bool = False, annots: bool = True, clip=None,
-                   colorspace=None, **_ignored) -> "Pixmap":
+                   colorspace=None, _same_glyphs: bool = False, **_ignored) -> "Pixmap":
         """The page drawn as an image, like PyMuPDF's: `matrix` (a scale; Matrix(s, s)) or `dpi`, the page as shown
         (rotation applied), sized like MuPDF sizes it. alpha=True: transparent background, RGBA with straight
         (not premultiplied) alpha, unlike PyMuPDF: Pixmap.premultiplied says so (Qt: QImage.Format_RGBA8888).
@@ -1476,6 +1580,14 @@ class Page:
         else:
             x0, y0, x1, y1 = 0, 0, full_w, full_h
         w, h = max(1, x1 - x0), max(1, y1 - y0)
+        if _same_glyphs and (x0 or y0):
+            # PDFium places glyphs a pixel differently when the drawing is shifted, so text drawn in a clip can
+            # differ from the whole page's: draw from the page's corner and cut the clip out (text previews)
+            whole = self.get_pixmap(matrix=Matrix(s, s), alpha=alpha, annots=annots, clip=Rect(r.x0, r.y0, c.x1, c.y1))
+            n, row = whole.n, w * whole.n
+            samples = b"".join(whole.samples[y * whole.stride + x0 * n:y * whole.stride + x0 * n + row]
+                               for y in range(y0, y0 + h))
+            return Pixmap(w, h, row, n, samples, x0, y0, alpha)
         fmt = _raw.FPDFBitmap_BGRA if alpha else _raw.FPDFBitmap_BGR     # (this PDFium can't make premultiplied)
         bitmap = _raw.FPDFBitmap_CreateEx(w, h, fmt, None, 0)
         if not bitmap:

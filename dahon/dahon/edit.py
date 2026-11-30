@@ -619,3 +619,336 @@ def delete_annot(page, annot: LiveAnnot):
     keep = [r for r in arr if r.objgen not in (target, popup_gen)]
     page._edit_obj().Annots = pdf.make_indirect(Array(keep))
     page.parent._edited()
+
+
+# ------------------------------------------------------------------ text boxes (FreeText), in the standard fonts
+FAMILIES = {"helvetica": "Helvetica", "helv": "Helvetica", "arial": "Helvetica", "sans-serif": "Helvetica",
+            "times": "Times", "times-roman": "Times", "tiro": "Times", "times new roman": "Times", "serif": "Times",
+            "charis": "Times", "charis sil": "Times",            # not a standard PDF font: drawn in Times
+            "courier": "Courier", "cour": "Courier", "courier new": "Courier", "monospace": "Courier"}
+_DA_NAMES = {"Helvetica": "Helv", "Helvetica-Bold": "HeBo", "Helvetica-Oblique": "HeIt",
+             "Helvetica-BoldOblique": "HeBI", "Times-Roman": "TiRo", "Times-Bold": "TiBo", "Times-Italic": "TiIt",
+             "Times-BoldItalic": "TiBI", "Courier": "Cour", "Courier-Bold": "CoBo", "Courier-Oblique": "CoOb",
+             "Courier-BoldOblique": "CoBO"}
+
+
+def base14(family: str, bold: bool = False, italic: bool = False) -> str:
+    """The standard PDF font for a family name and weight/style ("Times", True, False -> "Times-Bold")."""
+    fam = FAMILIES.get((family or "Helvetica").strip().strip("'\"").lower(), "Helvetica")
+    key = (bool(bold), bool(italic))
+    if fam == "Times":
+        return {(False, False): "Times-Roman", (True, False): "Times-Bold", (False, True): "Times-Italic",
+                (True, True): "Times-BoldItalic"}[key]
+    return fam + {(False, False): "", (True, False): "-Bold", (False, True): "-Oblique",
+                  (True, True): "-BoldOblique"}[key]
+
+
+def text_width(text: str, font: str, size: float) -> float:
+    """Width in points of one line of `text` in a standard font."""
+    from ._base14 import WIDTHS
+    w = WIDTHS[font]
+    return sum(w[b - 32] for b in text.encode("cp1252", errors="replace") if b >= 32) * size / 1000.0
+
+
+def parse_style(ds: str) -> dict:
+    """A FreeText /DS style ("font-family:Helvetica; font-weight:bold; font-size:14pt; color:#cc0000")."""
+    import re
+    ds = ds or ""
+    s = {"family": "Helvetica", "bold": False, "italic": False, "size": 12.0, "color": (0.0, 0.0, 0.0)}
+    m = re.search(r"font-family:\s*([^;]+)", ds)
+    if m:
+        s["family"] = m.group(1).split(",")[0].strip().strip("'\"")
+    s["bold"] = bool(re.search(r"font-weight:\s*(bold|[6-9]00)", ds))
+    s["italic"] = bool(re.search(r"font-style:\s*(italic|oblique)", ds))
+    m = re.search(r"font-size:\s*([\d.]+)", ds)
+    if m:
+        s["size"] = float(m.group(1))
+    m = re.search(r"(?<![-\w])color:\s*#([0-9a-fA-F]{6})", ds)
+    if m:
+        h = m.group(1)
+        s["color"] = tuple(int(h[i:i + 2], 16) / 255 for i in (0, 2, 4))
+    return s
+
+
+def _style_of(a) -> dict:
+    """Font, size and colour of a text box: from its rich-text style (/DS) or its plain one (/DA)."""
+    import re
+    ds = a.obj.get("/DS")
+    if ds is not None:
+        return parse_style(str(ds))
+    da = str(a.obj.get("/DA", ""))
+    s = {"family": "Helvetica", "bold": False, "italic": False, "size": 12.0, "color": (0.0, 0.0, 0.0)}
+    m = re.search(r"/([\w-]+)\s+([\d.]+)\s+Tf", da)
+    if m:
+        s["size"] = float(m.group(2))
+        name = m.group(1)
+        font = next((f for f, n in _DA_NAMES.items() if n == name), None)
+        if font is None:
+            low = name.lower()
+            font = "Times-Roman" if low.startswith("ti") else "Courier" if low.startswith("co") else "Helvetica"
+        s["family"] = font.split("-")[0]
+        s["bold"] = "Bold" in font
+        s["italic"] = "Italic" in font or "Oblique" in font
+    m = re.search(r"([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+rg", da)
+    if m:
+        s["color"] = tuple(float(x) for x in m.groups())
+    else:
+        m = re.search(r"([\d.]+)\s+g\b", da)
+        if m:
+            s["color"] = (float(m.group(1)),) * 3
+    return s
+
+
+def wrap(text: str, font: str, size: float, width: float) -> list:
+    """Lines of `text` (its own line breaks kept) wrapped at spaces to fit `width` points."""
+    out = []
+    for para in text.split("\n"):
+        line = ""
+        for w in para.split(" "):
+            trial = w if not line else line + " " + w
+            if line and text_width(trial, font, size) > width + 0.01:
+                out.append(line)
+                line = w
+            else:
+                line = trial
+        out.append(line)
+    return out
+
+
+def _pdf_text(text: str) -> str:
+    """A content-stream string in WinAnsi (cp1252) for a standard font."""
+    b = text.encode("cp1252", errors="replace").decode("latin-1")
+    return "(" + b.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)").replace("\r", "\\r") + ")"
+
+
+def _box_frame(rect, rot: int):
+    """(width, height as the text sees it; matrix from the box's own frame (top left as read, y down) to PDF)."""
+    x0, y0, x1, y1 = rect
+    if rot in (90, 270):
+        bw, bh = y1 - y0, x1 - x0
+    else:
+        bw, bh = x1 - x0, y1 - y0
+    m = {0: (1, 0, 0, -1, x0, y1), 90: (0, 1, 1, 0, x0, y0), 180: (-1, 0, 0, 1, x1, y0),
+         270: (0, -1, -1, 0, x1, y1)}[rot]
+    return bw, bh, m
+
+
+def _draw_freetext(a):
+    """A text box: its fill, then its text wrapped to its width (first baseline 0.9 x size, lines 1.2 x size
+    apart, like MuPDF), in a standard font; turned with the page when /Rotate is set."""
+    st = _style_of(a)
+    font = base14(st["family"], st["bold"], st["italic"])
+    size = st["size"]
+    r = [float(x) for x in a.obj.Rect]
+    rect = (min(r[0], r[2]), min(r[1], r[3]), max(r[0], r[2]), max(r[1], r[3]))
+    x0, y0, x1, y1 = rect
+    rot = int(a.obj.get("/Rotate", 0)) % 360
+    bw, bh, m = _box_frame(rect, rot if rot in (0, 90, 180, 270) else 0)
+    ops = []
+    fill = a.obj.get("/C")
+    box = f"{_f(x0)} {_f(y0)} {_f(x1 - x0)} {_f(y1 - y0)} re"
+    if fill is not None and len(fill):
+        ops.append(_rgb_ops(fill, False) + "\n" + box + " f")
+    ops.append(box + " W n")
+    ops.append(" ".join(_f(v) for v in m) + " cm")
+    ops.append("BT\n/F0 " + _f(size) + " Tf\n" + _rgb_ops(st["color"], False))
+    for k, line in enumerate(wrap(str(a.obj.get("/Contents", "")), font, size, bw)):
+        y = 0.9 * size + k * 1.2 * size
+        if k and y - 0.9 * size > bh:                 # past the bottom of the box
+            break
+        if line:
+            ops.append(f"1 0 0 -1 0 {_f(y)} Tm {_pdf_text(line)} Tj")
+    ops.append("ET")
+    pdf = a.parent.parent._editable().pdf
+    fdict = pdf.make_indirect(Dictionary(Type=Name.Font, Subtype=Name.Type1, BaseFont=Name("/" + font),
+                                         Encoding=Name.WinAnsiEncoding))
+    a.obj.DA = String(f"{_rgb_ops(st['color'], False)} /{_DA_NAMES[font]} {_f(size)} Tf")
+    a.obj.RD = Array([0, 0, 0, 0])
+    if a.obj.get("/BS") is None:
+        a.obj.BS = Dictionary(W=0)
+    a._set_ap(rect, "\n".join(ops), a._gs(), {"/Font": Dictionary({"/F0": fdict})})
+
+
+_DRAW["FreeText"] = _draw_freetext
+
+
+def css(family="Helvetica", bold=False, italic=False, size=12.0, color=(0, 0, 0)) -> str:
+    """A /DS style string, as PyMuPDF writes it."""
+    hexc = "".join(f"{round(max(0.0, min(1.0, float(c))) * 255):02x}" for c in color)
+    return (f"font-family:{family}; font-weight:{'bold' if bold else 'normal'}; "
+            f"font-style:{'italic' if italic else 'normal'}; font-size:{_f(size)}pt; color:#{hexc}")
+
+
+# ------------------------------------------------------------------ image stamps
+def _png(data: bytes) -> tuple:
+    """(width, height, RGB bytes, alpha bytes or None) of an 8-bit, non-interlaced PNG."""
+    import struct
+    import zlib
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        raise ValueError("not a PNG")
+    pos, idat, plte, trns = 8, bytearray(), None, None
+    w = h = ctype = depth = interlace = None
+    while pos + 8 <= len(data):
+        n, tag = struct.unpack(">I4s", data[pos:pos + 8])
+        body = data[pos + 8:pos + 8 + n]
+        pos += 12 + n
+        if tag == b"IHDR":
+            w, h, depth, ctype, _, _, interlace = struct.unpack(">IIBBBBB", body)
+        elif tag == b"PLTE":
+            plte = body
+        elif tag == b"tRNS":
+            trns = body
+        elif tag == b"IDAT":
+            idat += body
+        elif tag == b"IEND":
+            break
+    if depth != 8 or interlace:
+        raise ValueError("only 8-bit, non-interlaced PNGs are supported")
+    bpp = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}[ctype]
+    raw = zlib.decompress(bytes(idat))
+    stride = w * bpp
+    out = bytearray(h * stride)
+    prev = bytearray(stride)
+    p = 0
+    for y in range(h):
+        ft = raw[p]
+        line = bytearray(raw[p + 1:p + 1 + stride])
+        p += 1 + stride
+        if ft == 1:
+            for i in range(bpp, stride):
+                line[i] = (line[i] + line[i - bpp]) & 255
+        elif ft == 2:
+            for i in range(stride):
+                line[i] = (line[i] + prev[i]) & 255
+        elif ft == 3:
+            for i in range(stride):
+                left = line[i - bpp] if i >= bpp else 0
+                line[i] = (line[i] + ((left + prev[i]) >> 1)) & 255
+        elif ft == 4:
+            for i in range(stride):
+                la = line[i - bpp] if i >= bpp else 0
+                up = prev[i]
+                ul = prev[i - bpp] if i >= bpp else 0
+                pa, pb, pc = abs(up - ul), abs(la - ul), abs(la + up - 2 * ul)
+                line[i] = (line[i] + (la if pa <= pb and pa <= pc else up if pb <= pc else ul)) & 255
+        out[y * stride:(y + 1) * stride] = line
+        prev = line
+    n = w * h
+    rgb = bytearray(n * 3)
+    alpha = None
+    if ctype == 6:
+        rgb[0::3], rgb[1::3], rgb[2::3] = out[0::4], out[1::4], out[2::4]
+        alpha = bytes(out[3::4])
+    elif ctype == 2:
+        rgb = out
+    elif ctype in (0, 4):
+        g = out[0::bpp]
+        rgb[0::3] = rgb[1::3] = rgb[2::3] = g
+        if ctype == 4:
+            alpha = bytes(out[1::2])
+    else:                                              # palette
+        pal = [bytes(plte[k * 3:k * 3 + 3]) for k in range(len(plte) // 3)]
+        rgb = bytearray(b"".join(pal[k] for k in out))
+        if trns:
+            alpha = bytes(trns[k] if k < len(trns) else 255 for k in out)
+    return w, h, bytes(rgb), alpha
+
+
+def _jpeg_size(data: bytes) -> tuple:
+    """(width, height, components) from a JPEG's frame header."""
+    import struct
+    pos = 2
+    while pos + 4 <= len(data):
+        if data[pos] != 0xFF:
+            pos += 1
+            continue
+        marker = data[pos + 1]
+        if marker in (0xD8, 0x01, 0xFF) or 0xD0 <= marker <= 0xD7:
+            pos += 1 if marker == 0xFF else 2
+            continue
+        n = struct.unpack(">H", data[pos + 2:pos + 4])[0]
+        if 0xC0 <= marker <= 0xCF and marker not in (0xC4, 0xC8, 0xCC):
+            h, w, comps = struct.unpack(">HHB", data[pos + 5:pos + 10])
+            return w, h, comps
+        pos += 2 + n
+    raise ValueError("not a JPEG with a frame header")
+
+
+def image_xobject(pdf, data: bytes):
+    """An image XObject (with a soft mask if it has transparency) from PNG or JPEG bytes."""
+    import zlib
+    if data[:2] == b"\xff\xd8":
+        w, h, comps = _jpeg_size(data)
+        img = pikepdf.Stream(pdf, data)
+        img.Filter = Name.DCTDecode
+        cs = {1: Name.DeviceGray, 3: Name.DeviceRGB, 4: Name.DeviceCMYK}[comps]
+    else:
+        w, h, rgb, alpha = _png(data)
+        img = pikepdf.Stream(pdf, zlib.compress(rgb, 6))
+        img.Filter = Name.FlateDecode
+        cs = Name.DeviceRGB
+        if alpha is not None and alpha.count(255) != len(alpha):
+            sm = pikepdf.Stream(pdf, zlib.compress(alpha, 6))
+            sm.Type, sm.Subtype, sm.Width, sm.Height = Name.XObject, Name.Image, w, h
+            sm.ColorSpace, sm.BitsPerComponent, sm.Filter = Name.DeviceGray, 8, Name.FlateDecode
+            img.SMask = pdf.make_indirect(sm)
+    img.Type, img.Subtype, img.Width, img.Height = Name.XObject, Name.Image, w, h
+    img.ColorSpace, img.BitsPerComponent = cs, 8
+    return pdf.make_indirect(img)
+
+
+def draw_stamp(a, image_ref):
+    """An image stamp's look: the image filling its rect (BBox is the unit square, as PyMuPDF makes it)."""
+    r = [float(x) for x in a.obj.Rect]
+    rect = (min(r[0], r[2]), min(r[1], r[3]), max(r[0], r[2]), max(r[1], r[3]))
+    pdf = a.parent.parent._editable().pdf
+    res = Dictionary(XObject=Dictionary({"/I": image_ref}))
+    gs = a._gs()
+    if gs:
+        res.ExtGState = Dictionary({"/H": Dictionary(dict(gs))})
+    stream = pikepdf.Stream(pdf, (("q\n/H gs\n" if gs else "q\n") + "/I Do\nQ\n").encode())
+    stream.Type, stream.Subtype = Name.XObject, Name.Form
+    stream.BBox = Array([0, 0, 1, 1])
+    stream.Matrix = Array([1, 0, 0, 1, 0, 0])
+    stream.Resources = res
+    a.obj.AP = Dictionary(N=pdf.make_indirect(stream))
+    a.obj.Rect = Array([float(v) for v in rect])
+
+
+def _draw_image_stamp(a):
+    """Redraw after a move or opacity change: the same image, the new rect."""
+    ap = a.obj.get("/AP")
+    try:
+        image_ref = ap.N.Resources.XObject["/I"]
+    except (AttributeError, KeyError, TypeError):
+        return                                         # some other stamp: its own look is kept
+    draw_stamp(a, image_ref)
+
+
+_DRAW["Stamp"] = _draw_image_stamp
+
+
+# ------------------------------------------------------------------ objects by number (PyMuPDF's xref_* calls)
+def obj_kind(v) -> tuple:
+    """PyMuPDF's (kind, value) for a dictionary value: ("string", text), ("name", "/X"), ("array", "[...]"), ..."""
+    import decimal
+    if v is None:
+        return "null", "null"
+    if isinstance(v, bool):
+        return "bool", "true" if v else "false"
+    if isinstance(v, int):
+        return "int", str(v)
+    if isinstance(v, (float, decimal.Decimal)):
+        return "float", _f(v)
+    if v.is_indirect:
+        return "xref", f"{v.objgen[0]} 0 R"
+    if isinstance(v, String):
+        return "string", str(v)
+    if isinstance(v, Name):
+        return "name", str(v)
+    src = v.unparse().decode("latin-1")
+    if isinstance(v, Array):
+        return "array", src
+    if isinstance(v, Dictionary):
+        return "dict", src
+    return "unknown", src
