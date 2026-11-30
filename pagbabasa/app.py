@@ -40,8 +40,31 @@ class DocumentTab(QSplitter):
         self.model = model
         self.sidebar = Sidebar(model)
         self.view = DocView(model, settings)
+        # a slim bar above the pages, shown when the document looks like a scan (no text to search or select)
+        self.hint = QWidget()
+        self.hint.setObjectName("hintBar")
+        self.hint.setAttribute(Qt.WA_StyledBackground, True)
+        hl = QHBoxLayout(self.hint)
+        hl.setContentsMargins(14, 6, 8, 6)
+        self.hint_text = QLabel()
+        self.hint_text.setObjectName("hintText")
+        self.hint_go = QPushButton("Recognise Text")
+        self.hint_go.setObjectName("hintPrimary")
+        self.hint_no = QToolButton()
+        self.hint_no.setText("Not now")
+        self.hint_no.setObjectName("hintDismiss")
+        hl.addWidget(self.hint_text, 1)
+        hl.addWidget(self.hint_go)
+        hl.addWidget(self.hint_no)
+        self.hint.hide()
+        right = QWidget()
+        rl = QVBoxLayout(right)
+        rl.setContentsMargins(0, 0, 0, 0)
+        rl.setSpacing(0)
+        rl.addWidget(self.hint)
+        rl.addWidget(self.view, 1)
         self.addWidget(self.sidebar)
-        self.addWidget(self.view)
+        self.addWidget(right)
         self.setStretchFactor(1, 1)
         self.setSizes([220, 1000])
         self.sidebar.page_clicked.connect(self.view.go_to_page)
@@ -688,6 +711,42 @@ class MainWindow(QMainWindow):
         v.set_night(self.a_night.isChecked())
         tab.sidebar.setVisible(self.a_sidebar.isChecked())   # F4 applies to every tab, new ones too
         QTimer.singleShot(0, v.relayout)
+        tab.hint_go.clicked.connect(lambda: self._hint_recognise(tab))
+        tab.hint_no.clicked.connect(lambda: self._hint_not_now(tab))
+        QTimer.singleShot(150, lambda: self._check_scan(tab))
+
+    # ---- "this looks like a scan" ----
+    SCAN_SAMPLE = 12
+
+    def _check_scan(self, tab):
+        """Offer text recognition when most of the first pages are images without text. Never runs it by itself."""
+        from . import ocr
+        m = tab.model
+        if m.path and m.path in (self.settings.value("ocr_not_now", [], type=list) or []):
+            return
+        n = min(m.page_count, self.SCAN_SAMPLE)
+        if not n:
+            return
+        try:
+            scans = sum(1 for i in range(n) if ocr.needs_ocr(m.doc[i]))
+        except RuntimeError:      # the tab was closed meanwhile
+            return
+        if scans < max(1, round(n * 0.6)):
+            return
+        whole = "This document" if m.page_count <= n and scans == n else "This looks like a scan: it"
+        tab.hint_text.setText(f"{whole} has pages without text, so they can't be searched or selected yet.")
+        tab.hint.show()
+
+    def _hint_recognise(self, tab):
+        self.tabs.setCurrentWidget(tab)
+        self.ocr_dialog()
+
+    def _hint_not_now(self, tab):
+        tab.hint.hide()
+        if tab.model.path:
+            seen = list(self.settings.value("ocr_not_now", [], type=list) or [])
+            if tab.model.path not in seen:
+                self.settings.setValue("ocr_not_now", (seen + [tab.model.path])[-200:])
 
     def close_tab(self, idx):
         if idx < 0:
@@ -941,6 +1000,9 @@ class MainWindow(QMainWindow):
                                     + (f"\n\n{errors[0]}" if errors else ""))
                 return
             n = m.edit(lambda d: ocr.apply(d, results), pages=results.keys())
+            for i in range(self.tabs.count()):            # the scan hint has done its job
+                if self.tabs.widget(i).model is m:
+                    self.tabs.widget(i).hint.hide()
             msg = f"Recognised {n} words on {len(results)} page(s). Save to keep."
             if errors:
                 msg += f" {len(errors)} page(s) failed."
@@ -1274,17 +1336,17 @@ def apply_theme(app: QApplication, name: str):
         app.setPalette(p)
     t = THEMES["dark" if dark else "light"]
     qss = STYLESHEET
-    for k, v in t.items():
+    for k, v in sorted(t.items(), key=lambda kv: -len(kv[0])):   # @accent_hover before @accent
         qss = qss.replace("@" + k, v)
     app.setStyleSheet(qss)
 
 
 # One small set of colours per theme; the stylesheet below only uses these (and the palette).
 THEMES = {
-    "light": {"accent": "#2a6fdb", "on_soft": "#1a56b8", "soft": "rgba(42, 111, 219, 0.14)",
+    "light": {"accent": "#2a6fdb", "accent_hover": "#1f5cc0", "on_soft": "#1a56b8", "soft": "rgba(42, 111, 219, 0.14)",
               "hover": "rgba(0, 0, 0, 0.06)", "pressed": "rgba(0, 0, 0, 0.11)", "line": "#d3d6dc",
               "muted": "#6b7078", "canvas": "#d9dbe0"},
-    "dark": {"accent": "#3d7eff", "on_soft": "#9dbcff", "soft": "rgba(61, 126, 255, 0.24)",
+    "dark": {"accent": "#3d7eff", "accent_hover": "#2f6be0", "on_soft": "#9dbcff", "soft": "rgba(61, 126, 255, 0.24)",
              "hover": "rgba(255, 255, 255, 0.07)", "pressed": "rgba(255, 255, 255, 0.12)", "line": "#3a3d43",
              "muted": "#9a9ea6", "canvas": "#1e1f22"},
 }
@@ -1320,6 +1382,14 @@ QListWidget#annotList { padding: 0 8px; background: palette(base); }
 QListWidget#annotList::item { padding: 6px 0; border-bottom: 1px solid @line; }
 QTreeWidget::item { padding: 3px 2px; }
 QListWidget#annotList::item:selected, QTreeWidget::item:selected { background: @soft; color: palette(window-text); }
+
+QWidget#hintBar { background: @soft; border-bottom: 1px solid @line; }
+QLabel#hintText { color: @on_soft; }
+QPushButton#hintPrimary { background: @accent; color: white; border: none; border-radius: 6px; padding: 4px 12px;
+                          font-weight: 600; }
+QPushButton#hintPrimary:hover { background: @accent_hover; }
+QToolButton#hintDismiss { border: none; border-radius: 6px; padding: 4px 10px; color: @on_soft; background: transparent; }
+QToolButton#hintDismiss:hover { background: @hover; }
 
 QLabel#emptyTitle { font-size: 17px; font-weight: 600; }
 QLabel#emptyHint { color: @muted; }
