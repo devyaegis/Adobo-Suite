@@ -1,6 +1,0 @@
-[submodule "folio"]
-	path = kulo
-	url = https://github.com/devyaegis/Kulo.git
-[submodule "research-bot"]
-	path = gisa
-	url = https://github.com/devyaegis/Gisa.git
