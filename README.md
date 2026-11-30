@@ -1,6 +1,6 @@
 # Gisa
 
-*Your local research AI. Part of the [Adobo Suite](https://github.com/devyaegis/Adobo). Formerly the Lightweight Research AI Bot.*
+*Your local research AI. Part of the [Adobo Suite](https://github.com/devyaegis/Adobo-Suite). Formerly the Lightweight Research AI Bot.*
 
 Gisa is a local research AI on Ollama (`llama3.2` by default): **research source notes**, a search across them,
 questions answered from one source with page numbers, and PDF → Markdown conversion. Nothing leaves your computer.
@@ -8,7 +8,7 @@ questions answered from one source with page numbers, and PDF → Markdown conve
 ## Install
 
 Gisa needs **Python 3.10+**, **Git** and **[Ollama](https://ollama.com)** (the local AI engine).
-If you use the [Adobo Suite](https://github.com/devyaegis/Adobo), its installer sets Gisa up for you. These steps are for Gisa on its own.
+If you use the [Adobo Suite](https://github.com/devyaegis/Adobo-Suite), its installer sets Gisa up for you. These steps are for Gisa on its own.
 
 ### Windows 10 / 11
 Open **PowerShell**:
@@ -122,6 +122,6 @@ model whenever either changes. `$OLLAMA_HOST`, `$RESEARCH_MODEL` and `$GISA_NUM_
 ## License
 [PolyForm Noncommercial 1.0.0](LICENSE.md). Free to use, study, change and share for personal, study, research and
 other noncommercial purposes. Commercial use needs a written agreement with the author: open an issue at
-[devyaegis/Adobo](https://github.com/devyaegis/Adobo/issues) to ask.
+[devyaegis/Adobo-Suite](https://github.com/devyaegis/Adobo-Suite/issues) to ask.
 
 Gisa uses PyMuPDF/MuPDF, which comes under its own license (AGPL-3.0, or a commercial license from Artifex).
