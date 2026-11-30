@@ -1,6 +1,6 @@
 # Kulo
 
-*Part of the [Adobo Suite](https://github.com/devyaegis/Adobo). Formerly Pagbabasa, before that Adobo, and before that Folio; the code is in the `kulo` Python package.*
+*Part of the [Adobo Suite](https://github.com/devyaegis/Adobo-Suite). Formerly Pagbabasa, before that Adobo, and before that Folio; the code is in the `kulo` Python package.*
 
 A fast, free PDF reader and editor for Windows and Linux. It's built on MuPDF, which renders faster than Adobe and opens instantly. There are no accounts, no ads and no subscription.
 
@@ -194,6 +194,6 @@ Help → Keyboard Shortcuts lists them all.
 ## License
 [PolyForm Noncommercial 1.0.0](LICENSE.md). Free to use, study, change and share for personal, study, research and
 other noncommercial purposes. Commercial use needs a written agreement with the author: open an issue at
-[devyaegis/Adobo](https://github.com/devyaegis/Adobo/issues) to ask.
+[devyaegis/Adobo-Suite](https://github.com/devyaegis/Adobo-Suite/issues) to ask.
 
 Kulo uses PyMuPDF/MuPDF, which comes under its own license (AGPL-3.0, or a commercial license from Artifex).
