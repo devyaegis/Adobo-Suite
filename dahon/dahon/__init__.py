@@ -244,16 +244,72 @@ class Document:
         if stream is None and not os.path.isfile(src):
             raise FileNotFoundError(f"no such file: '{src}'")
         try:
-            self._pdf = _pdfium.PdfDocument(src, password=password)
-            if _raw.FPDF_GetFormType(self._pdf.raw) != _raw.FORMTYPE_NONE:
-                self._pdf.init_forms()                 # form fields are drawn by PDFium's form layer, which must
-                                                       # exist before any page is loaded
+            self._pdfium = self._open_pdfium(src, password)
         except _pdfium.PdfiumError as e:
             raise FileDataError(f"cannot open {'document' if stream is not None else src!r}: {e}") from e
         self._src, self._password = src, password                # for worker processes
         self.name = "" if stream is not None else os.path.abspath(src)
         self._cache: OrderedDict[int, Page] = OrderedDict()
         self.is_closed = False
+        self._ed = None                  # the editable (pikepdf) side, made on the first edit (see edit.py)
+        self._stale = False              # edited since PDFium last opened it
+        self._gen = 0                    # bumps each time PDFium reopens the edited document
+        import weakref
+        self._pages = weakref.WeakSet()  # every Page handed out: they forget what they read when it changes
+
+    @staticmethod
+    def _open_pdfium(src, password):
+        pdf = _pdfium.PdfDocument(src, password=password)
+        if _raw.FPDF_GetFormType(pdf.raw) != _raw.FORMTYPE_NONE:
+            pdf.init_forms()                           # form fields are drawn by PDFium's form layer, which must
+        return pdf                                     # exist before any page is loaded
+
+    @property
+    def _pdf(self):
+        """PDFium's document, reopened from the edited state first if there were edits."""
+        if self._stale:
+            self._sync()
+        return self._pdfium
+
+    # -- editing (see edit.py)
+    def _editable(self):
+        if self._ed is None:
+            from .edit import Editable
+            self._ed = Editable(self)
+        return self._ed
+
+    def _edited(self):
+        self._stale = True
+
+    def _sync(self):
+        data = self._ed.tobytes()
+        for p in list(self._pages):
+            p._close()
+        self._cache.clear()
+        old = self._pdfium
+        self._pdfium = self._open_pdfium(data, None)   # the edited state is already decrypted
+        old.close()
+        self._src, self._password = data, None
+        self._gen += 1
+        self._stale = False
+
+    @property
+    def is_dirty(self) -> bool:
+        return self._ed is not None
+
+    def tobytes(self, **_ignored) -> bytes:
+        """The document as PDF bytes: the edited state, or the bytes it was opened from."""
+        if self._ed is not None:
+            return self._ed.tobytes()
+        if isinstance(self._src, bytes):
+            return self._src
+        with builtins.open(self._src, "rb") as f:
+            return f.read()
+
+    def save(self, path, **_ignored):
+        data = self.tobytes()
+        with builtins.open(path, "wb") as f:
+            f.write(data)
 
     # -- PyMuPDF surface
     page_count = property(lambda s: len(s._pdf))
@@ -278,6 +334,7 @@ class Document:
         if not 0 <= i < n:
             raise IndexError("page not in document")
         page = self._cache.pop(i, None) or Page(self, i)
+        self._pages.add(page)
         self._cache[i] = page                                     # most recently used last
         while len(self._cache) > _PAGE_CACHE:
             self._cache.popitem(last=False)                       # pages still referenced elsewhere stay usable
@@ -375,7 +432,7 @@ class Document:
             for p in self._cache.values():
                 p._close()
             self._cache.clear()
-            self._pdf.close()
+            self._pdfium.close()
             self.is_closed = True
 
     def __enter__(self):
@@ -685,6 +742,24 @@ _SMALL_MARKS = re.compile(r"[^\w]")                    # anything but letters an
 _NL = ("\n", None, 0, 0, 0, 0.0)
 
 
+def _shown_rect(page, r) -> tuple:
+    """A rect in PyMuPDF coordinates (the unrotated page) -> where it is on the page as shown (page.rect)."""
+    rot = page.rotation
+    w, h = page.rect.width, page.rect.height
+    uw, uh = (h, w) if rot in (90, 270) else (w, h)
+
+    def pt(x, y):
+        if rot == 90:
+            return uh - y, x
+        if rot == 180:
+            return uw - x, uh - y
+        if rot == 270:
+            return y, uw - x
+        return x, y
+    (ax, ay), (bx, by) = pt(r[0], r[1]), pt(r[2], r[3])
+    return min(ax, bx), min(ay, by), max(ax, bx), max(ay, by)
+
+
 class Page:
     """A page. PDFium only loads it (about 1.5 ms) when something needs it: page.get_label() doesn't."""
 
@@ -698,6 +773,7 @@ class Page:
 
     @property
     def _page(self):
+        self._fresh()
         if self._pg is None:
             self._pg = self.parent._pdf[self.number]
             l, b, r, t = self._pg.get_cropbox()
@@ -731,12 +807,170 @@ class Page:
         return Rect(*self._page.get_mediabox())
 
     def _close(self):
+        """Let go of PDFium's page and everything read from it (the document changed, or is closing)."""
         if self._tp is not None:
             self._tp.close()
             self._tp = None
         if self._pg is not None:
             self._pg.close()
             self._pg = None
+        self._text = self._chars = self._rough = None
+
+    # -- editing: annotations (see edit.py; the document becomes editable on the first change)
+    def _edit_obj(self):
+        return self.parent._editable().page(self.number)
+
+    def _geom(self):
+        from .edit import Geometry
+        return Geometry(self._edit_obj())
+
+    def _quad_points(self, quads) -> list:
+        """Rects or Quads (PyMuPDF coordinates; one or a list) -> QuadPoints in PDF space (ul, ur, ll, lr)."""
+        if isinstance(quads, (Rect, Quad)) or (isinstance(quads, (tuple, list)) and len(quads) == 4
+                                                and all(isinstance(v, (int, float)) for v in quads)):
+            quads = [quads]
+        g, out = self._geom(), []
+        for q in quads:
+            q = q if isinstance(q, Quad) else Quad(Rect(q))
+            for p in (q.ul, q.ur, q.ll, q.lr):
+                out += list(g.pdf(p.x, p.y))
+        return out
+
+    def _markup(self, subtype: str, quads):
+        from pikepdf import Array
+        from .edit import new_annot
+        qp = self._quad_points(quads)
+        xs, ys = qp[0::2], qp[1::2]
+        a = new_annot(self, subtype, (min(xs), min(ys), max(xs), max(ys)), QuadPoints=Array(qp))
+        a.update()
+        return a
+
+    def add_highlight_annot(self, quads=None, **_ignored):
+        return self._markup("Highlight", quads)
+
+    def add_underline_annot(self, quads=None, **_ignored):
+        return self._markup("Underline", quads)
+
+    def add_strikeout_annot(self, quads=None, **_ignored):
+        return self._markup("StrikeOut", quads)
+
+    def add_squiggly_annot(self, quads=None, **_ignored):
+        return self._markup("Squiggly", quads)
+
+    def _shape(self, subtype: str, rect_pdf, **keys):
+        from pikepdf import Array, Dictionary, Name
+        from .edit import new_annot
+        keys.setdefault("C", Array([1, 0, 0]))
+        a = new_annot(self, subtype, rect_pdf, BS=Dictionary(Type=Name.Border, W=1, S=Name.S), **keys)
+        a.update()
+        return a
+
+    def add_rect_annot(self, rect):
+        """A rectangle whose outline runs along `rect` (its /Rect is 1 pt bigger all round, as in PyMuPDF)."""
+        return self._shape("Square", self._geom().rect_pdf(Rect(rect) + (-1, -1, 1, 1)))
+
+    def add_circle_annot(self, rect):
+        return self._shape("Circle", self._geom().rect_pdf(Rect(rect) + (-1, -1, 1, 1)))
+
+    def add_line_annot(self, p1, p2):
+        from pikepdf import Array
+        g = self._geom()
+        a, b = g.pdf(*Point(p1)), g.pdf(*Point(p2))
+        return self._shape("Line", (min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]), max(a[1], b[1])),
+                           L=Array([a[0], a[1], b[0], b[1]]))
+
+    def _poly(self, subtype, points):
+        from pikepdf import Array
+        g = self._geom()
+        pts = [g.pdf(*Point(p)) for p in points]
+        xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+        return self._shape(subtype, (min(xs), min(ys), max(xs), max(ys)),
+                           Vertices=Array([c for p in pts for c in p]))
+
+    def add_polyline_annot(self, points):
+        return self._poly("PolyLine", points)
+
+    def add_polygon_annot(self, points):
+        return self._poly("Polygon", points)
+
+    def add_ink_annot(self, handwriting):
+        from pikepdf import Array
+        g = self._geom()
+        strokes = [[g.pdf(*Point(p)) for p in s] for s in handwriting]
+        pts = [p for s in strokes for p in s]
+        xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+        return self._shape("Ink", (min(xs), min(ys), max(xs), max(ys)),
+                           InkList=Array([Array([c for p in s for c in p]) for s in strokes]))
+
+    def add_text_annot(self, point, text, icon="Note"):
+        """A sticky note: a 16 x 16 icon with its top left at `point`, and its pop-up."""
+        from pikepdf import Array, Dictionary, Name, String
+        from .edit import F_NOROTATE, F_NOZOOM, F_PRINT, annots_array, new_annot
+        x, y = self._geom().pdf(*Point(point))
+        a = new_annot(self, "Text", (x, y - 16, x + 16, y), Contents=String(text), Name=Name("/" + icon),
+                      C=Array([1, 1, 0]))
+        a.obj.F = F_PRINT | F_NOZOOM | F_NOROTATE
+        pdf = self.parent._editable().pdf
+        popup = pdf.make_indirect(Dictionary(Type=Name.Annot, Subtype=Name.Popup, Parent=a.obj, F=0,
+                                             Rect=Array([x + 16, y - 120, x + 216, y]), Open=False))
+        a.obj.Popup = popup
+        annots_array(pdf, self._edit_obj()).append(popup)
+        a.update()
+        return a
+
+    def load_annot(self, ident):
+        """The annotation with this xref (a number) or name (/NM), or None."""
+        from .edit import live_annots
+        for a in live_annots(self):
+            if a.xref == ident or (isinstance(ident, str) and a.info["id"] == ident):
+                return a
+        return None
+
+    def delete_annot(self, annot):
+        from .edit import delete_annot
+        delete_annot(self, annot)
+
+    def _annot_pixmap(self, annot, matrix=None, dpi=None, alpha=True):
+        """One annotation drawn alone, by PDFium (so it matches a whole-page drawing pixel for pixel): it's copied
+        onto an empty page of the same size and rotation, drawn there, and cropped to its rect."""
+        import io
+        import pikepdf
+        mini = pikepdf.new()
+        src = self._edit_obj()
+        mini.add_blank_page()
+        mp = mini.pages[0].obj
+        g = annot._g
+        mp.MediaBox = pikepdf.Array([g.x0, g.y0, g.x1, g.y1])
+        rot = src.get("/Rotate")
+        node = src
+        while rot is None and node.get("/Parent") is not None:
+            node = node.Parent
+            rot = node.get("/Rotate")
+        if rot is not None:
+            mp.Rotate = int(rot)
+        saved = {}
+        for k in ("/P", "/Popup", "/IRT", "/Parent"):            # don't drag the original page along
+            if k in annot.obj:
+                saved[k] = annot.obj[k]
+                del annot.obj[k]
+        try:
+            copy = mini.copy_foreign(annot.obj)
+        finally:
+            for k, v in saved.items():
+                annot.obj[k] = v
+        copy.F = int(copy.get("/F", 0)) & ~2 & ~32               # drawn even if hidden on the page
+        mp.Annots = mini.make_indirect(pikepdf.Array([copy]))
+        buf = io.BytesIO()
+        mini.save(buf)
+        with Document(stream=buf.getvalue()) as one:
+            page = one[0]
+            r = annot.rect
+            if rot:
+                r = Rect(*_shown_rect(page, r))
+            clip = Rect(r) & page.rect
+            if clip.is_empty:
+                clip = page.rect
+            return page.get_pixmap(matrix=matrix, dpi=dpi, alpha=alpha, clip=clip)
 
     def get_label(self) -> str:
         try:
@@ -760,7 +994,14 @@ class Page:
         return Rect(min(ax, bx), min(ay, by), max(ax, bx), max(ay, by))
 
     # -- text
+    def _fresh(self):
+        """Edited since PDFium last opened the document? Reopen it first (which empties every page's caches), so
+        nothing read or drawn ever comes from before an edit."""
+        if self.parent._stale:
+            self.parent._sync()
+
     def _textpage(self):
+        self._fresh()
         if self._tp is None:
             self._tp = self._page.get_textpage()
         return self._tp
@@ -768,6 +1009,7 @@ class Page:
     def _all_text(self) -> str | None:
         """The page's characters as one string, in one call. None if it doesn't line up one-to-one with PDFium's
         character indices (it always should; the careful path is used if not)."""
+        self._fresh()
         if self._text is None:
             tp = self._textpage()
             n = tp.count_chars()
@@ -783,6 +1025,7 @@ class Page:
     def _load_chars(self, sizes: bool = False, start: int = 0, stop: int | None = None) -> list[tuple]:
         """The careful path: (char, x0, y0, x1, y1, font size) per character, x0 None when it has no box.
         Line ends are ("\\n", None, ...). Font sizes cost an extra call each, so they're read only when asked for."""
+        self._fresh()
         whole = start == 0 and stop is None
         if whole and self._chars is not None and (self._chars[0] or not sizes):
             return self._chars[1]
@@ -929,6 +1172,7 @@ class Page:
     def _rough_lines(self) -> list[tuple] | None:
         """(start, end, box or None) per text line, box = the span of its first and last characters' boxes.
         Two measurements per line, kept for the page: enough to tell where a line roughly is."""
+        self._fresh()
         if self._rough is not None:
             return self._rough or None
         text = self._all_text()
@@ -1252,20 +1496,39 @@ class Page:
         return Pixmap(w, h, stride, 4 if alpha else 3, samples, x0, y0, alpha)
 
     def search_for(self, needle: str, quads: bool = False) -> list:
-        """Where `needle` appears on the page (case-insensitive), one Rect per line it spans."""
+        """Where `needle` appears on the page (case-insensitive), one Rect per line it spans. The boxes are line
+        height (from the font, like PyMuPDF's and like get_text("words")), so a highlight made from them covers
+        the letters fully."""
         out = []
         tp = self._textpage()
+        raw = tp.raw
+        box = _raw.FS_RECTF()
+        l0, t0 = self._box[0], self._box[3]
         searcher = tp.search(needle, match_case=False, match_whole_word=False)
         while True:
             hit = searcher.get_next()
             if not hit:
                 break
             index, count = hit
-            for i in range(tp.count_rects(index, count)):
-                r = self._rect(*tp.get_rect(i))
-                out.append(Quad(r.tl, (r.x1, r.y0), (r.x0, r.y1), r.br) if quads else r)
+            line = None                                    # [x0, y0, x1, y1] of the current line's part
+            for i in range(index, index + count):
+                code = _raw.FPDFText_GetUnicode(raw, i)
+                if code in (10, 13) or not _raw.FPDFText_GetLooseCharBox(raw, i, box):
+                    continue
+                x0, y0, x1, y1 = box.left - l0, t0 - box.top, box.right - l0, t0 - box.bottom
+                if code in (32, 0xA0) and line is None:
+                    continue
+                if line is not None and (y0 >= line[3] - 0.2 * (line[3] - line[1]) or x0 < line[0] - 1):
+                    out.append(Rect(*line))                # the match goes on to the next line
+                    line = None
+                if line is None:
+                    line = [x0, y0, x1, y1]
+                else:
+                    line = [min(line[0], x0), min(line[1], y0), max(line[2], x1), max(line[3], y1)]
+            if line is not None:
+                out.append(Rect(*line))
         searcher.close()
-        return out
+        return [Quad(r.tl, (r.x1, r.y0), (r.x0, r.y1), r.br) for r in out] if quads else out
 
     def get_images(self, full: bool = False) -> list[tuple]:
         """One entry per image drawn on the page, including inside forms (PyMuPDF's tuple shape; only the pixel
@@ -1303,7 +1566,14 @@ class Page:
 
     def annots(self, types=None):
         """The page's annotations, in file order, without links, form fields and pop-ups (as in PyMuPDF);
-        filtered by PyMuPDF type numbers when `types` is given."""
+        filtered by PyMuPDF type numbers when `types` is given. Once the document is being edited they are
+        live (changeable, with an xref); before that, read-only snapshots."""
+        if self.parent._ed is not None:
+            from .edit import live_annots
+            for a in live_annots(self):
+                if types is None or a.type[0] in types:
+                    yield a
+            return
         raw = self._page.raw
         for i in range(_raw.FPDFPage_GetAnnotCount(raw)):
             handle = _raw.FPDFPage_GetAnnot(raw, i)

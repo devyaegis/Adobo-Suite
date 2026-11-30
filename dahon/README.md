@@ -85,3 +85,15 @@ no annotations is answered without loading a single page.
 
 ## Install
 The suite's installer sets it up. On its own: `pip install -e ./dahon`.
+
+## Editing (in progress: the engine Kulo will move to)
+Annotations can be made, changed and removed with PyMuPDF's calls (`page.add_highlight_annot`, `add_underline_annot`,
+`add_strikeout_annot`, `add_squiggly_annot`, `add_rect_annot`, `add_circle_annot`, `add_line_annot`,
+`add_polyline_annot`, `add_polygon_annot`, `add_ink_annot`, `add_text_annot`; `annot.set_colors`, `set_border`,
+`set_opacity`, `set_info`, `set_rect`, `set_line_ends`, `set_flags`, `update()`; `page.load_annot(xref)`,
+`page.delete_annot`), then `doc.save()` / `doc.tobytes()`. The editable document is held by pikepdf (MPL-2.0), which
+numbers objects the way PyMuPDF's xrefs do; PDFium keeps reading and drawing, reopened from the edited state.
+Appearances are drawn here, matching MuPDF's. `annot.get_pixmap()` draws one annotation alone, by the same engine,
+so it composes into the page drawing exactly (Kulo's edit previews). Checked by `python dahon/tests/edit_test.py`:
+PyMuPDF reads Dahon's annotations back the same as its own, they look the same, and drawn-alone + composed equals the
+page drawing to within 3/255, rotated pages included.
