@@ -85,6 +85,31 @@ folder chosen yet, new notes go to your Isip home's `Sources/`. `ask` answers fr
 one source: its note plus the PDF pages that match your question, and every claim ends with its page. Pages the model
 makes up are marked `(p. ?)`. `gisa.py paper.pdf` (or `gisa.py note paper.pdf`) makes notes as above.
 
+## Knowledge pool
+Every source Gisa analyses is broken into **claims** (findings, statistics, definitions, methods), each with its page
+or section. Claims from different sources are **cross-referenced**: the model marks each pair of similar claims as
+*supports*, *contradicts* or *related*. Your own notes count too.
+
+```
+python gisa.py web https://example.org/report            # a web page becomes a source (sections §1, §2 …)
+python gisa.py add "Operators in Laguna pay drivers per trip"   # your own thought, kept in Knowledge/Inbox.md
+python gisa.py brief "does frequency raise ridership?"   # answer from the pool: evidence, disagreements, gaps
+python gisa.py brief "…" --deep --save                   # re-read the best sources first; the pool grows
+python gisa.py kb                                         # what's in the pool (kb reindex | link | ingest)
+```
+
+- **In your notes:** each source note gets a `gisa:claims` block, one claim per line with an Obsidian block id
+  (`^c-1a2b3c`) and its links (`- contradicts [[cruz2021operators#^c-9f8e7d]]`), so Obsidian's graph shows how
+  sources relate. Edit claims there freely; `gisa kb reindex` reads them back.
+- **Your knowledge:** every note in the `Knowledge/` folder next to your notes folder (or `"knowledge"` in
+  `~/.gisa.json`) is part of the pool; each bullet or short paragraph is one claim, marked as yours.
+- **Two depths:** `brief` answers from the claims (fast). `--deep` re-reads the full text of the best sources for
+  the question (PDF pages, saved web text, your notes), adds the new claims to the pool, cross-references them, and
+  answers again. Each deep question leaves the pool richer.
+- **Index:** `~/.local/share/gisa/knowledge.db` (SQLite with full-text search). It's rebuilt from your notes with
+  `gisa kb reindex`, so it's never the only copy. Search by meaning uses `ollama pull nomic-embed-text`; without it,
+  search uses words.
+
 ## Sharing a model with other apps
 On a small GPU, run one model for everything. In `~/.gisa.json`, set the same model and context size as the other
 app (e.g. Jarvis: `{"model": "qwen3.5:4b", "num_ctx": 12288, "host": "http://127.0.0.1:11434"}`); Ollama reloads the

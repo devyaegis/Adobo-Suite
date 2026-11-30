@@ -1,12 +1,23 @@
 """Gisa: your local research AI.
 
-    gisa note paper.pdf [options]          PDF -> source note with a page-cited AI analysis (see gisa note --help)
+  Sources
+    gisa note paper.pdf [options]          PDF -> source note with a page-cited analysis; its claims join the pool
     gisa paper.pdf [options]               the same (short form)
+    gisa web https://…                     a web page -> source note (sections §1, §2 …); its claims join the pool
     gisa find "transit frequency"          search your source notes (no AI, instant)
     gisa ask smith2020transit "what did they measure?"
                                            answer one question from one source, with page numbers
 
-`find` and `ask` read the notes folder remembered by `gisa note` (~/.gisa.json) unless you give --notes.
+  Knowledge pool (claims from every source, cross-referenced: supports / contradicts / related)
+    gisa brief "does frequency raise ridership?"           answer from the pool, citing claims
+    gisa brief "…" --deep                  re-read the best sources first, add what's new to the pool, then answer
+    gisa brief "…" --save                  also save the brief as a note (Briefs/ next to your notes folder)
+    gisa add "Operators in Laguna pay drivers per trip"    add your own thought (Knowledge/Inbox.md)
+    gisa kb                                what's in the pool
+    gisa kb reindex | link | ingest        rebuild from the notes · cross-reference what's new · read Knowledge/
+
+Your own notes in the Knowledge folder (next to your notes folder, or "knowledge" in ~/.gisa.json) are part of the
+pool: each bullet or short paragraph is a claim, marked as yours.
 """
 from __future__ import annotations
 
@@ -14,8 +25,10 @@ import argparse
 import os
 import re
 import sys
+from datetime import date
 
 import activity
+import knowledge
 import research_note as rn
 import sourcenote as sn
 
@@ -211,6 +224,147 @@ def cmd_ask(a) -> int:
     return 0
 
 
+# ------------------------------------------------------------------ knowledge pool
+def write_dir(given: str | None) -> str:
+    """Where new notes go: --notes, Gisa's notes folder, else the Isip home's Sources/, else ./notes."""
+    d = given or os.environ.get("RESEARCH_NOTES_DIR") or rn.load_config().get("notes")
+    if not d:
+        home = activity.isip_home()
+        d = os.path.join(home, "Sources") if home and os.path.isdir(home) else os.path.join(os.getcwd(), "notes")
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def model_ok(model: str) -> bool:
+    installed = rn.ollama_models()
+    if installed is None:
+        print(f"Ollama isn't reachable at {rn.HOST}. Start it (or `ai on` on the Jarvis PC).", file=sys.stderr)
+        return False
+    if not rn.has_model(installed, model):
+        print(f"The model “{model}” isn't installed. Run: ollama pull {model}", file=sys.stderr)
+        return False
+    if not rn.has_model(installed, knowledge.embed_model()):
+        print(f"(Search by meaning is off until you run: ollama pull {knowledge.embed_model()}; words still work.)",
+              file=sys.stderr)
+    return True
+
+
+def the_model(a) -> str:
+    return getattr(a, "model", None) or os.environ.get("RESEARCH_MODEL") or rn.load_config().get("model") or "llama3.2"
+
+
+def cmd_web(a) -> int:
+    model = the_model(a)
+    if not a.no_ai and not model_ok(model):
+        return 1
+    notes, failed = write_dir(a.notes), 0
+    print(f"Notes folder: {notes}")
+    for url in a.urls:
+        print(f"• {url}")
+        try:
+            out = rn.process_web(url, notes, model, not a.no_ai, a.chunk_words, print, a.tag, kb=not a.no_kb)
+            print(f"  → {out}")
+        except ValueError as e:
+            failed += 1
+            print(f"  ! {e}")
+        except Exception as e:  # noqa: BLE001 - keep going with the other pages
+            failed += 1
+            print(f"  ! failed: {rn.describe_error(e, model)}")
+    return 1 if failed else 0
+
+
+def sync_mine(db, model, link=True, log=print):
+    """Pick up your Knowledge notes (new or changed) before answering."""
+    kdir = knowledge.knowledge_dir(write_dir(None))
+    if not kdir or not os.path.isdir(kdir):
+        return []
+    new = knowledge.ingest_mine(db, kdir)
+    if new and link:
+        log(f"  {len(new)} new claims from your Knowledge notes; cross-referencing …")
+        knowledge.link_new(db, new, model, log)
+        knowledge.refresh_notes(db, new)
+    return new
+
+
+def cmd_brief(a) -> int:
+    model = the_model(a)
+    if not model_ok(model):
+        return 1
+    db = knowledge.connect()
+    try:
+        sync_mine(db, model)
+        if not knowledge.stats(db)["claims"]:
+            print("The knowledge pool is empty. Analyse a source (gisa note / gisa web), or if you already have "
+                  "notes with claims: gisa kb reindex")
+            return 1
+        md, rows = knowledge.brief(db, a.question, model, deep=a.deep)
+        if not rows:
+            print("Nothing in the pool matches this question. Add sources (gisa web / gisa note), or try --deep.")
+            return 1
+        print(knowledge.cite(md, rows))
+        sources = sorted({r["source"].removeprefix("mine:") for r in rows})
+        print(f"\nFrom {len(rows)} claims in {len(sources)} sources: {', '.join(sources)}")
+        if len(rows) < 6 and not a.deep:
+            print("The pool is thin on this. For more: gisa brief \"…\" --deep, or add sources (gisa web <url>).")
+        if a.save:
+            folder = os.path.join(os.path.dirname(os.path.abspath(write_dir(None))), "Briefs")
+            os.makedirs(folder, exist_ok=True)
+            name = re.sub(r'[\\/:*?"<>|#^\[\]]', "", a.question).strip()[:70] or "Brief"
+            path = os.path.join(folder, f"{name}.md")
+            text = sn.update_frontmatter("", {"type": "brief", "question": a.question, "date": date.today().isoformat(),
+                                              "deep": a.deep, "tags": ["brief"]})
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(text + f"\n# {a.question}\n\n" + knowledge.cite(md, rows, obsidian=True) + "\n")
+            print(f"Saved: {path}")
+        return 0
+    finally:
+        db.close()
+
+
+def cmd_add(a) -> int:
+    text = " ".join(a.text).strip()
+    if len(text) < 10:
+        print("Write the thought as a full sentence.", file=sys.stderr)
+        return 2
+    path = knowledge.add_mine(text, write_dir(None))
+    print(f"Added to {path}")
+    db = knowledge.connect()
+    try:
+        model = the_model(a)
+        new = sync_mine(db, model, link=not a.no_link and rn.ollama_models() is not None)
+        print(f"{len(new)} new claim(s) in the pool.")
+        return 0
+    finally:
+        db.close()
+
+
+def cmd_kb(a) -> int:
+    db = knowledge.connect()
+    try:
+        if a.action == "reindex":
+            knowledge.reindex(db, notes_dirs(None), knowledge.knowledge_dir(write_dir(None)))
+        elif a.action == "ingest":
+            new = sync_mine(db, the_model(a), link=False)
+            print(f"{len(new)} new claim(s) from your Knowledge notes. Cross-reference them with: gisa kb link")
+        elif a.action == "link":
+            model = the_model(a)
+            if not model_ok(model):
+                return 1
+            todo = [r[0] for r in db.execute("SELECT id FROM claims WHERE id NOT IN (SELECT id FROM judged)")]
+            print(f"Cross-referencing {len(todo)} claim(s) …")
+            made = knowledge.link_new(db, todo, model)
+            knowledge.refresh_notes(db, todo)
+            print(f"{made} link(s) made.")
+        s = knowledge.stats(db)
+        print(f"Knowledge pool: {s['sources']} sources · {s['claims']} claims ({s['mine']} yours) · {s['links']} links "
+              f"({s['contradicts']} contradictions) · search by meaning: "
+              + ("on" if s["vectors"] else f"off (ollama pull {knowledge.embed_model()})"))
+        print(f"Database: {knowledge.DB_PATH}")
+        return 0
+    finally:
+        db.close()
+
+
 # ------------------------------------------------------------------ main
 def main(argv=None) -> int:
     argv = sys.argv[1:] if argv is None else argv
@@ -222,7 +376,7 @@ def main(argv=None) -> int:
     if not argv or argv[0] in ("-h", "--help"):
         print(__doc__.strip())
         return 0
-    if argv[0] not in ("find", "ask"):
+    if argv[0] not in ("find", "ask", "web", "brief", "add", "kb"):
         argv = argv[1:] if argv[0] == "note" else argv
         if not any(a == "--notes" or a.startswith("--notes=") for a in argv) and not (
                 os.environ.get("RESEARCH_NOTES_DIR") or rn.load_config().get("notes")):
@@ -242,9 +396,30 @@ def main(argv=None) -> int:
     q.add_argument("question")
     q.add_argument("--notes", metavar="DIR")
     q.add_argument("--model")
+    w = sub.add_parser("web", help="web page(s) -> source notes")
+    w.add_argument("urls", nargs="+")
+    w.add_argument("--notes", metavar="DIR")
+    w.add_argument("--model")
+    w.add_argument("--no-ai", action="store_true")
+    w.add_argument("--no-kb", action="store_true")
+    w.add_argument("--tag", action="append", default=[])
+    w.add_argument("--chunk-words", type=rn.positive_int, default=1500)
+    b = sub.add_parser("brief", help="answer from the knowledge pool")
+    b.add_argument("question")
+    b.add_argument("--deep", action="store_true", help="re-read the best sources first and grow the pool")
+    b.add_argument("--save", action="store_true", help="save the brief as a note")
+    b.add_argument("--model")
+    d = sub.add_parser("add", help="add your own thought to the pool")
+    d.add_argument("text", nargs="+")
+    d.add_argument("--no-link", action="store_true")
+    d.add_argument("--model")
+    k = sub.add_parser("kb", help="the knowledge pool")
+    k.add_argument("action", nargs="?", default="stats", choices=["stats", "reindex", "link", "ingest"])
+    k.add_argument("--model")
     a = ap.parse_args(argv)
     try:
-        return cmd_find(a) if a.cmd == "find" else cmd_ask(a)
+        return {"find": cmd_find, "ask": cmd_ask, "web": cmd_web, "brief": cmd_brief, "add": cmd_add,
+                "kb": cmd_kb}[a.cmd](a)
     except OSError as e:
         print(f"error: {e}", file=sys.stderr)
         return 1

@@ -31,11 +31,13 @@ OLD_CONFIG = os.path.join(os.path.expanduser("~"), ".research-bot.json")   # bef
 BLOCK = sn.ANALYSIS_BLOCK
 
 MAP_PROMPT = """You are reading part of a research source. The text is split by page markers like [p. 12].
-List the 3 to 6 most important points in this part: claims, findings, numbers, definitions, methods.
+List the 3 to 8 most important points in this part: claims, findings, numbers, definitions, methods.
 Rules:
-- One short bullet per point, in your own words, starting with "- ".
+- One short bullet per point, in your own words, like: "- [kind] point (p. 12)". kind is one of: finding,
+  statistic, definition, method, claim, recommendation.
 - End every bullet with the page it comes from, like (p. 12), taken from the nearest [p. N] marker before it.
-- Use only this text. No introduction, no conclusion."""
+- Each bullet must make sense on its own (name the subject; no "it" or "this study").
+- Keep numbers exactly as written. Use only this text. No introduction, no conclusion."""
 
 REDUCE_PROMPT = """You write a reading note about one research source for a researcher.
 You get the source's details and bullet points (with page numbers) extracted from every part of it.
@@ -161,21 +163,26 @@ def check_pages(md: str, labels: set[str]) -> str:
     return re.sub(r"\(pp?\.\s*([\dixvlc]+(?:\s*[-–]\s*[\dixvlc]+)?)\)", fix, md, flags=re.I)
 
 
-def analyse(meta: sn.SourceMeta, pages, model: str, chunk_words: int, log) -> str:
+def analyse(meta: sn.SourceMeta, pages, model: str, chunk_words: int, log) -> tuple[str, list[dict]]:
+    """(the reading note, the claims found part by part: [{text, kind, loc}])."""
+    import knowledge
     parts = chunks(pages, chunk_words)
+    labels = {label for label, _ in pages}
     bullets = []
     for i, part in enumerate(parts, 1):
         log(f"  reading part {i}/{len(parts)} …")
-        bullets.append(ollama(part, MAP_PROMPT, model))
+        bullets.append(check_pages(ollama(part, MAP_PROMPT, model), labels))
     head = f"TITLE: {meta.title}\nAUTHORS: {'; '.join(meta.authors)}\nYEAR: {meta.year}\n"
     log("  writing the note …")
     out = ollama(head + "\nBULLETS:\n" + "\n".join(bullets), REDUCE_PROMPT, model)
-    return check_pages(out, {label for label, _ in pages})
+    claims = [c for c in knowledge.parse_claims("\n".join(bullets)) if c["loc"] != "?"]
+    return check_pages(out, labels), claims
 
 
 # ------------------------------------------------------------------ main
 def process(pdf: str, notes: str, model: str, use_ai: bool, online: bool, fulltext: bool, chunk_words: int, log,
-            tags=()):
+            tags=(), kb=True):
+    """A PDF -> its source note (details, AI analysis, claims in the knowledge pool)."""
     pdf = os.path.abspath(pdf)
     existing = sn.find_note_for_pdf(notes, pdf) if os.path.isdir(notes) else None
     if existing:
@@ -194,21 +201,54 @@ def process(pdf: str, notes: str, model: str, use_ai: bool, online: bool, fullte
             log("  Crossref: nothing found")
     meta.citekey = meta.citekey or sn.make_citekey(meta)
     path = existing or os.path.join(notes, sn.note_filename(meta))
-    pages = page_texts(pdf)
-    blocks = {}
-    links = []
+    return _finish(meta, page_texts(pdf), path, model, use_ai, fulltext, chunk_words, log, tags, kb, "pages")
+
+
+def process_web(url: str, notes: str, model: str, use_ai: bool, chunk_words: int, log, tags=(), kb=True):
+    """A web page -> its source note. Its text is saved too (<citekey>.fulltext.md), so `brief --deep` can re-read it."""
+    import web
+    meta, sections, accessed = web.page(url)
+    existing = next((p for p in sn.find_notes(notes) if not p.endswith(".fulltext.md")
+                     and sn.read_note(p)[0].url.rstrip("/") == meta.url.rstrip("/")), None) if os.path.isdir(notes) else None
+    if existing:
+        old, _, _ = sn.read_note(existing)
+        meta.citekey = old.citekey
+        log(f"  updating {os.path.basename(existing)}")
+    meta.citekey = meta.citekey or sn.make_citekey(meta)
+    path = existing or os.path.join(notes, sn.note_filename(meta))
+    path = _finish(meta, sections, path, model, use_ai, True, chunk_words, log, tags, kb, "sections")
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    with open(path, "w", encoding="utf-8", newline="") as f:
+        f.write(sn.update_frontmatter(text, {"accessed": accessed}))
+    return path
+
+
+def _web_locators(md: str) -> str:
+    """Web pages have sections, not pages: (p. 3) -> (§3)."""
+    return re.sub(r"\(pp?\.\s*([\d?]+(?:\s*[-–]\s*\d+)?)\)", r"(§\1)", md)
+
+
+def _finish(meta, pages, path, model, use_ai, fulltext, chunk_words, log, tags, kb, unit):
+    blocks, links, claims = {}, [], []
     if fulltext:
         ft = os.path.join(os.path.dirname(path), f"{meta.citekey}.fulltext.md")
+        os.makedirs(os.path.dirname(os.path.abspath(ft)), exist_ok=True)
+        mark = "p. " if unit == "pages" else "§"
         with open(ft, "w", encoding="utf-8") as f:
             f.write(f"# {meta.title} (full text)\n\nSource note: [[{os.path.splitext(os.path.basename(path))[0]}]]\n\n")
             for label, text in pages:
-                f.write(f"## p. {label}\n\n{text}\n\n")
+                f.write(f"## {mark}{label}\n\n{text}\n\n")
         links.append(f"Full text: [[{meta.citekey}.fulltext]]")
         log(f"  full text → {os.path.basename(ft)}")
     if use_ai:
         t = time.time()
-        body = analyse(meta, pages, model, chunk_words, log)
-        stamp = (f"*Gisa ({model}) · {date.today().isoformat()} · {len(pages)} pages · AI output: check against the "
+        body, claims = analyse(meta, pages, model, chunk_words, log)
+        if unit == "sections":
+            body = _web_locators(body)
+            for c in claims:
+                c["loc"] = f"§{c['loc']}" if c["loc"] else ""
+        stamp = (f"*Gisa ({model}) · {date.today().isoformat()} · {len(pages)} {unit} · AI output: check against the "
                  f"source before citing.*")
         blocks[BLOCK] = ("AI analysis", "\n\n".join([stamp, body] + links))
         log(f"  analysis done in {time.time() - t:.0f}s")
@@ -225,8 +265,28 @@ def process(pdf: str, notes: str, model: str, use_ai: bool, online: bool, fullte
         merged = list(dict.fromkeys([str(t) for t in have] + [t for t in tags if t]))
         with open(path, "w", encoding="utf-8") as f:
             f.write(sn.update_frontmatter(text, {"tags": merged}))
+    if use_ai and kb and claims:
+        add_to_pool(path, claims, model, log)
     activity.record("gisa", "source-note", ref=path, note="AI analysis" if use_ai else "details")
     return path
+
+
+def add_to_pool(path, claims, model, log):
+    """The note's claims go into the knowledge pool, are cross-referenced with other sources, and written back."""
+    import knowledge
+    db = knowledge.connect()
+    try:
+        meta, _, _ = sn.read_note(path)
+        knowledge.remove_source(db, meta.citekey)     # a re-analysis replaces the old claims
+        new = knowledge.ingest_note(db, path, claims)
+        log(f"  {len(new)} claims added to the knowledge pool")
+        made = knowledge.link_new(db, new, model, log)
+        knowledge.write_claims(db, meta.citekey)
+        knowledge.refresh_notes(db, new)
+        if made:
+            log(f"  {made} links to claims in other sources")
+    finally:
+        db.close()
 
 
 def describe_error(e: Exception, model: str) -> str:
@@ -280,6 +340,7 @@ def main(argv=None):
     ap.add_argument("--tag", action="append", default=[], metavar="TAG",
                     help="add a tag to the note's frontmatter, e.g. the Isip skill it belongs to (repeatable)")
     ap.add_argument("--no-save", action="store_true", help=argparse.SUPPRESS)   # Isip: don't remember these choices
+    ap.add_argument("--no-kb", action="store_true", help="don't add the claims to the knowledge pool")
     ap.add_argument("--chunk-words", type=positive_int, default=1500, metavar="N",
                     help="words per AI reading step; smaller fits small models but is slower (default %(default)s)")
     a = ap.parse_args(argv)
@@ -326,7 +387,8 @@ def main(argv=None):
         for f in files:
             print(f"• {os.path.basename(f)}")
             try:
-                out = process(f, notes, a.model, use_ai, a.online, a.fulltext, a.chunk_words, print, a.tag)
+                out = process(f, notes, a.model, use_ai, a.online, a.fulltext, a.chunk_words, print, a.tag,
+                              kb=not a.no_kb)
                 print(f"  → {out}")
             except Exception as e:  # noqa: BLE001 - keep going with the other PDFs
                 failed += 1
