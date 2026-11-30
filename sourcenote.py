@@ -1,17 +1,17 @@
-"""Source notes: one Markdown file per source, shared by Pagbabasa, Sulat and Gisa (Adobo).
+"""Source notes: one Markdown file per source, shared by Kulo, Hain and Gisa (Adobo).
 
 This file is vendored (copied as-is) into each app so every app works on its own.
-Keep the copies in sync (in Adobo: python sync_sourcenote.py): sulat/sulat/sourcenote.py,
-pagbabasa/pagbabasa/sourcenote.py, gisa/sourcenote.py.  Format spec: SOURCE_NOTES.md.
+Keep the copies in sync (in Adobo: python sync_sourcenote.py): hain/hain/sourcenote.py,
+kulo/kulo/sourcenote.py, gisa/sourcenote.py.  Format spec: SOURCE_NOTES.md.
 
 Design rules
 - Plain Markdown with YAML frontmatter ("Properties" in Obsidian).
 - Frontmatter is edited surgically: only the keys we set are rewritten; every other line
   (your own properties, comments, order) is left exactly as it was.
 - Each tool owns one marked block and never touches anything outside it:
-      <!-- pagbabasa:highlights --> ... <!-- /pagbabasa:highlights -->
+      <!-- kulo:highlights --> ... <!-- /kulo:highlights -->
       <!-- gisa:analysis --> ... <!-- /gisa:analysis -->
-  Notes written before the renames use adobo:highlights, folio:highlights or research-bot:analysis; those blocks are
+  Notes written before the renames use pagbabasa:highlights, adobo:highlights, folio:highlights or research-bot:analysis; those blocks are
   still read, and updating one switches it to the new name.
 - No dependencies beyond the standard library and PyMuPDF (only for reading PDFs).
 """
@@ -160,10 +160,10 @@ def _markers(name):
     return f"<!-- {name} -->", f"<!-- /{name} -->"
 
 
-HIGHLIGHTS_BLOCK = "pagbabasa:highlights"
+HIGHLIGHTS_BLOCK = "kulo:highlights"
 ANALYSIS_BLOCK = "gisa:analysis"
-# names used before the apps were renamed (Folio -> Adobo -> Pagbabasa, research bot -> Gisa)
-OLD_BLOCK_NAMES = {HIGHLIGHTS_BLOCK: ("adobo:highlights", "folio:highlights"),
+# names used before the apps were renamed (Folio -> Adobo -> Pagbabasa -> Kulo, research bot -> Gisa)
+OLD_BLOCK_NAMES = {HIGHLIGHTS_BLOCK: ("pagbabasa:highlights", "adobo:highlights", "folio:highlights"),
                    ANALYSIS_BLOCK: ("research-bot:analysis",)}
 
 
@@ -240,7 +240,7 @@ BQ_RE = re.compile(r"^>\s?(?P<text>.+?)\s*\((?:pp?\.|page)\s*(?P<page>[\w\-–]+
 
 
 def parse_highlights(text: str) -> list[Highlight]:
-    """Quotes with page numbers anywhere in a note: Pagbabasa's list format, or "> quote (p. 5)" lines."""
+    """Quotes with page numbers anywhere in a note: Kulo's list format, or "> quote (p. 5)" lines."""
     _, body = split_frontmatter(text)
     out: list[Highlight] = []
     lines = body.splitlines()

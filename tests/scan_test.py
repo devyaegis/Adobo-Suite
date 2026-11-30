@@ -1,5 +1,5 @@
-"""A scanned PDF: Gisa recognises its text with Pagbabasa (in memory), analyses it, keeps the text for ask/deep.
-Needs Pagbabasa next to Gisa (the Adobo suite) and Tesseract's language files (TESSDATA_PREFIX); skipped otherwise."""
+"""A scanned PDF: Gisa recognises its text with Kulo (in memory), analyses it, keeps the text for ask/deep.
+Needs Kulo next to Gisa (the Adobo suite) and Tesseract's language files (TESSDATA_PREFIX); skipped otherwise."""
 import contextlib
 import io
 import json
@@ -8,7 +8,7 @@ import sys
 import tempfile
 
 tmp = tempfile.mkdtemp()
-os.environ["ISIP_HOME"] = os.path.join(tmp, ".no-isip")
+os.environ["SARSA_HOME"] = os.path.join(tmp, ".no-sarsa")
 os.environ["USERPROFILE"] = os.environ["HOME"] = tmp
 os.environ["GISA_DB"] = os.path.join(tmp, "kb.db")
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -19,9 +19,9 @@ import gisa  # noqa: E402
 import knowledge as kb  # noqa: E402
 import research_note as rn  # noqa: E402
 
-ocr = rn._pagbabasa_ocr()
+ocr = rn._kulo_ocr()
 if ocr is None or not ocr.tessdata():
-    print("scan_test skipped (no Pagbabasa next to Gisa, or no Tesseract language files)")
+    print("scan_test skipped (no Kulo next to Gisa, or no Tesseract language files)")
     sys.exit(0)
 
 notes = os.path.join(tmp, "Sources")
@@ -65,7 +65,7 @@ buf = io.StringIO()
 with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
     code = gisa.main(["note", scan])
 log = buf.getvalue()
-assert code == 0 and "scanned PDF: recognising its text with Pagbabasa" in log, log
+assert code == 0 and "scanned PDF: recognising its text with Kulo" in log, log
 assert "dispatch buses by hand" in seen["map"].lower(), seen["map"]           # the model read the recognised text
 assert open(scan, "rb").read() == original, "the PDF itself is not changed"
 note = next(os.path.join(notes, f) for f in os.listdir(notes) if f.endswith(".md") and "fulltext" not in f)

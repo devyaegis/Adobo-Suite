@@ -1,4 +1,4 @@
-"""Isip hook: Gisa writing a source note records a source-note event."""
+"""Sarsa hook: Gisa writing a source note records a source-note event."""
 import os
 import sys
 import tempfile
@@ -6,9 +6,9 @@ import tempfile
 import pymupdf
 
 tmp = tempfile.mkdtemp()
-home = os.path.join(tmp, "Isip")
+home = os.path.join(tmp, "Sarsa")
 os.makedirs(home)
-os.environ["ISIP_HOME"] = home
+os.environ["SARSA_HOME"] = home
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import activity  # noqa: E402
@@ -27,7 +27,7 @@ path = research_note.process(pdf, notes, "llama3.2", use_ai=False, online=False,
 evs = activity.read_events(home)
 assert len(evs) == 1 and evs[0]["kind"] == "source-note" and evs[0]["app"] == "gisa", evs
 assert os.path.normcase(evs[0]["ref"]) == os.path.normcase(path) and path.endswith(".md")
-# --tag (used by Isip) adds the skill to the note's tags and keeps the existing ones; --no-save leaves settings alone
+# --tag (used by Sarsa) adds the skill to the note's tags and keeps the existing ones; --no-save leaves settings alone
 cfg_before = research_note.load_config()
 assert research_note.main([pdf, "--notes", notes, "--no-ai", "--tag", "statistics", "--no-save"]) == 0
 text = open(path, encoding="utf-8").read()

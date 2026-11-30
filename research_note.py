@@ -6,7 +6,7 @@
 - Details (title, authors, year, DOI…) come from the PDF; --online fills gaps from Crossref (sends only DOI/title).
 - The analysis (summary, key findings, methods, limitations) is made by your local Ollama model, page by page, so
   every finding carries a page number you can check.
-- Notes follow SOURCE_NOTES.md, so Pagbabasa adds highlights, Sulat cites them, and Obsidian links them.
+- Notes follow SOURCE_NOTES.md, so Kulo adds highlights, Hain cites them, and Obsidian links them.
   Re-running only replaces the "AI analysis" block; your own writing in the note is kept.
 
 Works on its own: no Docker needed (talks to Ollama at $OLLAMA_HOST, default http://127.0.0.1:11434).
@@ -145,26 +145,26 @@ def is_scan(pdf: str) -> bool:
     return n > 0 and scans >= max(1, round(n * 0.6))
 
 
-def _pagbabasa_ocr():
-    """Pagbabasa's text recognition, when Pagbabasa sits next to Gisa (the Adobo suite) or is installed."""
-    suite = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "pagbabasa")
-    if os.path.isfile(os.path.join(suite, "pagbabasa", "ocr.py")) and suite not in sys.path:
+def _kulo_ocr():
+    """Kulo's text recognition, when Kulo sits next to Gisa (the Adobo suite) or is installed."""
+    suite = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "kulo")
+    if os.path.isfile(os.path.join(suite, "kulo", "ocr.py")) and suite not in sys.path:
         sys.path.insert(0, suite)
     try:
-        from pagbabasa import ocr     # noqa: PLC0415
+        from kulo import ocr     # noqa: PLC0415
         return ocr
     except ImportError:
         return None
 
 
 def ocr_page_texts(pdf: str, log) -> list[tuple[str, str]] | None:
-    """A scan's text, recognised page by page with Pagbabasa (in memory: the PDF itself isn't changed).
+    """A scan's text, recognised page by page with Kulo (in memory: the PDF itself isn't changed).
     None when text recognition isn't available."""
     import pymupdf
-    ocr = _pagbabasa_ocr()
+    ocr = _kulo_ocr()
     if ocr is None:
-        log("  ! this PDF is a scan (no text) and Pagbabasa's text recognition isn't available: install the Adobo "
-            "suite, or run `pagbabasa ocr` on it first")
+        log("  ! this PDF is a scan (no text) and Kulo's text recognition isn't available: install the Adobo "
+            "suite, or run `kulo ocr` on it first")
         return None
     td = ocr.tessdata()
     langs = ocr.languages(td)
@@ -176,7 +176,7 @@ def ocr_page_texts(pdf: str, log) -> list[tuple[str, str]] | None:
     out = []
     with pymupdf.open(pdf) as doc:
         labels = sn.page_labels(doc)
-        log(f"  scanned PDF: recognising its text with Pagbabasa ({doc.page_count} pages, {lang}; 2-5 s per page) …")
+        log(f"  scanned PDF: recognising its text with Kulo ({doc.page_count} pages, {lang}; 2-5 s per page) …")
         for i, page in enumerate(doc):
             try:
                 words = ocr.recognise(page, lang, ocr.DPI, td)
@@ -318,7 +318,7 @@ def _finish(meta, pages, path, model, use_ai, fulltext, chunk_words, log, tags, 
     if not meta.complete():
         log("  ! some details are missing (title/authors/year). Fill them in the note, or use --online.")
     sn.write_note(path, meta, blocks)
-    if tags:                                    # e.g. the Isip skill this source belongs to
+    if tags:                                    # e.g. the Sarsa skill this source belongs to
         with open(path, encoding="utf-8") as f:
             text = f.read()
         have = sn.read_frontmatter(text).get("tags")
@@ -399,8 +399,8 @@ def main(argv=None):
     ap.add_argument("--online", action="store_true", help="fill details from Crossref (sends DOI/title only)")
     ap.add_argument("--fulltext", action="store_true", help="also write <citekey>.fulltext.md with page sections")
     ap.add_argument("--tag", action="append", default=[], metavar="TAG",
-                    help="add a tag to the note's frontmatter, e.g. the Isip skill it belongs to (repeatable)")
-    ap.add_argument("--no-save", action="store_true", help=argparse.SUPPRESS)   # Isip: don't remember these choices
+                    help="add a tag to the note's frontmatter, e.g. the Sarsa skill it belongs to (repeatable)")
+    ap.add_argument("--no-save", action="store_true", help=argparse.SUPPRESS)   # Sarsa: don't remember these choices
     ap.add_argument("--no-kb", action="store_true", help="don't add the claims to the knowledge pool")
     ap.add_argument("--chunk-words", type=positive_int, default=1500, metavar="N",
                     help="words per AI reading step; smaller fits small models but is slower (default %(default)s)")

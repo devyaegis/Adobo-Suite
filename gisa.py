@@ -50,39 +50,39 @@ def terms(text: str) -> list[str]:
     return [w for w in WORD.findall(text.lower()) if w not in STOP and len(w) > 1]
 
 
-def isip_notes_dirs() -> list[str]:
-    """Isip's notes folders: each skill's notes/ (wherever the skill keeps its work) and the extra folders set in
-    Isip. Uses the suite's isip package when it sits next to Gisa; otherwise looks in the Isip home's skills/."""
+def sarsa_notes_dirs() -> list[str]:
+    """Sarsa's notes folders: each skill's notes/ (wherever the skill keeps its work) and the extra folders set in
+    Sarsa. Uses the suite's sarsa package when it sits next to Gisa; otherwise looks in the Sarsa home's skills/."""
     try:
-        home = activity.isip_home()
+        home = activity.sarsa_home()
     except Exception:  # noqa: BLE001
         return []
     if not home or not os.path.isdir(home):
         return []
-    suite_isip = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "isip")
-    if os.path.isdir(os.path.join(suite_isip, "isip")):
+    suite_sarsa = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "sarsa")
+    if os.path.isdir(os.path.join(suite_sarsa, "sarsa")):
         try:
-            sys.path.insert(0, suite_isip)
-            from isip import store   # noqa: PLC0415
+            sys.path.insert(0, suite_sarsa)
+            from sarsa import store   # noqa: PLC0415
             dirs = [s.notes_dir for s in store.skills()]
             return dirs + [os.path.expanduser(d) for d in store.settings().get("notes_dirs", [])]
-        except Exception:  # noqa: BLE001 - an older or broken Isip: fall back to its folder layout
+        except Exception:  # noqa: BLE001 - an older or broken Sarsa: fall back to its folder layout
             pass
         finally:
-            sys.path.remove(suite_isip)
+            sys.path.remove(suite_sarsa)
     skills = os.path.join(home, "skills")
     return [os.path.join(skills, d, "notes") for d in sorted(os.listdir(skills))] if os.path.isdir(skills) else []
 
 
 def notes_dirs(given: str | None = None) -> list[str]:
     """Where to look for source notes: --notes only, if given; otherwise Gisa's notes folder, any folders in
-    $ADOBO_NOTES_DIRS, and every Isip skill's notes folder."""
+    $ADOBO_NOTES_DIRS, and every Sarsa skill's notes folder."""
     if given:
         if not os.path.isdir(given):
             raise SystemExit(f"Not a folder: {given}")
         return [given]
     cands = [os.environ.get("RESEARCH_NOTES_DIR") or rn.load_config().get("notes") or ""]
-    cands += os.environ.get("ADOBO_NOTES_DIRS", "").split(os.pathsep) + isip_notes_dirs()
+    cands += os.environ.get("ADOBO_NOTES_DIRS", "").split(os.pathsep) + sarsa_notes_dirs()
     out, seen = [], set()
     for d in cands:
         key = os.path.normcase(os.path.realpath(d)) if d else ""
@@ -228,10 +228,10 @@ def cmd_ask(a) -> int:
 
 # ------------------------------------------------------------------ knowledge pool
 def write_dir(given: str | None) -> str:
-    """Where new notes go: --notes, Gisa's notes folder, else the Isip home's Sources/, else ./notes."""
+    """Where new notes go: --notes, Gisa's notes folder, else the Sarsa home's Sources/, else ./notes."""
     d = given or os.environ.get("RESEARCH_NOTES_DIR") or rn.load_config().get("notes")
     if not d:
-        home = activity.isip_home()
+        home = activity.sarsa_home()
         d = os.path.join(home, "Sources") if home and os.path.isdir(home) else os.path.join(os.getcwd(), "notes")
     os.makedirs(d, exist_ok=True)
     return d
@@ -382,8 +382,8 @@ def main(argv=None) -> int:
         argv = argv[1:] if argv[0] == "note" else argv
         if not any(a == "--notes" or a.startswith("--notes=") for a in argv) and not (
                 os.environ.get("RESEARCH_NOTES_DIR") or rn.load_config().get("notes")):
-            # no notes folder chosen yet: use the Isip home's Sources folder rather than ./notes
-            home = activity.isip_home()
+            # no notes folder chosen yet: use the Sarsa home's Sources folder rather than ./notes
+            home = activity.sarsa_home()
             if home and os.path.isdir(home):
                 argv = argv + ["--notes", os.path.join(home, "Sources")]
         return rn.main(argv)

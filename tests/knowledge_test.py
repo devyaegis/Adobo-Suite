@@ -12,7 +12,7 @@ import tempfile
 import pymupdf
 
 tmp = tempfile.mkdtemp()
-os.environ["ISIP_HOME"] = os.path.join(tmp, ".no-isip")
+os.environ["SARSA_HOME"] = os.path.join(tmp, ".no-sarsa")
 os.environ["USERPROFILE"] = os.environ["HOME"] = tmp
 os.environ["GISA_DB"] = os.path.join(tmp, "kb.db")
 for k in ("RESEARCH_NOTES_DIR", "ADOBO_NOTES_DIRS", "GISA_KNOWLEDGE_DIR"):

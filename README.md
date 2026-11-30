@@ -1,6 +1,6 @@
 # Gisa
 
-*Your local research AI. Part of [Adobo](https://github.com/devyaegis/Adobo). Formerly the Lightweight Research AI Bot.*
+*Your local research AI. Part of the [Adobo Suite](https://github.com/devyaegis/Adobo). Formerly the Lightweight Research AI Bot.*
 
 Gisa is a local research AI on Ollama (`llama3.2` by default): **research source notes**, a search across them,
 questions answered from one source with page numbers, and PDF → Markdown conversion. Nothing leaves your computer.
@@ -8,7 +8,7 @@ questions answered from one source with page numbers, and PDF → Markdown conve
 ## Install
 
 Gisa needs **Python 3.10+**, **Git** and **[Ollama](https://ollama.com)** (the local AI engine).
-If you use [Adobo](https://github.com/devyaegis/Adobo), its installer sets Gisa up for you. These steps are for Gisa on its own.
+If you use the [Adobo Suite](https://github.com/devyaegis/Adobo), its installer sets Gisa up for you. These steps are for Gisa on its own.
 
 ### Windows 10 / 11
 Open **PowerShell**:
@@ -60,7 +60,7 @@ python research_note.py paper.pdf                    # or a folder of PDFs
 python research_note.py paper.pdf --notes "D:/Vault/Sources" --online --fulltext
 ```
 
-- **Scanned PDFs**: Gisa recognises their text first with Pagbabasa's OCR (when Pagbabasa sits next to it, as in the Adobo suite, and Tesseract's language files are installed). That happens in memory, so your PDF isn't changed, and the recognised text is kept as `<citekey>.fulltext.md` for `ask` and `brief --deep`.
+- **Scanned PDFs**: Gisa recognises their text first with Kulo's OCR (when Kulo sits next to it, as in the Adobo suite, and Tesseract's language files are installed). That happens in memory, so your PDF isn't changed, and the recognised text is kept as `<citekey>.fulltext.md` for `ask` and `brief --deep`.
 - **Details**: title, authors, year and DOI come from the PDF. `--online` fills gaps from Crossref, sending only
   the DOI or title.
 - **AI analysis**: summary, key findings with page numbers, methods, limitations, key terms. The model reads the
@@ -72,7 +72,7 @@ python research_note.py paper.pdf --notes "D:/Vault/Sources" --online --fulltext
   From the launcher: `launch_agent.ps1 -Mode note`.
 
 The notes follow [SOURCE_NOTES.md](SOURCE_NOTES.md), the format shared with
-[Pagbabasa](https://github.com/devyaegis/Pagbabasa), which adds your PDF highlights, and Sulat,
+[Kulo](https://github.com/devyaegis/Kulo), which adds your PDF highlights, and Hain,
 which cites the sources, checks quotes and pages, and builds the bibliography.
 
 ## Search and ask
@@ -80,9 +80,9 @@ which cites the sources, checks quotes and pages, and builds the bibliography.
 python gisa.py find "transit frequency"                   # which of my sources mention this? (no AI, instant)
 python gisa.py ask smith2020transit "what did they measure?"
 ```
-`find` searches Gisa's notes folder, any folders in `$ADOBO_NOTES_DIRS`, and every Isip skill's notes folder
+`find` searches Gisa's notes folder, any folders in `$ADOBO_NOTES_DIRS`, and every Sarsa skill's notes folder
 (titles, authors, tags, highlights, analysis, your own notes). `--notes DIR` searches only that folder. With no notes
-folder chosen yet, new notes go to your Isip home's `Sources/`. `ask` answers from
+folder chosen yet, new notes go to your Sarsa home's `Sources/`. `ask` answers from
 one source: its note plus the PDF pages that match your question, and every claim ends with its page. Pages the model
 makes up are marked `(p. ?)`. `gisa.py paper.pdf` (or `gisa.py note paper.pdf`) makes notes as above.
 
@@ -118,3 +118,10 @@ model whenever either changes. `$OLLAMA_HOST`, `$RESEARCH_MODEL` and `$GISA_NUM_
 
 ## Launcher (Windows)
 `launch_agent.ps1 -Mode note|find|ask|pdf2md`. PDF → Markdown (`convert_pdf_advanced.py`) writes to `2-research-writer/`.
+
+## License
+[PolyForm Noncommercial 1.0.0](LICENSE.md). Free to use, study, change and share for personal, study, research and
+other noncommercial purposes. Commercial use needs a written agreement with the author: open an issue at
+[devyaegis/Adobo](https://github.com/devyaegis/Adobo/issues) to ask.
+
+Gisa uses PyMuPDF/MuPDF, which comes under its own license (AGPL-3.0, or a commercial license from Artifex).

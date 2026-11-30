@@ -9,7 +9,7 @@ import tempfile
 import pymupdf
 
 tmp = tempfile.mkdtemp()
-os.environ["ISIP_HOME"] = os.path.join(tmp, ".no-isip")
+os.environ["SARSA_HOME"] = os.path.join(tmp, ".no-sarsa")
 os.environ["USERPROFILE"] = os.environ["HOME"] = tmp      # no real ~/.gisa.json
 os.environ.pop("RESEARCH_NOTES_DIR", None)
 os.environ.pop("ADOBO_NOTES_DIRS", None)
@@ -86,18 +86,18 @@ assert code == 1 and "isn't reachable" in out, out
 # `gisa paper.pdf` and `gisa note paper.pdf` still make notes
 code, out = run("note", a, "--notes", notes, "--no-ai", "--no-save")
 assert code == 0 and "updating" in out, out
-# without --notes: Gisa's notes folder + $ADOBO_NOTES_DIRS + every Isip skill's notes/ are searched
-isip = os.path.join(tmp, "Isip")
-skill_notes = os.path.join(isip, "skills", "urban-design", "notes")
+# without --notes: Gisa's notes folder + $ADOBO_NOTES_DIRS + every Sarsa skill's notes/ are searched
+sarsa = os.path.join(tmp, "Sarsa")
+skill_notes = os.path.join(sarsa, "skills", "urban-design", "notes")
 os.makedirs(skill_notes)
-os.makedirs(os.path.join(isip, "skills", "urban-design", "notes", "sub"))
-with open(os.path.join(isip, "skills", "urban-design", "README.md"), "w") as f:
+os.makedirs(os.path.join(sarsa, "skills", "urban-design", "notes", "sub"))
+with open(os.path.join(sarsa, "skills", "urban-design", "README.md"), "w") as f:
     f.write("---\ntitle: Urban design\n---\n")
-# a skill whose work lives in its own repo keeps its notes in <repo>/Isip/notes
+# a skill whose work lives in its own repo keeps its notes in <repo>/Sarsa/notes
 repo = os.path.join(tmp, "repos", "econ")
-os.makedirs(os.path.join(isip, "skills", "econ"))
-os.makedirs(os.path.join(repo, "Isip", "notes"))
-with open(os.path.join(isip, "skills", "econ", "README.md"), "w") as f:
+os.makedirs(os.path.join(sarsa, "skills", "econ"))
+os.makedirs(os.path.join(repo, "Sarsa", "notes"))
+with open(os.path.join(sarsa, "skills", "econ", "README.md"), "w") as f:
     f.write(f"---\ntitle: Econ\npaths: [{repo.replace(os.sep, '/')}]\n---\n")
 c = make_pdf("c.pdf", "Walkable streets", "Lee, Bo", ["Short blocks help walking."])
 rn.process(c, skill_notes, "m", False, False, False, 900, lambda *_: None)
@@ -105,12 +105,12 @@ other = os.path.join(tmp, "Other")
 os.makedirs(other)
 d = make_pdf("d.pdf", "Parking minimums", "Shoup, Don", ["Parking requirements raise rents."])
 rn.process(d, other, "m", False, False, False, 900, lambda *_: None)
-os.environ["ISIP_HOME"] = isip
+os.environ["SARSA_HOME"] = sarsa
 os.environ["ADOBO_NOTES_DIRS"] = other + os.pathsep + os.path.join(tmp, "missing")
 with open(os.path.join(tmp, ".gisa.json"), "w") as f:
     json.dump({"notes": notes}, f)
 dirs = gisa.notes_dirs()
-repo_notes = os.path.join(repo, "Isip", "notes")
+repo_notes = os.path.join(repo, "Sarsa", "notes")
 assert dirs[0] == notes and other in dirs and skill_notes in dirs and repo_notes in dirs and len(dirs) == 4, dirs
 code, out = run("find", "streets")
 assert code == 0 and "Walkable" in out, out
@@ -121,8 +121,8 @@ assert code == 0 and out.count("Transit networks") == 1, out          # found on
 code, out = run("find", "streets", "--notes", notes)                    # --notes: only that folder
 assert code == 1, out
 
-# no notes folder chosen: `gisa note` writes to the Isip home's Sources folder, not ./notes
+# no notes folder chosen: `gisa note` writes to the Sarsa home's Sources folder, not ./notes
 os.remove(os.path.join(tmp, ".gisa.json"))
 code, out = run("note", c, "--no-ai", "--no-save")
-assert code == 0 and os.path.join(isip, "Sources") in out, out
+assert code == 0 and os.path.join(sarsa, "Sources") in out, out
 print("gisa_test ok")
