@@ -117,9 +117,84 @@ def parse_html(data: bytes | str) -> Node:
             data = data.decode(enc)
         except (LookupError, UnicodeDecodeError):
             data = data.decode("utf-8", "replace")
-    b = _TreeBuilder()
+    if "\r" in data:                                     # line ends as XML and browsers read them
+        data = data.replace("\r\n", "\n").replace("\r", "\n")
+    root = _parse_xml(data)                              # XHTML, as EPUB chapters are: the fast C parser
+    if root is not None:
+        return root
+    b = _TreeBuilder()                                   # anything else (tag soup) as HTML
     b.feed(data)
     b.close()
+    return b.root
+
+
+_XML_DECL = re.compile(r"^﻿?\s*<\?xml[^>]*\?>")
+_ENTITY = re.compile(r"&(#[0-9]+|#[xX][0-9A-Fa-f]+|[A-Za-z][A-Za-z0-9]*);")
+_XML_ENTITIES = {"amp", "lt", "gt", "quot", "apos"}
+
+
+def _entity(m) -> str:
+    """A reference as html.parser reads it, written as XML's numeric ones: named HTML entities (expat knows only
+    XML's five), and numbers as HTML takes them (&#151; is the Windows "—", not a control character). One it
+    doesn't know is left: _parse_xml then hands the file to html.parser, which keeps it as written."""
+    name = m.group(1)
+    if name in _XML_ENTITIES:
+        return m.group(0)
+    import html
+    ch = html.unescape(m.group(0))
+    if ch == m.group(0):
+        return ch
+    return "".join(f"&#{ord(c)};" for c in ch)
+
+
+def _parse_xml(text: str):
+    """The chapter read by expat, its events fed to the same tree builder the HTML parser feeds (so the tree is
+    the one html.parser would give); None when it isn't well-formed XML."""
+    from xml.parsers import expat
+    b = _TreeBuilder.__new__(_TreeBuilder)               # (only the tree-building half: no HTMLParser state)
+    b.root = b.cur = Node("#root", {})
+    p = expat.ParserCreate()
+    p.buffer_text = True
+    p.ordered_attributes = True
+    pending = []                                         # a start tag not yet known to be <x/>
+
+    def flush():
+        if pending:
+            tag, attrs, _at = pending.pop()
+            b.handle_starttag(tag, attrs)
+
+    def start(tag, attrs):
+        flush()
+        pending.append((tag.lower(), [(attrs[i].lower(), attrs[i + 1]) for i in range(0, len(attrs), 2)],
+                        p.CurrentByteIndex))
+
+    def end(tag):
+        if pending and pending[-1][2] == p.CurrentByteIndex:              # <x/>: one tag
+            tag2, attrs, _at = pending.pop()
+            b.handle_startendtag(tag2, attrs)
+            return
+        flush()
+        b.handle_endtag(tag.lower())
+
+    def data(s):
+        flush()
+        b.handle_data(s)
+
+    def other(*_a):                                      # comments, processing instructions: text ends there
+        flush()
+
+    p.StartElementHandler, p.EndElementHandler, p.CharacterDataHandler = start, end, data
+    p.CommentHandler = p.ProcessingInstructionHandler = other
+    xml = _ENTITY.sub(_entity, _XML_DECL.sub("", text, count=1))
+    if any(m.group(1)[0] != "#" and m.group(1) not in _XML_ENTITIES for m in _ENTITY.finditer(xml)):
+        return None                                      # an unknown entity: expat might drop it silently
+    if "\n" in xml and re.search(r"<[^>]*=\s*(\"[^\"]*\n|'[^']*\n)", xml):
+        return None                                      # a line break inside an attribute: expat makes it a space
+    try:
+        p.Parse(xml.encode("utf-8"), True)
+    except expat.ExpatError:
+        return None
+    flush()
     return b.root
 
 
@@ -401,14 +476,28 @@ class Styles:
         self.fonts.setdefault(fam, {})[(bold, italic)] = _resolve(base, m.group(1)).split("#")[0]
 
     def match(self, node: Node) -> dict:
-        classes = set(node.attrs.get("class", "").split())
-        nid = node.attrs.get("id")
-        out = {}
-        for _spec, _o, tag, rid, rcls, decls in self.rules:
-            if (tag == "*" or tag == node.tag) and (rid is None or rid == nid) and rcls <= classes:
-                out.update(decls)
-        if node.attrs.get("style"):
-            out.update(_decls(node.attrs["style"]))
+        """The declarations for the element (callers only read them). Elements alike in tag, classes and (when
+        some rule names it) id get the same ones, so they're worked out once."""
+        attrs = node.attrs
+        memo = self.__dict__.get("_memo")
+        if memo is None or self._memo_n != len(self.rules):         # (new rules: start again)
+            memo = self._memo = {}
+            self._memo_n = len(self.rules)
+            self._ids = {r[3] for r in self.rules if r[3] is not None}
+        nid = attrs.get("id")
+        key = (node.tag, attrs.get("class", ""), nid if nid in self._ids else None)
+        out = memo.get(key)
+        if out is None:
+            classes = set(key[1].split())
+            out = {}
+            for _spec, _o, tag, rid, rcls, decls in self.rules:
+                if (tag == "*" or tag == node.tag) and (rid is None or rid == nid) and rcls <= classes:
+                    out.update(decls)
+            memo[key] = out
+        style = attrs.get("style")
+        if style:
+            out = dict(out)
+            out.update(_decls(style))
         return out
 
 
@@ -437,7 +526,23 @@ def _is_bold(v: str) -> bool:
 
 
 def compute(node: Node, parent: dict, styles: Styles) -> dict:
-    """The element's style: inherited parts from its parent, then the browser's defaults, then the book's CSS."""
+    """The element's style: inherited parts from its parent, then the browser's defaults, then the book's CSS.
+    (Worked out once for elements alike: the same tag and declarations under the same inherited style.)"""
+    css = styles.match(node)
+    key = None
+    if not node.attrs.get("style"):                      # (then `css` is the sheet's own, kept, dict)
+        key = (node.tag, id(css), tuple(parent[k] for k in INHERITED), parent.get("liststyle"))
+        memo = styles.__dict__.setdefault("_computed", {})
+        hit = memo.get(key)
+        if hit is not None and hit[0] is css:
+            return dict(hit[1])
+    st = _compute(node, parent, css)
+    if key is not None:
+        memo[key] = (css, dict(st))
+    return st
+
+
+def _compute(node: Node, parent: dict, css: dict) -> dict:
     st = {k: parent[k] for k in INHERITED}
     st.update(display="block" if node.tag in BLOCK_TAGS else "inline", ml=0.0, mt=0.0, mb=0.0,
               brk=False, valign=None, keep=False, liststyle=parent.get("liststyle"))
@@ -448,7 +553,6 @@ def compute(node: Node, parent: dict, styles: Styles) -> dict:
         elif k not in ("keep",):
             st[k] = v
     st["keep"] = ua.get("keep", False)
-    css = styles.match(node)
     if not css:
         return st
     if "font-size" in css:
@@ -815,23 +919,30 @@ def _counter(n: int, style: str | None) -> str:
 
 def chapters(book: Book):
     """(path, blocks, styles) for each chapter in reading order."""
-    sheets = {}
+    sheets, combined = {}, {}
     for path in book.spine:
         root = parse_html(book.read(path))
-        styles = Styles()
         base = posixpath.dirname(path)
+        parts = []                                       # the chapter's style sheets and <style>s, in order
         for n in root.iter():
             if n.tag == "link" and "stylesheet" in n.attrs.get("rel", "").lower() and n.attrs.get("href"):
-                css_path = _resolve(base, n.attrs["href"]).split("#")[0]
-                sheet = sheets.get(css_path)
-                if sheet is None:                        # each style sheet is read once for the whole book
-                    sheet = sheets[css_path] = Styles()
-                    css = book.read(css_path)
-                    if css:
-                        sheet.add(css.decode("utf-8", "replace"), posixpath.dirname(css_path))
-                styles.extend(sheet)
+                parts.append(("sheet", _resolve(base, n.attrs["href"]).split("#")[0]))
             elif n.tag == "style":
-                styles.add(n.text(), base)
+                parts.append(("style", base, n.text()))
+        styles = combined.get(tuple(parts))
+        if styles is None:                               # chapters styled alike share one (and what it has matched)
+            styles = combined[tuple(parts)] = Styles()
+            for part in parts:
+                if part[0] == "style":
+                    styles.add(part[2], part[1])
+                    continue
+                sheet = sheets.get(part[1])
+                if sheet is None:                        # each style sheet is read once for the whole book
+                    sheet = sheets[part[1]] = Styles()
+                    css = book.read(part[1])
+                    if css:
+                        sheet.add(css.decode("utf-8", "replace"), posixpath.dirname(part[1]))
+                styles.extend(sheet)
         body = root.find("body") or root
         b = _Builder(book, path, styles)
         st = compute(body, ROOT_STYLE, styles)
@@ -868,6 +979,8 @@ def _md_runs(runs, external_only=True) -> str:
                              "valign_run": r.valign}, r.href)
             merged.append((key, c))
     runs = [c for _k, c in merged]
+    if any(r.href for r in runs):                        # links: runs with the same address make one link
+        return re.sub(r"[ \t]+\n", "  \n", _md_links(runs, external_only)).strip()
     out, opened, space = [], [], ""                      # open emphasis markers; a space not yet written
 
     def emphasis(want):
@@ -917,9 +1030,6 @@ def _md_runs(runs, external_only=True) -> str:
     space = ""
     emphasis(())
     text = "".join(out)
-    # links: runs with the same web address make one link
-    if any(r.href for r in runs):
-        text = _md_links(runs, external_only)
     return re.sub(r"[ \t]+\n", "  \n", text).strip()
 
 
@@ -1123,13 +1233,24 @@ class _FileFace:
     def __init__(self, e, key: str):
         self.e, self.key = e, key
         e.defer = True
-        self._widths, self._shown, self._covers = {}, {}, {}
+        self._widths, self._shown, self._covers, self._good = {}, {}, {}, set()   # (_good: characters it has)
 
     def covers(self, text: str) -> bool:
         ok = self._covers.get(text)
         if ok is None:
-            cmap = self.e.ff.cmap
-            ok = self._covers[text] = all(ord(c) in cmap for c in text if not c.isspace())
+            chars = set(text)
+            good = self._good
+            if chars <= good:
+                ok = True
+            else:
+                cmap = self.e.ff.cmap
+                ok = True
+                for c in chars - good:
+                    if c.isspace() or ord(c) in cmap:
+                        good.add(c)
+                    else:
+                        ok = False
+            self._covers[text] = ok
         return ok
 
     def measure(self, text: str, size: float) -> float:
@@ -1159,7 +1280,7 @@ class _Fonts:
 
     def __init__(self, doc, book: Book):
         self.doc, self.book = doc, book
-        self.cache, self.files = {}, {}
+        self.cache, self.files, self.fast = {}, {}, {}
 
     def _file(self, key: str, path: str | None = None, data: bytes | None = None):
         if key in self.files:
@@ -1183,6 +1304,14 @@ class _Fonts:
         return face
 
     def face(self, family: str, bold: bool, italic: bool, styles: Styles | None):
+        fast = self.fast.get((family, bold, italic, id(styles)))
+        if fast is not None and fast[0] is styles:       # (the very same style sheet: the id isn't reused)
+            return fast[1]
+        face = self._face(family, bold, italic, styles)
+        self.fast[(family, bold, italic, id(styles))] = (styles, face)
+        return face
+
+    def _face(self, family: str, bold: bool, italic: bool, styles: Styles | None):
         names = [f.strip().strip("'\"").lower() for f in family.split(",") if f.strip()]
         fonts = styles.fonts if styles is not None else {}
         key = (family, bold, italic, tuple(tuple(sorted(fonts[n].items())) if n in fonts else None for n in names))
@@ -1262,13 +1391,32 @@ class _Page:
         return self.parent._editable().page(self.number)
 
 
+# exactly one string and Tj: "<hex> Tj", or "(literal) Tj" (escaped as edit._pdf_text escapes: \ ( ) \r).
+# Text that is shaped is more (TJ arrays, Ts rises, marked content), and a word can't pass for it.
+_ONE_STRING = re.compile(r"(?:<[0-9A-Fa-f]*>|\((?:[^\\()]|\\.)*\)) Tj", re.S)
+
+
 class _Atom:
-    __slots__ = ("text", "face", "size", "rise", "w", "href", "space", "space_w")
+    __slots__ = ("text", "face", "size", "rise", "w", "href", "space", "space_w", "asc", "ops", "ops_sp")
 
     def __init__(self, text, face, size, rise, href, space):
         self.text, self.face, self.size, self.rise, self.href, self.space = text, face, size, rise, href, space
         self.w = face.measure(text, size)
         self.space_w = face.measure(" ", size) if space else 0.0
+        self.asc = face.ascent() * size
+        self.ops = self.ops_sp = None
+
+    def make_ops(self, spaced: bool):
+        """(the string operand when drawing it is one string and Tj, else None; the drawing operators), the word
+        drawn alone or after its space. Kept: atoms are shared by every place a word comes back."""
+        op = self.face.show((" " + self.text) if spaced else self.text, self.size)
+        plain = _ONE_STRING.fullmatch(op) is not None
+        got = (op[:-3] if plain else None, op)
+        if spaced:
+            self.ops_sp = got
+        else:
+            self.ops = got
+        return got
 
 
 class _Layout:
@@ -1286,6 +1434,7 @@ class _Layout:
         self.pages_ops = {}
         self.n = -1
         self.names = {}
+        self.atom_cache = {}
 
     # -- pages
     def new_page(self):
@@ -1319,7 +1468,7 @@ class _Layout:
     def atoms(self, runs, styles, pre: bool = False) -> list:
         """The runs as pieces to set: words (a space before them flagged), or in preformatted text whole lines with
         their spaces (tabs every 4 columns), "\n" where a line must end."""
-        out, space = [], False
+        out, space, cache = [], False, self.atom_cache
         for r in runs:
             if r.text == "\n":
                 out.append("\n")
@@ -1349,10 +1498,12 @@ class _Layout:
                 elif part.startswith(" "):
                     space = True
                 else:
-                    first = True
-                    for t, f in self.fonts.pieces(part, face):
-                        out.append(_Atom(t, f, size, rise, r.href, space and first))
-                        first = False
+                    key = (part, face, size, rise, r.href, space)
+                    got = cache.get(key)                 # (words come back again and again; atoms aren't changed)
+                    if got is None:
+                        got = cache[key] = [_Atom(t, f, size, rise, r.href, space and k == 0)
+                                            for k, (t, f) in enumerate(self.fonts.pieces(part, face))]
+                    out += got
                     space = False
         return out
 
@@ -1379,11 +1530,12 @@ class _Layout:
                 lines.append((line, True))
                 line, used, avail = [], 0.0, width
                 continue
-            ww = sum(a.w for a in w) + (w[0].space_w if line else 0.0)
+            bare = w[0].w if len(w) == 1 else sum(a.w for a in w)
+            ww = bare + (w[0].space_w if line else 0.0)
             if line and used + ww > avail:
                 lines.append((line, False))
                 line, used, avail = [], 0.0, width
-                ww = sum(a.w for a in w)
+                ww = bare
             if not line and ww > avail:                  # a word longer than the line: split it
                 for piece in self._split(w, avail):
                     if line:
@@ -1462,9 +1614,18 @@ class _Layout:
     def _draw_line(self, line, last, x0, width, indent, h, b, first):
         if not line:
             return
-        natural = sum(a.w + (a.space_w if i and a.space else 0.0) for i, a in enumerate(line))
+        from .edit import _f
+        natural, spaces, asc, big = 0.0, 0, 0.0, 0.0
+        for i, a in enumerate(line):
+            natural += a.w
+            if i and a.space:
+                natural += a.space_w
+                spaces += 1
+            if a.size > big:
+                big = a.size
+            if a.asc > asc:
+                asc = a.asc
         avail = width - indent
-        spaces = sum(1 for i, a in enumerate(line) if i and a.space)
         extra = 0.0
         x = x0 + indent
         if b.align == "center":
@@ -1475,24 +1636,63 @@ class _Layout:
             extra = max(0.0, (avail - natural) / spaces)
             if extra > BASE_SIZE * 0.9:                  # too loose: leave it ragged
                 extra = 0.0
-        asc = max((a.face.ascent() * a.size for a in line), default=BASE_SIZE * 0.75)
-        base = self.y + (h - max(a.size for a in line)) / 2 + asc
+        base = self.y + (h - big) / 2 + asc
         if first and b.marker:
             mface = line[0].face
             msize = line[0].size
             mw = mface.measure(b.marker, msize)
             self._show(b.marker, mface, msize, x0 - mw - msize * 0.45, base, 0.0)
+        # One text object for the line. A run of plain strings ("<...>" or "(...)" and Tj) in one font goes in one
+        # TJ array: within it the pen is where the last word ended, so only the justifying space between words
+        # (the same all along the line) needs an adjustment. Anything else (shaped text) is placed on its own.
+        ops, arr = ["BT"], []
+        font = rise = None
+        run = False                                      # in a TJ array the pen can be followed in
+        adj = {}                                         # size -> the adjustment string for `extra`
+        y = _f(PAGE_H - base)
         link_start = None
         for i, a in enumerate(line):
-            if i and a.space:                            # the space drawn too, so copied text has it
-                ax = x + extra
-                self._show(" " + a.text, a.face, a.size, ax, base, a.rise)
-                start = ax + a.space_w
-                x = start + a.w
+            sp = i and a.space                           # the space drawn too, so copied text has it
+            if sp:
+                at = x + extra
+                start = at + a.space_w
+                operand, op = a.ops_sp or a.make_ops(True)
             else:
-                self._show(a.text, a.face, a.size, x, base, a.rise)
-                start = x
-                x += a.w
+                at = start = x
+                operand, op = a.ops or a.make_ops(False)
+            x = start + a.w
+            if a.face is not (font and font[0]) or a.size != font[1]:
+                if arr:
+                    ops.append("[" + " ".join(arr) + "] TJ")
+                    arr = []
+                ops.append(f"/{self.name(a.face)} {_f(a.size)} Tf")
+                font, run = (a.face, a.size), False
+            if a.rise != (rise or 0.0):
+                if arr:
+                    ops.append("[" + " ".join(arr) + "] TJ")
+                    arr = []
+                ops.append(f"{_f(a.rise)} Ts")
+                rise, run = a.rise, False
+            if operand is not None and run:
+                if sp and extra:
+                    k = adj.get(a.size)
+                    if k is None:
+                        k = adj[a.size] = _f(-extra * 1000.0 / a.size)
+                    arr.append(k)
+                arr.append(operand)
+            else:
+                if arr:
+                    ops.append("[" + " ".join(arr) + "] TJ")
+                    arr = []
+                ops.append(f"1 0 0 1 {_f(at)} {y} Tm")
+                if operand is not None:
+                    arr.append(operand)
+                    run = True
+                else:                                    # drawn on its own: the pen isn't followed past it
+                    ops.append(op)
+                    run = False
+                    if " Ts" in op:                      # (it leaves the rise at 0)
+                        rise = None
             if a.href:
                 top, bottom = base - a.size * 0.85 - a.rise, base + a.size * 0.25 - a.rise
                 if link_start and link_start[0] == a.href:
@@ -1508,6 +1708,12 @@ class _Layout:
                 link_start = None
         if link_start:
             self.links.append((self.n, (link_start[1], link_start[3], link_start[2], link_start[4]), link_start[0]))
+        if arr:
+            ops.append("[" + " ".join(arr) + "] TJ")
+        if rise:                                         # (the rise is text state, which outlasts ET)
+            ops.append("0 Ts")
+        ops.append("ET")
+        self.ops.append(" ".join(ops))
 
     def _show(self, text, face, size, x, base, rise):
         from .edit import _f
@@ -1671,16 +1877,29 @@ class _Layout:
         return self.anchors.get(href.split("#")[0])
 
     def _links(self):
-        from . import LINK_GOTO, LINK_URI, Point, Rect
-        from .pages import insert_link
-        for n, rect, href in self.links:
-            page = _Page(self.doc, n)
-            if re.match(r"^(https?|mailto|ftp):", href, re.I):
-                insert_link(page, {"kind": LINK_URI, "from": Rect(rect), "uri": href})
-                continue
-            t = self._target(href)
-            if t is not None:
-                insert_link(page, {"kind": LINK_GOTO, "from": Rect(rect), "page": t[0], "to": Point(0, t[1])})
+        """The links as annotations, written straight in (what pages.insert_link does for one link, here for
+        thousands: every page is PAGE_W x PAGE_H at the origin, so no page geometry need be looked up)."""
+        if not self.links:
+            return
+        import pikepdf
+        from pikepdf import Array, Dictionary, Name
+        from .edit import annots_array
+        pdf = self.doc._editable().pdf
+        objs = [p.obj for p in pdf.pages]
+        web = re.compile(r"^(https?|mailto|ftp):", re.I)
+        for n, (x0, y0, x1, y1), href in self.links:
+            annot = Dictionary(Type=Name.Annot, Subtype=Name.Link, Border=Array([0, 0, 0]),
+                               Rect=Array([x0, PAGE_H - y1, x1, PAGE_H - y0]))
+            if web.match(href):
+                annot.A = Dictionary(S=Name.URI, URI=pikepdf.String(href))
+            else:
+                t = self._target(href)
+                if t is None:
+                    continue
+                annot.Dest = Array([objs[t[0]], Name.XYZ, 0.0, PAGE_H - t[1], 0.0])
+            annot.P = objs[n]
+            annots_array(pdf, objs[n], make=True).append(pdf.make_indirect(annot))
+        self.doc._edited()
 
     def _toc(self):
         from . import Point

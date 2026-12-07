@@ -140,7 +140,16 @@ class FontFile:
         return self.advances[gid] * 1000.0 / self.upm if gid < len(self.advances) else 0.0
 
     def text_length(self, text: str, fontsize: float) -> float:
-        return sum(self.width(self.glyph(c)) for c in text) * fontsize / 1000.0
+        cw = self.__dict__.get("_cw")
+        if cw is None:
+            cw = self._cw = {}                           # character -> width (1/1000 of the size)
+        total = 0.0
+        for c in text:
+            w = cw.get(c)
+            if w is None:
+                w = cw[c] = self.width(self.glyph(c))
+            total += w
+        return total * fontsize / 1000.0
 
 
 def _tables(raw: bytes, base: int = 0) -> dict:
@@ -179,12 +188,13 @@ def _first_face(raw: bytes) -> bytes:
     es = max(k for k in range(16) if (1 << k) <= n)
     head = version + struct.pack(">HHHH", n, (1 << es) * 16, es, n * 16 - (1 << es) * 16)
     pos = 12 + 16 * n
-    entries, body = b"", b""
+    entries, body, size = [], [], 0                      # (joined once: collections run to tens of MB)
     for t in tags:
         d = tables[t]
-        entries += struct.pack(">4sIII", t.encode("latin-1"), 0, pos + len(body), len(d))
-        body += d + b"\0" * (-len(d) % 4)
-    return head + entries + body
+        entries.append(struct.pack(">4sIII", t.encode("latin-1"), 0, pos + size, len(d)))
+        body += [d, b"\0" * (-len(d) % 4)]
+        size += len(d) + (-len(d) % 4)
+    return b"".join([head] + entries + body)
 
 
 def _cmap(t: bytes) -> dict:
@@ -487,16 +497,18 @@ class Embedded:
 
     def encode(self, text: str) -> str:
         """`text` as a hex string of glyph numbers, remembering each glyph's width and meaning."""
-        out, new = [], False
-        for ch in text:
-            g = self.ff.glyph(ch)
-            if g not in self.used:
-                self.used[g] = ch
-                new = True
-            out.append(f"{g:04X}")
+        cmap, used, new = self.ff.cmap, self.used, False
+        gids = [cmap.get(ord(ch), 0) for ch in text]
+        seen = self.__dict__.setdefault("_seen", set())  # characters whose glyphs are recorded already
+        if not seen.issuperset(text):
+            for g, ch in zip(gids, text):
+                if g not in used:
+                    used[g] = ch
+                    new = True
+            seen.update(text)
         if new and not self.defer:
             self._update()
-        return "<" + "".join(out) + ">"
+        return "<" + struct.pack(f">{len(gids)}H", *gids).hex().upper() + ">"
 
     def finish(self):
         """After deferred writing: the font's glyphs, widths and text meanings for everything written."""

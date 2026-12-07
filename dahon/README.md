@@ -40,7 +40,8 @@ margins, page breaks, hidden parts; simple selectors only), its own fonts (also 
 ones of the same kind, and a font that has them for other scripts. `epub.to_pdf(data)`, `epub.to_markdown(data,
 images_dir)`, or `python -m dahon.epub book.epub [--pdf out.pdf] [--md out.md --images DIR]`. On three
 publisher books (224-442 pages) the text matches PyMuPDF's conversion word for word (PyMuPDF splits ligatures
-such as "ﬁ"; Dahon doesn't); it takes 1.1-1.8 s a book, PyMuPDF's C engine 0.5-1.1 s.
+such as "ﬁ"; Dahon doesn't); it takes 0.7-1.2 s a book, PyMuPDF's C engine 0.45-1.1 s (best of 5, same
+machine), and the Markdown 0.15-0.3 s.
 
 **Markdown** (`dahon.markdown`): `to_markdown(path_or_bytes)` for a PDF (from its layout: headings by font size,
 columns, bold and italic, lists; running heads and page numbers left out) or an EPUB (its own structure);

@@ -111,13 +111,48 @@ def find_family(family: str, bold: bool = False, italic: bool = False) -> str | 
     return best[0]
 
 
-def _covers(path: str, needed: set) -> bool:
-    from .fonts import font_file
+_CMAPS: dict = {}
+
+
+def _cmap_only(path: str) -> dict:
+    """A font file's character map (its first face), read from its cmap table alone: telling whether a font has
+    some characters needn't load a 20 MB collection."""
+    got = _CMAPS.get(path)
+    if got is not None:
+        return got
+    from .fonts import _cmap
+    cmap = {}
     try:
-        cmap = font_file(path).cmap
+        with open(path, "rb") as f:
+            head = f.read(12)
+            if head[:4] == b"ttcf":
+                f.seek(12)
+                f.seek(struct.unpack(">I", f.read(4))[0])
+                head = f.read(12)
+            n = struct.unpack(">H", head[4:6])[0]
+            entries = f.read(16 * n)
+            for i in range(n):
+                tag, _s, off, length = struct.unpack(">4sIII", entries[16 * i:16 * i + 16])
+                if tag == b"cmap":
+                    f.seek(off)
+                    cmap = _cmap(f.read(length))
+                    break
     except Exception:                                    # noqa: BLE001 - an unreadable font: not this one
+        cmap = {}
+    _CMAPS[path] = cmap
+    return cmap
+
+
+def _covers(path: str, needed: set) -> bool:
+    cmap = _cmap_only(path)
+    if not cmap or not all(c in cmap for c in needed):
         return False
-    return all(c in cmap for c in needed)
+    from .fonts import font_file                         # (only a font that has them is loaded: it must be usable)
+    try:
+        font_file(path)
+    except Exception:                                    # noqa: BLE001 - broken: the next font is tried
+        return False
+    return True
 
 
 def needed_chars(text: str) -> set:

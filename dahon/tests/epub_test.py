@@ -312,6 +312,33 @@ check(links and links[0]["page"] == 1, f"a link to a picture that can't be drawn
 pdf = dahon.open(stream=one("<div>" * 3000 + "deep" + "</div>" * 3000), filetype="epub")
 check("deep" in pdf[0].get_text(), "very deep nesting still opens")
 
+for body in ("<p>a&#151;b &#x93;q&#x94; &nbsp;&eacute;</p>", "<p>keep &foo; as written</p>",
+             '<p title="two\nlines">x</p>', "<sup>the Tsar</sup> rules"):
+    xml_tree = ep.parse_html(body)
+    html_b = ep._TreeBuilder()
+    html_b.feed(body)
+    html_b.close()
+
+    def tree(n):
+        return n if isinstance(n, str) else (n.tag, sorted(n.attrs.items()), [tree(c) for c in n.children])
+    check(tree(xml_tree) == tree(html_b.root), f"the fast parser reads {body!r} as html.parser does")
+atom = ep._Atom("Tsar", ep._StdFace("helv"), 11.0, 3.85, None, True)   # a standard font: "( Tsar) Tj"
+check(atom.make_ops(True)[0] == "( Tsar)" and ep._Atom("a(b)", ep._StdFace("helv"), 11.0, 0.0, None, False)
+      .make_ops(False)[0] == "(a\\(b\\))", "a word that reads like an operator is still one string")
+
+from dahon.sysfonts import find_covering  # noqa: E402
+
+wide = "\U0001F624\U0001D465"                           # an emoji and a math letter: beyond U+FFFF
+if find_covering(wide[0]) and find_covering(wide[1]):
+    page = dahon.open(stream=ep.to_pdf(one(f"<p>mood {wide[0]} and x {wide[1]} here</p>")), filetype="pdf")[0]
+    texts = [page.get_text("text"), page.get_text("dict"), [w[4] for w in page.get_text("words")]]
+    flat = repr(texts)
+    check(all(c in flat for c in wide) and not re.search("[\ud800-\udfff]", str(texts[0]) + "".join(
+        s["text"] for b in texts[1]["blocks"] for ln in b["lines"] for s in ln["spans"])),
+        "characters beyond U+FFFF read back whole (no UTF-16 halves)")
+else:
+    print("skip characters beyond U+FFFF: no installed font has them")
+
 check(not ep.is_epub(b"%PDF-1.7") and ep.is_epub(make_epub(3)), "is_epub")
 try:
     ep.Book(b"PK\x03\x04 broken")

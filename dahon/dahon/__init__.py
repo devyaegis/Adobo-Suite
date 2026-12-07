@@ -83,6 +83,36 @@ class Point:
         return f"Point({self.x:g}, {self.y:g})"
 
 
+_PDFIUM_MARK = chr(0xFFFE)                       # how FPDFText_GetText shows PDFium's own marks (0, 2)
+
+
+def _join_surrogates(chars: list) -> list:
+    """PDFium gives a character beyond U+FFFF (𝑥, an emoji) as two UTF-16 halves at two indices: one character
+    again, over both boxes (a half left alone, which can't be written out, is dropped)."""
+    out, i, n = [], 0, len(chars)
+    while i < n:
+        c = chars[i]
+        code = ord(c[0]) if len(c[0]) == 1 else 0
+        if 0xD800 <= code <= 0xDBFF and i + 1 < n and len(chars[i + 1][0]) == 1 \
+                and 0xDC00 <= ord(chars[i + 1][0]) <= 0xDFFF:
+            d = chars[i + 1]
+            ch = chr(0x10000 + ((code - 0xD800) << 10) + (ord(d[0]) - 0xDC00))
+            boxes = [b for b in (c, d) if b[1] is not None]
+            if boxes:
+                out.append((ch, min(b[1] for b in boxes), min(b[2] for b in boxes), max(b[3] for b in boxes),
+                            max(b[4] for b in boxes), c[5] or d[5]))
+            else:
+                out.append((ch, None, None, None, None, c[5]))
+            i += 2
+            continue
+        if 0xD800 <= code <= 0xDFFF:
+            i += 1
+            continue
+        out.append(c)
+        i += 1
+    return out
+
+
 class Rect:
     __slots__ = ("x0", "y0", "x1", "y1")
 
@@ -1718,15 +1748,25 @@ class Page:
         raw = tp.raw
         out = []
         box = _raw.FS_RECTF()
+        pbox = ctypes.byref(box)
         get_char, get_box, get_size = _raw.FPDFText_GetUnicode, _raw.FPDFText_GetLooseCharBox, _raw.FPDFText_GetFontSize
         l0, t0 = self._box[0], self._box[3]
+        text = self._all_text()                        # one call for every character's code (when it lines up)
+        surrogates = False
         for i in range(start, tp.count_chars() if stop is None else stop):
-            code = get_char(raw, i)
+            if text is not None:
+                ch = text[i]
+                code = ord(ch) if ch != _PDFIUM_MARK else get_char(raw, i)   # (marks 0, 2: asked for)
+            else:
+                code = get_char(raw, i)
             if code in (10, 13):
                 out.append(_NL)
                 continue
             ch = chr(code) if code else ""
-            if get_box(raw, i, box):
+            if code != 2 and ch.isspace():             # a space only ends a word: its box and size aren't read
+                out.append((ch, None, None, None, None, 0.0))
+                continue
+            if get_box(raw, i, pbox):
                 x0, y0, x1, y1 = box.left - l0, t0 - box.top, box.right - l0, t0 - box.bottom
             else:
                 x0 = y0 = x1 = y1 = None
@@ -1735,6 +1775,10 @@ class Page:
                 out += [("-", x0, y0, x1, y1, size), _NL]         # hyphen, and end the line (PDFium adds no break)
                 continue
             out.append((ch, x0, y0, x1, y1, size))
+            if 0xDC00 <= code <= 0xDFFF:
+                surrogates = True
+        if surrogates:
+            out = _join_surrogates(out)
         if whole:
             self._chars = (sizes, out)
         return out
@@ -2112,25 +2156,33 @@ class Page:
             return out
 
         if option == "dict":
+            def union(a, b):                           # Rect(a) | Rect(b) on tuples: an empty box doesn't count
+                if a[0] >= a[2] or a[1] >= a[3]:
+                    return b
+                if b[0] >= b[2] or b[1] >= b[3]:
+                    return a
+                return (a[0] if a[0] < b[0] else b[0], a[1] if a[1] < b[1] else b[1],
+                        a[2] if a[2] > b[2] else b[2], a[3] if a[3] > b[3] else b[3])
+            none = (0.0, 0.0, 0.0, 0.0)
             out_blocks = []
             for bn, b in enumerate(blocks):
-                lines, br = [], Rect()
+                lines, br = [], none
                 for ln in b:
-                    spans, lr = [], Rect()
+                    spans, lr = [], none
                     for w in ln:                       # a span: neighbouring words of the same size
                         size = max(set(w[5]), key=w[5].count)
-                        wr = Rect(w[:4])
+                        wr = (float(w[0]), float(w[1]), float(w[2]), float(w[3]))
                         if spans and abs(spans[-1]["size"] - size) < 0.05:
                             s = spans[-1]
                             s["text"] += " " + w[4]
-                            s["bbox"] = tuple(Rect(s["bbox"]) | wr)
+                            s["bbox"] = union(s["bbox"], wr)
                         else:
-                            spans.append(self._span_style({"size": size, "text": w[4], "bbox": tuple(wr), "flags": 0,
-                                                           "font": "", "color": 0, "origin": (wr.x0, wr.y1)}))
-                        lr = lr | wr
-                    lines.append({"spans": spans, "bbox": tuple(lr), "wmode": 0, "dir": (1.0, 0.0)})
-                    br = br | lr
-                out_blocks.append({"number": bn, "type": 0, "bbox": tuple(br), "lines": lines})
+                            spans.append(self._span_style({"size": size, "text": w[4], "bbox": wr, "flags": 0,
+                                                           "font": "", "color": 0, "origin": (wr[0], wr[3])}))
+                        lr = union(lr, wr)
+                    lines.append({"spans": spans, "bbox": lr, "wmode": 0, "dir": (1.0, 0.0)})
+                    br = union(br, lr)
+                out_blocks.append({"number": bn, "type": 0, "bbox": br, "lines": lines})
             return {"width": self.rect.width, "height": self.rect.height, "blocks": out_blocks}
 
         text = "".join("\n".join(line_text(ln) for ln in b) + "\n" for b in blocks)
