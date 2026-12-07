@@ -350,11 +350,11 @@ def insert_text(page, point, text, fontsize: float = 11, fontname: str = "helv",
         e = embedded(page.parent, fontfile)
         name = _file_font_name(page, e, fontname)
         asc, desc = e.ff.ascent / e.ff.upm, e.ff.descent / e.ff.upm
-        show = e.encode
+        show = lambda t: e.show(t, fontsize)                     # noqa: E731
     else:
         name, font = _font_ref(page, fontname)
         asc, desc = METRICS[font]
-        show = _pdf_text
+        show = lambda t: _pdf_text(t) + " Tj"                    # noqa: E731
     step = fontsize * (lineheight if lineheight else (asc - desc))
     x, y = g.pdf(*point)
     a, b, c, d = _rot_matrix(rotate)
@@ -365,7 +365,7 @@ def insert_text(page, point, text, fontsize: float = 11, fontname: str = "helv",
     for k, line in enumerate(lines):
         # each next line moves along the text's own "down" (perpendicular to its direction)
         lx, ly = x + k * step * b, y - k * step * a
-        ops.append(f"{_f(a)} {_f(b)} {_f(c)} {_f(d)} {_f(lx)} {_f(ly)} Tm {show(line)} Tj")
+        ops.append(f"{_f(a)} {_f(b)} {_f(c)} {_f(d)} {_f(lx)} {_f(ly)} Tm {show(line)}")
     ops.append("ET")
     _add(page, "\n".join(o for o in ops if o), overlay)
     return len(lines)
@@ -424,7 +424,7 @@ def insert_textbox(page, rect, text, fontsize: float = 11, fontname: str = "helv
         from .fonts import embedded
         emb = embedded(page.parent, fontfile)
         asc, desc = emb.ff.ascent / emb.ff.upm, emb.ff.descent / emb.ff.upm
-        measure = emb.ff.text_length
+        measure = emb.measure
     else:
         asc, desc = METRICS[font]
         measure = lambda t, sz: text_width(t, font, sz)          # noqa: E731
@@ -436,7 +436,7 @@ def insert_textbox(page, rect, text, fontsize: float = 11, fontname: str = "helv
     if spare < -1e-3:
         return spare
     name = _file_font_name(page, emb, fontname) if emb is not None else _font_ref(page, fontname)[0]
-    show = emb.encode if emb is not None else _pdf_text
+    show = (lambda t: emb.show(t, fontsize)) if emb is not None else (lambda t: _pdf_text(t) + " Tj")
     gs = _gs_name(page, fill_opacity, stroke_opacity)
     ops = [f"/{gs} gs" if gs else "", " ".join(_f(v) for v in m) + " cm", "BT", f"/{name} {_f(fontsize)} Tf",
            _rgb_ops(color or (0, 0, 0), False)]
@@ -444,7 +444,7 @@ def insert_textbox(page, rect, text, fontsize: float = 11, fontname: str = "helv
         w = measure(line, fontsize)
         x = {1: (bw - w) / 2, 2: bw - w}.get(int(align), 0)
         y = asc * fontsize + k * step
-        ops.append(f"1 0 0 -1 {_f(x)} {_f(y)} Tm {show(line)} Tj")
+        ops.append(f"1 0 0 -1 {_f(x)} {_f(y)} Tm {show(line)}")
     ops.append("ET")
     _add(page, "\n".join(o for o in ops if o), overlay)
     return spare

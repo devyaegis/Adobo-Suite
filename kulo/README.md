@@ -25,6 +25,7 @@ A fast, free PDF reader and editor for Windows and Linux. It's built on Dahon, t
 - Sticky notes typed inline, plus highlight, underline and strikethrough
 - Freehand drawing, rectangles, ellipses, lines and arrows (Shift for squares, circles and 45° lines)
 - Images and **signatures** are movable, resizable objects. You draw your signature once and it's reused.
+- **Certificate signatures** (Document → Sign with Certificate…, or click an empty signature field): sign with your .pfx / .p12 certificate into a signed copy. Clicking a signed field, or Document → Check Signatures, shows who signed, when, and whether the document changed since.
 - Fill PDF forms by typing straight into the fields; checkboxes and radio buttons toggle with a click
 - **Whiteout** (cover) and **Redact** (permanently removes the content underneath)
 - Undo/redo (30 steps)
@@ -186,7 +187,7 @@ Help → Keyboard Shortcuts lists them all.
 ## Notes & limits
 - **Edit Text** keeps the line's look by default, using the closest built-in font (Helvetica, Times or Courier, with bold and italic). Pick any installed font in the style bar to change it.
 - **Redact** really deletes text and images under the box. **Whiteout** only covers them.
-- Digital (certificate) signatures aren't supported yet. Sign places a signature image.
+- Certificate signatures are added to a signed copy (sign last: any later edit shows up as "changed after signing"). A certificate made by yourself works, but other people's apps will say it isn't from a trusted authority; for that you need one from a certificate provider.
 - OCR takes about 2-5 seconds per page on a desktop CPU. It recognises printed text; handwriting comes out poorly.
 - Background rendering needs Kulo to run from Python (`python -m kulo`, run.bat, the ecosystem launchers). The packaged `.exe` renders every page in the main window, so very heavy scans are slower there. Set `KULO_NO_WORKERS=1` to turn background rendering off.
 - Undo keeps whole-file copies (up to 30 steps or 250 MB). On big scanned books each edit takes about 0.2 s to record.

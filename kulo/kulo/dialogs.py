@@ -346,6 +346,68 @@ class SecurityDialog(QDialog):
         return {"user": self.user.text(), "owner": self.owner.text() or self.user.text(), "permissions": perm}
 
 
+class CertSignDialog(QDialog):
+    """Sign with a certificate: the .pfx / .p12 file, its password, and an optional reason and place."""
+
+    def __init__(self, parent, field=None, settings=None):
+        super().__init__(parent)
+        self.settings = settings
+        self.setWindowTitle("Sign with Certificate" + (f": {field}" if field else ""))
+        self.setMinimumWidth(460)
+        f = QFormLayout(self)
+        intro = QLabel("A certificate signature proves who signed and that the document hasn't changed since. "
+                       "Kulo saves a signed copy; edit the document before signing, not after.")
+        intro.setWordWrap(True)
+        f.addRow(intro)
+        row = QHBoxLayout()
+        self.path = QLineEdit((settings.value("cert_path", "") if settings is not None else "") or "")
+        self.path.setPlaceholderText("your certificate (.pfx or .p12)")
+        browse = QPushButton("Browse…")
+        browse.clicked.connect(self._browse)
+        row.addWidget(self.path, 1)
+        row.addWidget(browse)
+        f.addRow("Certificate:", row)
+        self.password = QLineEdit()
+        self.password.setEchoMode(QLineEdit.Password)
+        f.addRow("Password:", self.password)
+        self.reason = QLineEdit()
+        self.reason.setPlaceholderText("optional, e.g. I approve this document")
+        f.addRow("Reason:", self.reason)
+        self.location = QLineEdit()
+        self.location.setPlaceholderText("optional, e.g. Manila")
+        f.addRow("Place:", self.location)
+        self.err = QLabel()
+        self.err.setStyleSheet("color:#d33")
+        self.err.setWordWrap(True)
+        f.addRow(self.err)
+        f.addRow(_buttons(self))
+
+    def _browse(self):
+        from PySide6.QtWidgets import QFileDialog
+        path, _ = QFileDialog.getOpenFileName(self, "Certificate", os.path.dirname(self.path.text()),
+                                              "Certificates (*.pfx *.p12);;All files (*)")
+        if path:
+            self.path.setText(path)
+
+    def accept(self):
+        from dahon import sign
+        if not os.path.isfile(self.path.text()):
+            self.err.setText("Choose your certificate file (.pfx or .p12).")
+            return
+        try:
+            sign.load_signer(self.path.text(), self.password.text())
+        except sign.SigningError as e:
+            self.err.setText(str(e)[0].upper() + str(e)[1:])
+            return
+        if self.settings is not None:
+            self.settings.setValue("cert_path", self.path.text())
+        super().accept()
+
+    def values(self):
+        return {"pfx": self.path.text(), "password": self.password.text(), "reason": self.reason.text().strip(),
+                "location": self.location.text().strip()}
+
+
 class PageNumbersDialog(QDialog):
     def __init__(self, parent):
         super().__init__(parent)

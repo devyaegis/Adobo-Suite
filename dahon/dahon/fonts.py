@@ -59,6 +59,16 @@ class FontFile:
     def glyph(self, ch: str) -> int:
         return self.cmap.get(ord(ch), 0)
 
+    def char_of(self, gid: int) -> str:
+        """The character a glyph is drawn for (the lowest one, if several), or "" for glyphs that stand for none."""
+        rev = getattr(self, "_rev", None)
+        if rev is None:
+            rev = self._rev = {}
+            for cp, g in sorted(self.cmap.items(), reverse=True):
+                rev[g] = cp
+        cp = rev.get(gid)
+        return chr(cp) if cp is not None else ""
+
     # -- subsets: the same glyph numbers, outlines only for the glyphs used (TrueType outlines only)
     def _glyphs(self):
         if getattr(self, "_loca", None) is None:
@@ -253,6 +263,103 @@ def _ps_name(t: bytes | None) -> str | None:
     return best
 
 
+# ------------------------------------------------------------------ shaping (HarfBuzz, when uharfbuzz is installed)
+# scripts whose letters change shape, join, reorder or stack: written as HarfBuzz lays them out (Thai and Lao fonts
+# place their marks themselves, and readers keep their lines whole when they aren't repositioned, so they stay plain)
+_COMPLEX = ((0x0300, 0x036F), (0x0591, 0x05FF), (0x0600, 0x06FF), (0x0700, 0x08FF), (0x0900, 0x0DFF),
+            (0x0F00, 0x0FFF), (0x1000, 0x109F), (0x1780, 0x17FF), (0x1A00, 0x1AFF),
+            (0x1CD0, 0x1CFF), (0x200C, 0x200F), (0xA8E0, 0xA8FF), (0xFB1D, 0xFDFF), (0xFE70, 0xFEFF))
+_RTL = ((0x0590, 0x08FF), (0xFB1D, 0xFDFF), (0xFE70, 0xFEFF), (0x10800, 0x10FFF), (0x1E800, 0x1EFFF))
+
+
+def needs_shaping(text: str) -> bool:
+    return any(lo <= ord(c) <= hi for c in text for lo, hi in _COMPLEX)
+
+
+def _is_rtl(c: str) -> bool:
+    o = ord(c)
+    return not c.isdigit() and any(lo <= o <= hi for lo, hi in _RTL)    # (Arabic-Indic digits run left to right)
+
+
+def _strong(c: str):
+    if c.isdigit():
+        return "E"                                       # a number: drawn left to right, but sides with RTL text
+    if _is_rtl(c):
+        return "R"
+    return "L" if c.isalnum() else None
+
+
+def visual_runs(text: str) -> list[tuple[str, bool]]:
+    """A line split into runs of one direction, in the order they're drawn left to right: [(text, rtl)]. A line with
+    right-to-left letters reads right to left; numbers run left to right; spaces and punctuation take the direction
+    of the text on both sides when it agrees, else the line's (right to left) - a light take on the Unicode bidi rules
+    (W/N1/N2), enough for a line of Arabic or Hebrew with numbers or Latin words in it."""
+    if not any(_is_rtl(c) for c in text):
+        return [(text, False)]
+    kinds = [_strong(c) for c in text]
+    side = ["R" if k == "E" else k for k in kinds]       # numbers count as right to left for the neutrals (N1)
+    dirs, k, n = list(kinds), 0, len(text)
+    while k < n:
+        if kinds[k] is not None:
+            k += 1
+            continue
+        e = k
+        while e < n and kinds[e] is None:
+            e += 1
+        before = side[k - 1] if k else "R"
+        after = side[e] if e < n else "R"
+        for m in range(k, e):
+            dirs[m] = before if before == after else "R"
+        k = e
+    runs, cur, cur_rtl = [], "", None
+    for c, d in zip(text, dirs):
+        rtl = d == "R"
+        if cur and rtl != cur_rtl:
+            runs.append((cur, cur_rtl))
+            cur = ""
+        cur += c
+        cur_rtl = rtl
+    if cur:
+        runs.append((cur, cur_rtl))
+    return list(reversed(runs))                          # base direction right to left
+
+
+def shaper(ff):
+    """HarfBuzz's font for a FontFile (cached), or None without uharfbuzz."""
+    hbf = getattr(ff, "_hb", False)
+    if hbf is False:
+        try:
+            import uharfbuzz as hb
+            hbf = hb.Font(hb.Face(hb.Blob(ff.data)))
+        except Exception:                                # noqa: BLE001 - not installed, or a font it can't read
+            hbf = None
+        ff._hb = hbf
+    return hbf
+
+
+def shape(ff, text: str, rtl: bool | None = None) -> list | None:
+    """[(glyph, cluster text, x advance, x offset, y offset)] in font units, in drawing order, or None if shaping
+    isn't available."""
+    hbf = shaper(ff)
+    if hbf is None:
+        return None
+    import uharfbuzz as hb
+    buf = hb.Buffer()
+    buf.add_codepoints([ord(c) for c in text])
+    buf.guess_segment_properties()
+    if rtl is not None:
+        buf.direction = "rtl" if rtl else "ltr"
+    hb.shape(hbf, buf, {})
+    starts = sorted({i.cluster for i in buf.glyph_infos})
+    end_of = {c: (starts[k + 1] if k + 1 < len(starts) else len(text)) for k, c in enumerate(starts)}
+    out, seen = [], set()
+    for i, p in zip(buf.glyph_infos, buf.glyph_positions):
+        cl = text[i.cluster:end_of[i.cluster]]
+        out.append((i.codepoint, cl if i.cluster not in seen else "", p.x_advance, p.x_offset, p.y_offset))
+        seen.add(i.cluster)                              # (only a cluster's first glyph carries its text)
+    return out
+
+
 _FILES: dict = {}
 
 
@@ -304,6 +411,75 @@ class Embedded:
                                                  BaseFont=Name("/" + name), Encoding=Name("/Identity-H"),
                                                  DescendantFonts=Array([self.cid]), ToUnicode=self.tounicode))
 
+    def _shaped(self, text: str):
+        """The line laid out by HarfBuzz: ([(glyph, cluster text, x, y offset)] in drawing order, x in font units;
+        the line's width), or None when plain glyphs do. Right-to-left text is written in drawing order, glyph by
+        glyph, as other PDF writers do: readers (PDFium, MuPDF) turn such lines back into reading order."""
+        if not needs_shaping(text):
+            return None
+        runs = visual_runs(text)                         # drawing order, left to right
+        placed, pen = [], 0.0
+        for run, rtl in runs:
+            g = shape(self.ff, run, rtl)
+            if g is None:
+                return None
+            here = []
+            for gid, cl, xadv, xoff, yoff in g:
+                here.append((gid, cl, pen + xoff, yoff))
+                pen += xadv
+            placed.append(here)
+        return [g for run in placed for g in run], pen
+
+    def measure(self, text: str, size: float) -> float:
+        """Width of a line in points, as it will be drawn."""
+        shaped = self._shaped(text)
+        if shaped is None:
+            return self.ff.text_length(text, size)
+        return shaped[1] * size / self.ff.upm
+
+    def show(self, text: str, size: float) -> str:
+        """The operators that draw a line (current text matrix, this font at `size`): "<...> Tj", or for text that
+        needs shaping, positioned glyphs with its real text attached (ActualText) for copying and searching."""
+        shaped = self._shaped(text)
+        if shaped is None:
+            return self.encode(text) + " Tj"
+        glyphs = shaped[0]
+        upm = float(self.ff.upm)
+        new = False
+        for g, cl, *_ in glyphs:
+            if g not in self.used:
+                # what each glyph stands for: its own character when it has one (so plain lines that use the glyph
+                # later read right), else - a ligature or conjunct form - its cluster's text on the cluster's first
+                # glyph; the line's ActualText carries the exact words for left-to-right text
+                self.used[g] = self.ff.char_of(g) or cl
+                new = True
+        if new:
+            self._update()
+        parts, arr, rise = [], [], 0.0
+        cur = 0.0                                        # font units: where PDF would draw the next glyph
+        for g, _cl, want, yoff in glyphs:
+            if abs(want - cur) > 0.5:
+                arr.append(_f(-(want - cur) * 1000.0 / upm))
+                cur = want
+            r = yoff * size / upm
+            if abs(r - rise) > 1e-3:                     # a mark raised or lowered: a new piece with its own rise
+                if arr:
+                    parts.append("[" + " ".join(arr) + "] TJ")
+                    arr = []
+                parts.append(f"{_f(r)} Ts")
+                rise = r
+            arr.append(f"<{g:04X}>")
+            cur += self.ff.advances[g] if g < len(self.ff.advances) else 0
+        if arr:
+            parts.append("[" + " ".join(arr) + "] TJ")
+        if rise:
+            parts.append("0 Ts")
+        if any(_is_rtl(c) for c in text):
+            # (no ActualText here: PDFium would read it and then turn the line round once more)
+            return " ".join(parts)
+        actual = "<FEFF" + text.encode("utf-16-be").hex().upper() + ">"
+        return f"/Span <</ActualText {actual}>> BDC " + " ".join(parts) + " EMC"
+
     def encode(self, text: str) -> str:
         """`text` as a hex string of glyph numbers, remembering each glyph's width and meaning."""
         out, new = [], False
@@ -332,7 +508,7 @@ class Embedded:
                  "/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def",
                  "/CMapName /Adobe-Identity-UCS def", "/CMapType 2 def",
                  "1 begincodespacerange", "<0000> <FFFF>", "endcodespacerange"]
-        pairs = [(g, self.used[g]) for g in gids if g]
+        pairs = [(g, self.used[g]) for g in gids if g and self.used[g]]
         for i in range(0, len(pairs), 100):
             chunk = pairs[i:i + 100]
             lines.append(f"{len(chunk)} beginbfchar")
@@ -423,14 +599,14 @@ class TextWriter:
                 e = embedded(page.parent, font.file.path)
                 name = names.get(id(e)) or _resource_font(page, e)
                 names[id(e)] = name
-                shown = e.encode(text)
+                shown = e.show(text, size)
             else:
                 name = names.get(font.name)
                 if name is None:
                     name = names[font.name] = _font_ref(page, font.short)[0]
-                shown = _pdf_text(text)
+                shown = _pdf_text(text) + " Tj"
             x, y = g.pdf(p.x, p.y)
-            ops.append(f"/{name} {_f(size)} Tf 1 0 0 1 {_f(x)} {_f(y)} Tm {shown} Tj")
+            ops.append(f"/{name} {_f(size)} Tf 1 0 0 1 {_f(x)} {_f(y)} Tm {shown}")
         ops.append("ET")
         _add(page, "\n".join(o for o in ops if o), overlay)
 

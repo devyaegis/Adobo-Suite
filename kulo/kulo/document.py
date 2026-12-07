@@ -51,6 +51,7 @@ class DocModel(QObject):
         self.password = password
         self.converted = False      # opened from XPS/EPUB/an image: `path` is a suggested .pdf name, not a file
         self._state: bytes | None = None      # bytes of the current state, if known
+        self._file_bytes: bytes | None = None  # the file as opened, until the first change (see _load)
         self._renderer = None
         if doc is not None:
             self.doc = doc
@@ -87,6 +88,9 @@ class DocModel(QObject):
         # Protected files are re-serialised (unencrypted, in memory) on first use instead, so undo never
         # re-opens encrypted bytes.
         self._state = None if encrypted else data
+        # the file exactly as opened, until the first change: saving it unchanged writes these bytes back, so a
+        # signed file stays signed and a protected one keeps its protection as it was
+        self._file_bytes = data if doc.is_pdf and not self.converted else None
         return doc
 
     # ---------- properties ----------
@@ -146,6 +150,17 @@ class DocModel(QObject):
     def has_current_bytes(self) -> bool:
         return self._state is not None
 
+    def unchanged_bytes(self) -> bytes | None:
+        """The file's own bytes (as opened, protection and all) while nothing has been changed, else None."""
+        return self._file_bytes
+
+    def signature_bytes(self) -> tuple[bytes, str | None]:
+        """The bytes to check signatures on, and the password they need: the file as opened when it's unchanged
+        (a rewrite, even an unchanged one, no longer matches what was signed), else the current state."""
+        if self._file_bytes is not None:
+            return self._file_bytes, self.password
+        return self.current_bytes(), None
+
     def current_bytes(self) -> bytes:
         """The document as it is now, serialised (cached until the next edit)."""
         if self._state is None:
@@ -198,6 +213,7 @@ class DocModel(QObject):
 
     def _after_change(self, structural: bool, pages):
         self.revision += 1
+        self._file_bytes = None
         if structural or pages is None:
             self.epoch += 1
             self._page_rev.clear()
@@ -236,6 +252,7 @@ class DocModel(QObject):
         path = path or self.path
         if not path:
             raise ValueError("No path")
+        encryption_asked = encryption is not None
         kwargs = dict(garbage=4 if compress else 3, deflate=True, clean=compress)
         if compress:
             kwargs.update(deflate_images=True, deflate_fonts=True)
@@ -252,11 +269,16 @@ class DocModel(QObject):
         fd, tmp = tempfile.mkstemp(suffix=".pdf", dir=folder)
         os.close(fd)
         try:
-            copy = self.detached_copy()
-            try:
-                copy.save(tmp, **kwargs)
-            finally:
-                copy.close()
+            if self._file_bytes is not None and not compress and not encryption_asked:
+                # unchanged since opening: write the file's own bytes back (a signed file stays signed)
+                with open(tmp, "wb") as f:
+                    f.write(self._file_bytes)
+            else:
+                copy = self.detached_copy()
+                try:
+                    copy.save(tmp, **kwargs)
+                finally:
+                    copy.close()
             os.replace(tmp, path)
         finally:
             if os.path.exists(tmp):

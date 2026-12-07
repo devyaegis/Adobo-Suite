@@ -47,7 +47,7 @@ cp -r "$SRC/kulo" "$APP/"
 if [[ -d "$SRC/../dahon/dahon" ]]; then rm -rf "$APP/dahon"; cp -r "$SRC/../dahon/dahon" "$APP/"; else
   echo "Dahon (../dahon) isn't next to Kulo: use the Adobo Suite's folder"; exit 1; fi
 python -m venv --system-site-packages "$APP/.venv"
-"$APP/.venv/bin/python" -m pip install --quiet --upgrade "pypdfium2>=4.30"
+"$APP/.venv/bin/python" -m pip install --quiet --upgrade "pypdfium2>=4.30" "uharfbuzz>=0.39" "pyhanko>=0.25"
 find "$APP" -name "__pycache__" -type d -prune -exec rm -rf {} +
 cp "$SRC/kulo/icon.svg" "$ICON"
 

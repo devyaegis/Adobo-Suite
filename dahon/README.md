@@ -31,8 +31,7 @@ included); text recognition for scans (`dahon.ocr`, with the Tesseract program);
 **Editing:** annotations, text boxes and image stamps; page tools; document info; passwords; redaction and line
 editing (text really removed); fonts embedded from your system; form fields; links; the OCR text layer; smaller
 pictures. See Editing below. **Not in:** XPS and EPUB books (an optional add-on: with `pip install pymupdf`, Dahon
-converts them through it); shaping for scripts that need it (Hindi and other Indic scripts, Arabic: their letters are
-written but not joined or reordered); digital signatures.
+converts them through it).
 
 **Drawing** is checked by `python dahon/tests/render_test.py [your.pdf ...]`: same image sizes as PyMuPDF, the same
 picture within anti-aliasing (compared over 8 x 8 pixel blocks), rotated and cropped pages, clips, transparency,
@@ -140,6 +139,10 @@ Fonts are embedded as subsets (only the glyphs used: a line in Arial adds ~30 kB
 in text boxes, `insert_text`, `insert_textbox` and the OCR layer is written in an installed font that has every
 character (Arial, Segoe UI, Microsoft YaHei, MS Gothic, Malgun Gothic, Leelawadee, Nirmala on Windows; DejaVu and
 Noto on Linux), embedded as a subset. A text box in a family that's installed (Charis SIL, say) uses that font.
+Scripts that need shaping (Hindi and the other Indic scripts, Arabic, Hebrew, Tibetan, Khmer, Myanmar) are laid
+out by HarfBuzz (`uharfbuzz`): conjuncts, vowel signs and joined letters, right to left with numbers and Latin words in
+their place. Left-to-right shaped lines carry their words as ActualText (PDFium copies them exactly); right-to-left
+lines are written glyph by glyph in drawing order, as other PDF writers do, which readers turn back into reading order.
 Redaction reads composite fonts through their CMaps: Identity, embedded CMaps with mixed 1- and 2-byte codes,
 Shift-JIS / EUC / GBK / Big5 encodings, and vertical writing (Identity-V, `/W2` metrics). Scanned books whose text
 is kept as a picture's transparency mask (mixed raster; JBIG2) have the mask blanked too; pictures Pillow can't
@@ -149,3 +152,9 @@ decode (JBIG2) are decoded by PDFium and stored back as one-bit Flate, so only t
 `update()` fills it in (text and choice fields redrawn by qpdf); `page.add_widget(Widget())` makes one;
 `page.get_links()` gives page jumps (with their target point), web links and file links; `page.get_textbox(rect)`;
 `page.get_textpage_ocr(language=...)` recognises a scanned page for `get_text("words", textpage=...)`.
+
+**Certificate signatures** (`dahon.sign`, through pyHanko; MIT): `sign_pdf(data, "me.pfx", password, field=...,
+reason=, location=)` signs into an existing signature field, a new visible one (`page=`, `rect=`) or invisibly, as an
+incremental update; `signatures(data)` says who signed, when, whether the signed bytes are intact, whether anything
+changed after signing, and whether the certificate is trusted here. A document saved without edits keeps its bytes,
+so it stays signed. `make_test_certificate()` makes a throwaway self-signed one for trying it out.

@@ -234,6 +234,7 @@ class DocView(QScrollArea):
     annot_selected = Signal(object)   # info dict or None
     tool_done = Signal()              # a one-shot tool finished -> app switches back to Select
     editor_opened = Signal(object)    # text spec of the on-page editor (style bar shows its font)
+    sign_field = Signal(str)          # an empty certificate-signature field was clicked: the app signs it
 
     def __init__(self, model, settings):
         super().__init__()
@@ -1793,6 +1794,33 @@ class DocView(QScrollArea):
         elif kind == pymupdf.LINK_NAMED and ln.get("page", -1) >= 0:
             self.go_to_page(ln["page"])
 
+    def _is_signed(self, name) -> bool:
+        try:
+            return any(s["field"] == name for s in self._signatures())
+        except Exception:  # noqa: BLE001 - no signing support installed: treat as not signed
+            return False
+
+    def _signatures(self):
+        from dahon import sign
+        if not sign.available():
+            return []
+        return sign.signatures(*self.model.signature_bytes())
+
+    def _show_signature(self, name):
+        try:
+            info = next((s for s in self._signatures() if s["field"] == name), None)
+        except Exception as e:  # noqa: BLE001
+            info = {"summary": f"This signature can't be checked: {e}"}
+        if info is None:
+            self.message.emit("This signature field is signed, but the signature can't be read.")
+            return
+        extra = []
+        if info.get("reason"):
+            extra.append(f"Reason: {info['reason']}")
+        if info.get("location"):
+            extra.append(f"Place: {info['location']}")
+        QMessageBox.information(self, "Signature", info["summary"] + ("\n\n" + "\n".join(extra) if extra else ""))
+
     def _fill_widget(self, i, xref):
         page = self._page(i)
         wdg = next((w for w in page.widgets() if w.xref == xref), None)
@@ -1831,7 +1859,10 @@ class DocView(QScrollArea):
                 val = dlg.value()
                 self.model.edit(setter(lambda w: val))
         elif ft == pymupdf.PDF_WIDGET_TYPE_SIGNATURE:
-            self.message.emit("Certificate signatures aren't supported yet. Use Sign to place your signature.")
+            if wdg.field_value or self._is_signed(wdg.field_name):
+                self._show_signature(wdg.field_name)
+            else:
+                self.sign_field.emit(wdg.field_name)
 
     # ================= context menu =================
     def on_context_menu(self, e):

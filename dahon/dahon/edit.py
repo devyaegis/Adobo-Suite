@@ -837,14 +837,14 @@ def _draw_freetext(a):
     ops.append(box + " W n")
     ops.append(" ".join(_f(v) for v in m) + " cm")
     ops.append("BT\n/F0 " + _f(size) + " Tf\n" + _rgb_ops(st["color"], False))
-    measure = emb.ff.text_length if emb is not None else None
-    show = emb.encode if emb is not None else _pdf_text
+    measure = emb.measure if emb is not None else None
+    show = (lambda t: emb.show(t, size)) if emb is not None else (lambda t: _pdf_text(t) + " Tj")
     for k, line in enumerate(wrap(text, font, size, bw, measure)):
         y = 0.9 * size + k * 1.2 * size
         if k and y - 0.9 * size > bh:                 # past the bottom of the box
             break
         if line:
-            ops.append(f"1 0 0 -1 0 {_f(y)} Tm {show(line)} Tj")
+            ops.append(f"1 0 0 -1 0 {_f(y)} Tm {show(line)}")
     ops.append("ET")
     pdf = a.parent.parent._editable().pdf
     if emb is not None:

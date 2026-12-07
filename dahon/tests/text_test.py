@@ -493,4 +493,46 @@ if cjk:
 else:
     print("     (no installed CJK font: vertical-writing test skipped)")
 
+# ---- 9. shaping (HarfBuzz): conjuncts and vowel signs (Hindi), joined letters and right to left (Arabic, Hebrew)
+from dahon import fonts as dfonts  # noqa: E402
+
+shaped = {"Hindi": "नमस्ते दुनिया, किताब", "Tamil": "வணக்கம்", "Thai": "สวัสดีครับ",
+          "Arabic": "مرحبا بالعالم", "Hebrew": "שלום עולם"}
+shaped = {k: v for k, v in shaped.items() if sysfonts.find_covering(v)}
+if dfonts.shaper(dfonts.font_file(sysfonts.find_covering("abc"))) is None:
+    print("     (uharfbuzz isn't installed: complex scripts are written unshaped)")
+elif shaped:
+    hd = dahon.open()
+    hp = hd.new_page(width=500, height=60 + 40 * len(shaped))
+    for k, (name, t) in enumerate(shaped.items()):
+        hp.insert_text((40, 50 + 40 * k), t, fontsize=18)
+    ho = os.path.join(TMP, "shaped.pdf")
+    hd.save(ho)
+    back = dahon.open(ho)[0].get_text()
+    exact = [n for n in ("Hindi", "Tamil", "Thai") if n in shaped and shaped[n] in back]
+    rtl_ok = all(w in back for n in ("Arabic", "Hebrew") if n in shaped for w in shaped[n].split())
+    check(len(exact) == len([n for n in ("Hindi", "Tamil", "Thai") if n in shaped]) and rtl_ok,
+          f"shaped scripts read back in reading order (exact: {exact}; Arabic/Hebrew words: {rtl_ok})")
+    # shaping really happened: glyphs that no single character maps to (conjuncts, joined Arabic forms)
+    path = sysfonts.find_covering(shaped.get("Arabic", shaped.get("Hindi", "")))
+    ff = dfonts.font_file(path)
+    plain = {ff.glyph(c) for t in shaped.values() for c in t}
+    e = dfonts.Embedded(__import__("pikepdf").new(), ff)
+    used = set()
+    for t in shaped.values():
+        if all(ord(c) in ff.cmap for c in t if not c.isspace()):
+            sh = e._shaped(t)
+            used |= {g[0] for g in sh[0]} if sh else set()
+    check(bool(used - plain), f"contextual and conjunct glyphs are used ({len(used - plain)} not in the plain map)")
+    hlook = arr(dahon.open(ho)[0].get_pixmap(dpi=72))
+    check(all(hlook[50 + 40 * k - 16:50 + 40 * k + 4, 40:300].min() < 128 for k in range(len(shaped))),
+          "every shaped line is drawn")
+
+# bidi: numbers (Western and Arabic-Indic) run left to right, spaces between runs take the line's direction
+from dahon.fonts import visual_runs  # noqa: E402
+assert visual_runs("عدد 123 كتاب") == [("كتاب", True), (" ", True), ("123", False), (" ", True), ("عدد", True)] or     visual_runs("عدد 123 كتاب") == [(" كتاب", True), ("123", False), ("عدد ", True)], visual_runs("عدد 123 كتاب")
+assert ("١٢٣", False) in visual_runs("عدد ١٢٣ كتاب"), visual_runs("عدد ١٢٣ كتاب")
+assert visual_runs("123 שלום") == [("שלום", True), (" ", True), ("123", False)] or     visual_runs("123 שלום") == [(" שלום", True), ("123", False)], visual_runs("123 שלום")
+print("ok   bidi runs: numbers left to right, spaces on the right side")
+
 print(f"\n{len(fails)} failed" if fails else "\nALL DAHON TEXT TESTS PASSED")

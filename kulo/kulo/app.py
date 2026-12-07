@@ -15,8 +15,8 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QDoubleSpinBox, QFileDia
                                QProgressDialog)
 
 from . import __version__, activity, fonts, ops
-from .dialogs import (ColorButton, MergeDialog, MetadataDialog, PageNumbersDialog, SecurityDialog,
-                      SignatureDialog)
+from .dialogs import (CertSignDialog, ColorButton, MergeDialog, MetadataDialog, PageNumbersDialog,
+                      SecurityDialog, SignatureDialog)
 from .document import DocModel, OPENABLE, PasswordError
 from .sidebar import Sidebar
 from .view import DocView
@@ -247,6 +247,9 @@ class MainWindow(QMainWindow):
         self.a_flatten = self.act("Flatten Annotations && Forms", g(self.flatten))
         self.a_protect = self.act("Password Protect…", g(self.protect))
         self.a_unprotect = self.act("Remove Password", g(self.unprotect))
+        self.a_cert_sign = self.act("Sign with Certificate…", g(lambda: self.sign_with_certificate()),
+                                    None, "Add a digital signature (from a .pfx / .p12 certificate) to a signed copy")
+        self.a_cert_check = self.act("Check Signatures", g(self.check_signatures))
         self.a_compress_imgs = self.act("Downsample Images (smaller file)", g(self.downsample))
         self.a_ocr = self.act("Recognise Text (OCR)…", g(self.ocr_dialog), "Ctrl+Shift+R",
                               "Make scanned pages searchable and selectable: adds an invisible text layer")
@@ -322,6 +325,8 @@ class MainWindow(QMainWindow):
         d.addAction(self.a_ocr)
         d.addSeparator()
         d.addActions([self.a_protect, self.a_unprotect, self.a_compress_imgs])
+        d.addSeparator()
+        d.addActions([self.a_cert_sign, self.a_cert_check])
         h = mb.addMenu("&Help")
         h.addActions([self.a_keys, self.a_about])
 
@@ -688,6 +693,7 @@ class MainWindow(QMainWindow):
         v.page_changed.connect(self._on_page)
         v.zoom_changed.connect(self._on_zoom)
         v.message.connect(lambda m: self.statusBar().showMessage(m, 6000))
+        v.sign_field.connect(lambda name, m=model: m is self.model() and self.sign_with_certificate(name))
         model.changed.connect(lambda _: self._update_actions())
         model.dirty_changed.connect(lambda _: self._update_titles())
         idx = self.tabs.addTab(tab, model.title)
@@ -1187,12 +1193,77 @@ class MainWindow(QMainWindow):
                     copy.close()
                 self.statusBar().showMessage(f"Saved protected copy: {path}", 6000)
 
+    def sign_with_certificate(self, field=None):
+        """Sign the document as it is now with a certificate, into a signed copy (opened in a new tab)."""
+        from dahon import sign
+        m = self.model()
+        if m is None:
+            return False
+        if not sign.available():
+            QMessageBox.information(self, "Sign with Certificate",
+                                    "Certificate signatures need pyHanko: pip install pyhanko")
+            return False
+        dlg = CertSignDialog(self, field, self.settings)
+        try:
+            if not dlg.exec():
+                return False
+            vals = dlg.values()
+        finally:
+            dlg.password.clear()                         # don't keep the certificate's password around
+            dlg.deleteLater()
+        if m.password and QMessageBox.question(
+                self, "Sign with Certificate",
+                "The signed copy won't be password protected. Sign anyway?") != QMessageBox.Yes:
+            return False
+        base, _ = os.path.splitext(m.path or "Untitled.pdf")
+        path, _ = QFileDialog.getSaveFileName(self, "Save signed copy", base + "_signed.pdf", "PDF (*.pdf)")
+        if not path:
+            return False
+        data = m.unchanged_bytes() if not m.password else None
+        if data is None:                                 # edited (or protected): a clean, compacted copy
+            copy = m.detached_copy()
+            try:
+                data = copy.tobytes(garbage=3)
+            finally:
+                copy.close()
+        try:
+            signed = sign.sign_pdf(data, vals["pfx"], vals["password"], field=field, reason=vals["reason"],
+                                   location=vals["location"])
+        except Exception as e:  # noqa: BLE001 - shown, never a crash
+            QMessageBox.warning(self, "Sign with Certificate", f"Signing failed: {e}")
+            return False
+        try:
+            with open(path, "wb") as f:
+                f.write(signed)
+        except OSError as e:
+            QMessageBox.warning(self, "Sign with Certificate", f"Couldn't save the signed copy: {e}")
+            return False
+        self.open_file(path)
+        self.statusBar().showMessage(f"Signed copy saved: {path}", 8000)
+        return True
+
+    def check_signatures(self):
+        from dahon import sign
+        m = self.model()
+        if m is None:
+            return
+        if not sign.available():
+            QMessageBox.information(self, "Signatures", "Checking signatures needs pyHanko: pip install pyhanko")
+            return
+        sigs = sign.signatures(*m.signature_bytes())
+        if not sigs:
+            QMessageBox.information(self, "Signatures", "This document has no certificate signatures.")
+            return
+        note = "\n\nYou've changed it since opening: save a copy and check that." if m.dirty else ""
+        QMessageBox.information(self, "Signatures", "\n\n".join(f"{s['field']}: {s['summary']}" for s in sigs) + note)
+
     def unprotect(self):
         m = self.model()
         if not m.password:
             QMessageBox.information(self, "Remove password", "This document isn't password protected.")
             return
         m.password = None
+        m._file_bytes = None        # saved as a rewrite, without the password
         m._set_dirty(True)
         self.statusBar().showMessage("Password will be removed when you save.", 6000)
 
