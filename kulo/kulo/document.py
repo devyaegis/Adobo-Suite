@@ -50,6 +50,7 @@ class DocModel(QObject):
         self.last_structural = False
         self.password = password
         self.converted = False      # opened from XPS/EPUB/an image: `path` is a suggested .pdf name, not a file
+        self.source_book: bytes | None = None   # opened from an EPUB: the book itself (for Export as Markdown)
         self._state: bytes | None = None      # bytes of the current state, if known
         self._file_bytes: bytes | None = None  # the file as opened, until the first change (see _load)
         self._renderer = None
@@ -78,6 +79,9 @@ class DocModel(QObject):
             if not password or not doc.authenticate(password):
                 raise PasswordError("Wrong or missing password")
         if not doc.is_pdf:
+            if ext == "epub" or data[:4] == b"PK":
+                from dahon.epub import is_epub
+                self.source_book = data if is_epub(data) else None
             # Convert XPS/EPUB/images etc. to PDF so every edit tool works.
             data = doc.convert_to_pdf()
             doc = pymupdf.open("pdf", data)

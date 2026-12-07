@@ -12,10 +12,7 @@ from bisect import bisect_right
 from collections import Counter
 from dataclasses import dataclass, field
 
-try:
-    import dahon as pymupdf   # the suite's lean PDF reader (pypdfium2, BSD/Apache); PyMuPDF if it isn't installed
-except ImportError:
-    import pymupdf
+import dahon as pymupdf   # the suite's PDF engine (PDFium + pikepdf, permissive licences), with PyMuPDF's names
 
 from .fingerprint import K, position_index, shingle_hashes
 from .text import normalize_word, tokenize

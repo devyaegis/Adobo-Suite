@@ -3,7 +3,7 @@ import os
 import sys
 import tempfile
 
-import pymupdf
+import dahon as pymupdf
 
 tmp = tempfile.mkdtemp()
 home = os.path.join(tmp, "Sarsa")

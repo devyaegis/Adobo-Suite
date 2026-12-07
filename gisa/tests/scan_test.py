@@ -13,7 +13,7 @@ os.environ["USERPROFILE"] = os.environ["HOME"] = tmp
 os.environ["GISA_DB"] = os.path.join(tmp, "kb.db")
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import pymupdf  # noqa: E402
+import dahon as pymupdf  # noqa: E402
 
 import gisa  # noqa: E402
 import knowledge as kb  # noqa: E402

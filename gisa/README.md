@@ -50,7 +50,7 @@ python3 -m venv .venv
 **Update:** `git pull`, then run the `pip install -r requirements.txt` line again.
 **Check Ollama:** `ollama list` should show `llama3.2`. If Gisa says Ollama isn't running, start the Ollama app (Windows)
 or run `ollama serve` (Linux). Use `--no-ai` to make a note with the paper's details only.
-For layout-aware PDF → Markdown (`convert_pdf_advanced.py`), also `pip install pymupdf4llm`.
+`convert_pdf_advanced.py` turns a PDF into Markdown with its layout (headings, columns, bold and italic, lists), or an EPUB book with its own structure (pictures go to `2-research-writer/<name>_images/`), using Dahon.
 
 ## Research notes (new)
 Turn papers into Obsidian-ready notes with an AI reading summary. Every finding cites its page.
@@ -117,11 +117,11 @@ app (e.g. Jarvis: `{"model": "qwen3.5:4b", "num_ctx": 12288, "host": "http://127
 model whenever either changes. `$OLLAMA_HOST`, `$RESEARCH_MODEL` and `$GISA_NUM_CTX` override the file.
 
 ## Launcher (Windows)
-`launch_agent.ps1 -Mode note|find|ask|pdf2md`. PDF → Markdown (`convert_pdf_advanced.py`) writes to `2-research-writer/`.
+`launch_agent.ps1 -Mode note|find|ask|pdf2md`. PDF or EPUB → Markdown (`convert_pdf_advanced.py`) writes to `2-research-writer/`.
 
 ## License
 [PolyForm Noncommercial 1.0.0](LICENSE.md). Free to use, study, change and share for personal, study, research and
 other noncommercial purposes. Commercial use needs a written agreement with the author: open an issue at
 [devyaegis/Adobo-Suite](https://github.com/devyaegis/Adobo-Suite/issues) to ask.
 
-Gisa reads PDFs with Dahon, the suite's PDF engine (PDFium and pikepdf, under permissive licences). The optional layout-aware converter (`convert_pdf_advanced.py`) uses pymupdf4llm, which is AGPL-3.0: install it yourself if you want it.
+Gisa reads PDFs with Dahon, the suite's PDF engine (PDFium and pikepdf, under permissive licences). That includes the layout-aware converter (`convert_pdf_advanced.py`), so nothing in Gisa needs PyMuPDF.

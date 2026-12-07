@@ -6,6 +6,7 @@ their coordinates and their results, which tests/pages_test.py checks against Py
 """
 from __future__ import annotations
 
+import hashlib
 import io
 import math
 
@@ -137,6 +138,20 @@ def _add_field(pdf, field):
         acro.Fields.append(top)
 
 
+def _copy_in(pdf, obj):
+    """`obj` from another document, as a value for this one: indirect objects are copied over (with what they
+    refer to); a direct dictionary or array is rebuilt here around copies of its parts, so the other document is
+    never changed."""
+    if isinstance(obj, pikepdf.Object):
+        if getattr(obj, "is_indirect", False):
+            return pdf.copy_foreign(obj)
+        if isinstance(obj, Dictionary):
+            return Dictionary({k: _copy_in(pdf, obj[k]) for k in obj.keys()})
+        if isinstance(obj, Array):
+            return Array([_copy_in(pdf, v) for v in obj])
+    return obj
+
+
 def _adopt_form(pdf, other, page_obj):
     """After copying a page from another document: its form fields join this document's form."""
     widgets = [a for a in (page_obj.get("/Annots") or []) if isinstance(a, Dictionary)
@@ -148,7 +163,7 @@ def _adopt_form(pdf, other, page_obj):
     if src is not None:
         for k in ("/DA", "/DR", "/NeedAppearances"):
             if k in src and k not in acro:
-                acro[k] = pdf.copy_foreign(src[k]) if hasattr(src[k], "is_indirect") and src[k].is_indirect                     else src[k]
+                acro[k] = _copy_in(pdf, src[k])
     for w in widgets:
         _add_field(pdf, w)
 
@@ -471,6 +486,141 @@ def draw_rect(page, rect, color=None, fill=None, width: float = 1, overlay: bool
     _add(page, "\n".join(o for o in ops if o), overlay)
 
 
+def insert_image(page, rect, filename=None, pixmap=None, stream=None, keep_proportion: bool = True,
+                 overlay: bool = True, rotate: int = 0, **_ignored) -> int:
+    """A picture (a file, its bytes as `stream`, or a Pixmap) drawn in `rect` (PyMuPDF coordinates), turned
+    `rotate` degrees anticlockwise (a multiple of 90). With keep_proportion it fits inside rect, centred, as in
+    PyMuPDF. PNG and JPEG go in as they are; other picture formats through Pillow. Returns the image's xref."""
+    from . import Rect
+    from .edit import _jpeg_size, _png, image_xobject
+    if pixmap is not None:
+        data = pixmap.tobytes("png")
+    elif stream is not None:
+        data = bytes(stream)
+    elif filename is not None:
+        with open(filename, "rb") as f:
+            data = f.read()
+    else:
+        raise ValueError("insert_image needs a filename, a stream or a pixmap")
+    if rotate % 90:
+        raise ValueError("rotate must be a multiple of 90")
+    data = picture_frames(data)[0]
+    iw, ih = (_jpeg_size(data)[:2] if data[:2] == b"\xff\xd8" else _png(data)[:2])
+    pdf = page.parent._editable().pdf
+    obj = page._edit_obj()
+    ed = page.parent._editable()
+    cache = ed.__dict__.setdefault("_images", {})          # the same picture again: one copy in the file
+    key = hashlib.md5(data).hexdigest()
+    img, raw = cache.get(key, (None, None))
+    if img is None or hashlib.md5(img.read_raw_bytes()).digest() != raw:     # new, or changed since (rewritten)
+        img = image_xobject(pdf, data)
+        cache[key] = (img, hashlib.md5(img.read_raw_bytes()).digest())
+    res = obj.get("/Resources")
+    xo = res.get("/XObject") if res is not None else None
+    name = next((k[1:] for k in (xo.keys() if xo is not None else ())
+                 if getattr(xo[k], "objgen", None) == img.objgen), None) \
+        or _resource(obj, "XObject", "fzImg", img)
+
+    x0, y0, x1, y1 = Geometry(obj).rect_pdf(Rect(rect))
+    bw, bh = x1 - x0, y1 - y0
+    turn = (rotate // 90) % 4
+    if turn % 2:                                          # on its side: the picture's width runs up the page
+        iw, ih = ih, iw
+    w, h = bw, bh
+    if keep_proportion and iw and ih:
+        s = min(bw / iw, bh / ih)
+        w, h = iw * s, ih * s
+    cx, cy = x0 + bw / 2, y0 + bh / 2
+    if turn % 2:                                          # the unit square's sides before turning
+        w, h = h, w
+    a, b, c, d = _rot_matrix(90 * turn)
+    # centre <- rotate <- scale (w, h) <- unit square moved to its centre
+    m = (a * w, b * w, c * h, d * h, cx - (a * w + c * h) / 2, cy - (b * w + d * h) / 2)
+    _add(page, f"{' '.join(_f(v) for v in m)} cm /{name} Do", overlay)
+    return img.objgen[0]
+
+
+def set_toc(doc, toc: list, collapse: int = 1) -> int:
+    """The document's outline (bookmarks), replaced by `toc`: rows [level, title, page number, dest] as PyMuPDF
+    takes them. Page numbers count from 1; 0 means page 1 and a negative number no page. The optional dest dict's
+    "to" (a point, default (72, 36)) and "zoom" set where the page opens. Levels follow PyMuPDF's rule: the first
+    is 1, and each is at most one deeper than the one before. Entries at `collapse` or deeper start closed (0 or
+    None: all open). An empty list removes the outline."""
+    from pikepdf import OutlineItem
+    pdf = doc._editable().pdf
+    count = len(pdf.pages)
+    prev = 0
+    for i, row in enumerate(toc):
+        lvl = int(row[0])
+        if lvl < 1 or lvl > prev + 1:
+            raise ValueError(f"bad hierarchy level in row {i}")
+        if int(row[2]) > count:
+            raise ValueError(f"row {i}: page number out of range")
+        prev = lvl
+    with pdf.open_outline() as outline:
+        outline.root.clear()
+        stack = [(0, outline.root)]
+        for row in toc:
+            lvl, title, pno = int(row[0]), str(row[1]), int(row[2])
+            while stack[-1][0] >= lvl:
+                stack.pop()
+            if pno < 0:
+                item = OutlineItem(title)
+            else:
+                dest = row[3] if len(row) > 3 and isinstance(row[3], dict) else {}
+                target = pdf.pages[max(pno, 1) - 1].obj
+                to = dest.get("to") or (72, 36)
+                x, y = Geometry(target).pdf(to[0], to[1])
+                item = OutlineItem(title, Array([target, Name.XYZ, x, y, float(dest.get("zoom") or 0)]))
+            item.is_closed = bool(collapse) and lvl >= collapse
+            stack[-1][1].append(item)
+            stack.append((lvl, item.children))
+    if not toc and "/Outlines" in pdf.Root:
+        del pdf.Root.Outlines
+    doc._edited()
+    return len(toc)
+
+
+def _filespec(name: str):
+    return Dictionary(Type=Name.Filespec, F=pikepdf.String(name), UF=pikepdf.String(name))
+
+
+def insert_link(page, link: dict, mark: bool = True):
+    """A link like PyMuPDF's page.insert_link: {"kind": LINK_GOTO, "from": Rect, "page": n, "to": Point,
+    "zoom": z} (to a page of this document), LINK_URI ("uri"), LINK_NAMED ("name": a named destination),
+    LINK_GOTOR ("file", "page", "to") or LINK_LAUNCH ("file")."""
+    from . import LINK_GOTO, LINK_GOTOR, LINK_LAUNCH, LINK_NAMED, LINK_URI, Rect
+    pdf = page.parent._editable().pdf
+    obj = page._edit_obj()
+    kind = link.get("kind")
+    annot = Dictionary(Type=Name.Annot, Subtype=Name.Link, Border=Array([0, 0, 0]),
+                       Rect=Array(list(Geometry(obj).rect_pdf(Rect(link["from"])))))
+    to = link.get("to") or (0, 0)
+    zoom = float(link.get("zoom") or 0)
+    if kind == LINK_GOTO:
+        target = pdf.pages[_norm(page.parent, int(link["page"]))].obj
+        x, y = Geometry(target).pdf(to[0], to[1])
+        annot.Dest = Array([target, Name.XYZ, x, y, zoom])
+    elif kind == LINK_URI:
+        annot.A = Dictionary(S=Name.URI, URI=pikepdf.String(link["uri"]))
+    elif kind == LINK_NAMED:
+        annot.A = Dictionary(S=Name.GoTo, D=pikepdf.String(link.get("nameddest") or link["name"]))
+    elif kind == LINK_GOTOR:
+        if isinstance(to, str):                          # a named destination in the other file
+            dest = pikepdf.String(to)
+        else:
+            dest = Array([max(int(link.get("page", 0)), 0), Name.XYZ, float(to[0]), float(to[1]), zoom])
+        annot.A = Dictionary(S=Name.GoToR, F=_filespec(link["file"]), D=dest)
+    elif kind == LINK_LAUNCH:
+        annot.A = Dictionary(S=Name.Launch, F=_filespec(link["file"]))
+    else:
+        raise ValueError(f"unsupported link kind {kind!r}")
+    annot.P = obj
+    from .edit import annots_array
+    annots_array(pdf, obj, make=True).append(pdf.make_indirect(annot))
+    page.parent._edited()
+
+
 # ------------------------------------------------------------------ document info, flattening, saving
 _INFO = {"title": "/Title", "author": "/Author", "subject": "/Subject", "keywords": "/Keywords",
          "creator": "/Creator", "producer": "/Producer", "creationDate": "/CreationDate", "modDate": "/ModDate"}
@@ -572,8 +722,9 @@ def _natural(name: str) -> list:
 
 
 def zip_pdf(data: bytes) -> bytes:
-    """A comic book (CBZ: a zip of pictures, a page each, in name order) as a PDF. EPUB and XPS books are
-    converted by PyMuPDF when it's installed (an optional add-on: pip install pymupdf)."""
+    """A comic book (CBZ: a zip of pictures, a page each, in name order) or an EPUB book (laid out by
+    dahon.epub) as a PDF. XPS documents are converted by PyMuPDF when it's installed (an optional add-on:
+    pip install pymupdf)."""
     import zipfile
     from . import FileDataError
     try:
@@ -583,9 +734,16 @@ def zip_pdf(data: bytes) -> bytes:
     names = z.namelist()
     pics = sorted((n for n in names if n.lower().endswith((".png", ".jpg", ".jpeg")) and not n.startswith("__MACOSX/")),
                   key=_natural)
-    book = "mimetype" in names and b"epub" in z.read("mimetype")
+    from .epub import is_epub
+    book = is_epub(data)
+    if book:
+        from .epub import to_pdf
+        try:
+            return to_pdf(data)
+        except (ValueError, KeyError, RecursionError) as e:
+            raise FileDataError(f"this EPUB can't be read: {e}") from e
     xps = any(n.lower().endswith((".fdoc", ".fpage")) for n in names)
-    if pics and not book and not xps:
+    if pics and not xps:
         out = pikepdf.new()
         for n in pics:
             one = pikepdf.open(io.BytesIO(image_pdf(z.read(n))))
@@ -596,9 +754,9 @@ def zip_pdf(data: bytes) -> bytes:
     try:
         import pymupdf
     except ImportError:
-        kind = "EPUB" if book else "XPS" if xps else "These"
+        kind = "XPS" if xps else "These"
         raise FileDataError(f"{kind} files need the optional converter: pip install pymupdf") from None
-    with pymupdf.open(stream=data, filetype="epub" if book else "xps" if xps else "cbz") as d:
+    with pymupdf.open(stream=data, filetype="xps" if xps else "cbz") as d:
         return d.convert_to_pdf()
 
 

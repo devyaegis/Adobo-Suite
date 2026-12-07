@@ -8,7 +8,7 @@ dependencies = ["pypdfium2>=4.30", "pikepdf>=8", "Pillow>=10", "uharfbuzz>=0.39"
 
 [project.optional-dependencies]
 sign = ["pyhanko>=0.25"]     # certificate signatures (dahon.sign)
-books = ["pymupdf"]          # only to open EPUB and XPS books (AGPL-3.0: install it yourself if you need them)
+xps = ["pymupdf"]            # only to open XPS documents (AGPL-3.0: install it yourself if you need them)
 
 [tool.setuptools]
 packages = ["dahon"]

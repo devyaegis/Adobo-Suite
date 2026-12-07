@@ -16,7 +16,7 @@ os.environ["HAIN_DATA"] = tempfile.mkdtemp()
 os.environ["OLLAMA_HOST"] = "http://127.0.0.1:9"
 
 import docx  # noqa: E402
-import pymupdf  # noqa: E402
+import dahon as pymupdf  # noqa: E402
 from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QMimeData, Qt  # noqa: E402
 from PySide6.QtGui import QColor, QImage, QTextCursor, QTextDocument, QTextFormat, QTextTable  # noqa: E402
 from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402

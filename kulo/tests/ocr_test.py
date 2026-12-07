@@ -13,7 +13,7 @@ os.environ["SARSA_HOME"] = os.path.join(os.path.dirname(os.path.abspath(__file__
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
-import pymupdf  # noqa: E402  (makes the test scans; Kulo itself runs on Dahon)
+import dahon as pymupdf  # noqa: E402  (makes the test scans; Kulo itself runs on Dahon)
 
 import dahon  # noqa: E402
 from kulo import ocr  # noqa: E402

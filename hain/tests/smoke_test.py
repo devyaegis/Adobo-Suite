@@ -54,7 +54,7 @@ assert alice["sources"][0]["title"] == "bob", alice["sources"]
 print("api ok")
 
 # file extraction
-import pymupdf as fitz, docx
+import dahon as fitz, docx
 pdf = fitz.open(); pdf.new_page().insert_text((72, 72), "Hello from a PDF document with several words in it.")
 from hain.text import extract_text
 assert "PDF document" in extract_text(pdf.tobytes(), "a.pdf")

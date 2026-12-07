@@ -451,20 +451,18 @@ KIND = {"Highlight": "highlight", "Underline": "underline", "StrikeOut": "strike
 
 
 def _pdf_lib():
-    """The PDF reader: Dahon (the suite's lean, permissively licensed one) when installed, else PyMuPDF.
-    Documents passed in (e.g. Kulo's PyMuPDF ones) work either way."""
+    """The PDF reader: Dahon, the suite's PDF engine (PDFium + pikepdf, permissive licences)."""
     try:
         import dahon
-        return dahon
     except ImportError:
-        import pymupdf
-        return pymupdf
+        raise ImportError("Dahon, the Adobo Suite's PDF engine, isn't installed: pip install -e <suite>/dahon") from None
+    return dahon
 
 
 def pdf_annotations(pdf) -> list[Highlight]:
     """Highlights (with the text under them), underlines, strike-outs and notes, in page order.
 
-    `pdf` is a file path or an open pymupdf.Document (e.g. one with unsaved annotations).
+    `pdf` is a file path or an open dahon.Document (e.g. one with unsaved annotations).
     """
     import contextlib
     pymupdf = _pdf_lib()

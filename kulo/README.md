@@ -14,7 +14,7 @@ A fast, free PDF reader and editor for Windows and Linux. It's built on Dahon, t
 - Smooth on heavy files: when pages are slow to draw (e.g. scanned books), they're rendered in the background by two helper processes, so scrolling, zooming and editing never freeze. Pages near the view are prepared ahead of time, and only the pages an edit touches are redrawn.
 - Clickable links, text selection and copy, and double-click to select a line
 - Dark, light or system theme, plus **Night reading** (inverts pages)
-- Opens PDF, CBZ comic books and pictures (PNG, JPEG, TIFF with all its pages, BMP, GIF, WebP; non-PDFs are converted to PDF); EPUB and XPS too with the optional converter (`pip install pymupdf`)
+- Opens PDF, EPUB books, CBZ comic books and pictures (PNG, JPEG, TIFF with all its pages, BMP, GIF, WebP; non-PDFs are converted to PDF: a book is laid out on 6 x 9 inch pages, with its contents as bookmarks and its links working); XPS too with the optional converter (`pip install pymupdf`)
 
 **Editing (works like macOS Preview)**
 - Everything you add stays a live object. **Click** to select it, **drag** to move it, pull the **handles** to resize it (Shift keeps proportions), and use the arrow keys to nudge it (Shift moves 10 pt). **Ctrl+D** duplicates and **Del** deletes.
@@ -40,6 +40,7 @@ A fast, free PDF reader and editor for Windows and Linux. It's built on Dahon, t
 - Edit document properties (title, author…)
 
 **Notes & research**
+- **Export as Markdown** (File menu): the whole document as Markdown. A PDF goes by its layout (headings, columns, bold and italic, lists); a book opened from an EPUB keeps its own chapters, lists, tables and pictures (saved next to the note).
 - **Export Highlights & Notes to Markdown** (File menu, Ctrl+Shift+M). Every highlight, underline and sticky note goes into a Markdown note, with the highlighted text and the printed page number. Point it at an Obsidian folder and it opens there. Re-exporting only replaces the Highlights section, so your own writing in the note is kept.
 - **Copy Highlights as Markdown** puts the same list on the clipboard, to paste anywhere.
 - The note's details (title, authors, year, journal, DOI) are pre-filled from the PDF, and **Look up online** fills them from Crossref. Notes follow [SOURCE_NOTES.md](SOURCE_NOTES.md), the format Hain uses to cite sources and build bibliographies, and that Gisa uses for its AI reading notes.
@@ -197,4 +198,4 @@ Help → Keyboard Shortcuts lists them all.
 other noncommercial purposes. Commercial use needs a written agreement with the author: open an issue at
 [devyaegis/Adobo-Suite](https://github.com/devyaegis/Adobo-Suite/issues) to ask.
 
-Dahon, the suite's PDF engine, is built on PDFium (BSD-3 / Apache-2.0) and pikepdf / qpdf (MPL-2.0 / Apache-2.0), so no part of the suite needs PyMuPDF or its AGPL licence. Opening EPUB and XPS books in Kulo is an optional add-on: it uses PyMuPDF (AGPL-3.0) only if you install it yourself (`pip install pymupdf`).
+Dahon, the suite's PDF engine, is built on PDFium (BSD-3 / Apache-2.0) and pikepdf / qpdf (MPL-2.0 / Apache-2.0), so no part of the suite needs PyMuPDF or its AGPL licence. EPUB books are laid out by Dahon itself. Only opening XPS documents is an optional add-on: it uses PyMuPDF (AGPL-3.0) only if you install it yourself (`pip install pymupdf`).

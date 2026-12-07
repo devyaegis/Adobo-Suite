@@ -8,6 +8,7 @@ Also here: PyMuPDF's Font (measuring) and TextWriter (many words in one go: Kulo
 from __future__ import annotations
 
 import os
+import re
 import struct
 
 import pikepdf
@@ -272,8 +273,11 @@ _COMPLEX = ((0x0300, 0x036F), (0x0591, 0x05FF), (0x0600, 0x06FF), (0x0700, 0x08F
 _RTL = ((0x0590, 0x08FF), (0xFB1D, 0xFDFF), (0xFE70, 0xFEFF), (0x10800, 0x10FFF), (0x1E800, 0x1EFFF))
 
 
+_COMPLEX_RE = re.compile("[" + "".join(f"\\U{lo:08X}-\\U{hi:08X}" for lo, hi in _COMPLEX) + "]")
+
+
 def needs_shaping(text: str) -> bool:
-    return any(lo <= ord(c) <= hi for c in text for lo, hi in _COMPLEX)
+    return _COMPLEX_RE.search(text) is not None
 
 
 def _is_rtl(c: str) -> bool:
@@ -378,6 +382,7 @@ class Embedded:
     def __init__(self, pdf, ff: FontFile):
         self.pdf, self.ff = pdf, ff
         self.used: dict[int, str] = {}                  # glyph -> the text it stands for
+        self.defer = False        # True while a writer lays out much text: finish() then updates the font once
         self.subsetting = not ff.cff and "glyf" in ff.tables
         import random
         import string
@@ -453,7 +458,7 @@ class Embedded:
                 # glyph; the line's ActualText carries the exact words for left-to-right text
                 self.used[g] = self.ff.char_of(g) or cl
                 new = True
-        if new:
+        if new and not self.defer:
             self._update()
         parts, arr, rise = [], [], 0.0
         cur = 0.0                                        # font units: where PDF would draw the next glyph
@@ -489,9 +494,14 @@ class Embedded:
                 self.used[g] = ch
                 new = True
             out.append(f"{g:04X}")
-        if new:
+        if new and not self.defer:
             self._update()
         return "<" + "".join(out) + ">"
+
+    def finish(self):
+        """After deferred writing: the font's glyphs, widths and text meanings for everything written."""
+        self.defer = False
+        self._update()
 
     def _update(self):
         gids = sorted(self.used)

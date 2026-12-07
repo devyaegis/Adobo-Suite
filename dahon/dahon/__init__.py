@@ -622,6 +622,19 @@ class Document:
         from .pages import new_page
         return self[new_page(self, pno, width, height)]
 
+    def insert_page(self, pno: int = -1, text=None, fontsize: float = 11, width: float = 595, height: float = 842,
+                    fontname: str = "helv", fontfile=None, color=None) -> int:
+        """A new page, with `text` from (50, 72) as PyMuPDF writes it. Returns the number of lines written."""
+        page = self.new_page(pno, width, height)
+        if not text:
+            return 0
+        return page.insert_text((50, 72), text, fontsize=fontsize, fontname=fontname, fontfile=fontfile, color=color)
+
+    def set_toc(self, toc: list, collapse: int = 1) -> int:
+        """Replace the outline with [[level, title, page number (from 1; -1 for none)], ...] (see pages.set_toc)."""
+        from .pages import set_toc
+        return set_toc(self, toc, collapse)
+
     def insert_pdf(self, docsrc, from_page: int = -1, to_page: int = -1, start_at: int = -1, rotate: int = -1,
                    **kw):
         from .pages import insert_pdf
@@ -1403,6 +1416,30 @@ class Page:
     def draw_rect(self, rect, **kw):
         from .pages import draw_rect
         draw_rect(self, rect, **kw)
+
+    def insert_image(self, rect, **kw) -> int:
+        """A picture in `rect` (see pages.insert_image)."""
+        from .pages import insert_image
+        return insert_image(self, rect, **kw)
+
+    def insert_link(self, link: dict, mark: bool = True):
+        """A link from a dict like page.get_links() gives (see pages.insert_link)."""
+        from .pages import insert_link
+        insert_link(self, link, mark)
+
+    def annot_xrefs(self) -> list[tuple]:
+        """Every annotation on the page, links, form fields and pop-ups included, as PyMuPDF lists them:
+        [(xref, type number, /NM id), ...] in file order."""
+        import pikepdf
+        from .edit import TYPES
+        out = []
+        for a in self._edit_obj().get("/Annots") or []:
+            if not isinstance(a, pikepdf.Dictionary) or not a.is_indirect:
+                continue
+            sub = str(a.get("/Subtype", ""))[1:]
+            nm = a.get("/NM")
+            out.append((a.objgen[0], TYPES.index(sub) if sub in TYPES else -1, str(nm) if nm is not None else ""))
+        return out
 
     def _close(self):
         """Let go of PDFium's page and everything read from it (the document changed, or is closing)."""

@@ -40,7 +40,7 @@ def main(argv=None) -> int:
         from sourcenote import _pdf_lib
         pymupdf = _pdf_lib()
     except ImportError:
-        print("[!] Error: pymupdf isn't installed. Run: pip install pymupdf")
+        print("[!] Error: Dahon (the Adobo Suite's PDF engine) isn't installed. Run: pip install -e ../dahon")
         return 1
 
     title = os.path.splitext(os.path.basename(pdf_path))[0]

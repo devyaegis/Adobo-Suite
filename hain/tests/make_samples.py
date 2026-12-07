@@ -3,7 +3,7 @@ import os
 import sys
 
 import docx
-import pymupdf
+import dahon as pymupdf
 
 ROOT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "samples")
 

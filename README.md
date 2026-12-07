@@ -178,4 +178,4 @@ That's also the fix after the rename from the old folder names (`folio`, `verity
 other noncommercial purposes. Commercial use needs a written agreement with the author: open an issue at
 [devyaegis/Adobo-Suite](https://github.com/devyaegis/Adobo-Suite/issues) to ask.
 
-Each app is under the same license. Dahon, the suite's PDF engine, is built on PDFium (BSD-3 / Apache-2.0) and pikepdf / qpdf (MPL-2.0 / Apache-2.0), so no part of the suite needs PyMuPDF or its AGPL licence. Opening EPUB and XPS books in Kulo is an optional add-on: it uses PyMuPDF (AGPL-3.0) only if you install it yourself (`pip install pymupdf`).
+Each app is under the same license. Dahon, the suite's PDF engine, is built on PDFium (BSD-3 / Apache-2.0) and pikepdf / qpdf (MPL-2.0 / Apache-2.0), so no part of the suite needs PyMuPDF or its AGPL licence. EPUB books are laid out by Dahon itself. Only opening XPS documents is an optional add-on: it uses PyMuPDF (AGPL-3.0) only if you install it yourself (`pip install pymupdf`).

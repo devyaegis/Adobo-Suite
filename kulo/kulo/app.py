@@ -193,6 +193,9 @@ class MainWindow(QMainWindow):
         self.a_props = self.act("Document Properties…", g(self.properties), "Ctrl+I")
         self.a_export_text = self.act("Export Text…", g(self.export_text))
         self.a_export_img = self.act("Export Pages as Images…", g(self.export_images))
+        self.a_export_md = self.act("Export as Markdown…", g(self.export_markdown), None,
+                                    "The document as Markdown: headings, paragraphs, lists, emphasis (a book opened "
+                                    "from an EPUB keeps its chapters and pictures)")
         self.a_export_notes = self.act("Export Highlights && Notes to Markdown…", g(self.export_notes),
                                        "Ctrl+Shift+M", "Write your highlights and notes (with page numbers) to a "
                                        "Markdown note, e.g. in Obsidian")
@@ -297,7 +300,7 @@ class MainWindow(QMainWindow):
         f.addSeparator()
         f.addActions([self.a_save, self.a_save_as, self.a_optimize])
         f.addSeparator()
-        f.addActions([self.a_export_text, self.a_export_img, self.a_print])
+        f.addActions([self.a_export_text, self.a_export_md, self.a_export_img, self.a_print])
         f.addActions([self.a_export_notes, self.a_copy_notes])
         f.addSeparator()
         f.addActions([self.a_props, self.a_close, self.a_quit])
@@ -1092,6 +1095,32 @@ class MainWindow(QMainWindow):
         path, _ = QFileDialog.getSaveFileName(self, "Export text", os.path.splitext(m.title)[0] + ".txt", "Text (*.txt)")
         if path:
             ops.export_text(m.doc, path)
+
+    def export_markdown(self):
+        m = self.model()
+        path, _ = QFileDialog.getSaveFileName(self, "Export as Markdown", os.path.splitext(m.title)[0] + ".md",
+                                              "Markdown (*.md)")
+        if not path:
+            return
+        from dahon.markdown import pdf_to_markdown, to_markdown
+        images = os.path.splitext(path)[0] + "_images"
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            if m.source_book:                            # the book's own structure, its pictures beside the note
+                md = to_markdown(m.source_book, images, os.path.basename(images))
+            else:
+                md = pdf_to_markdown(m.doc)
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(md)
+        finally:
+            QApplication.restoreOverrideCursor()
+            if os.path.isdir(images) and not os.listdir(images):
+                os.rmdir(images)
+        if not md.strip():
+            self.statusBar().showMessage("No text to export: if it's a scan, use Document > Recognise Text first",
+                                         8000)
+        else:
+            self.statusBar().showMessage(f"Wrote {path}", 6000)
 
     def export_images(self):
         m = self.model()

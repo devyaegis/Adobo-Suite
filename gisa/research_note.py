@@ -189,7 +189,7 @@ def ocr_page_texts(pdf: str, log) -> list[tuple[str, str]] | None:
                 if (i + 1) % 10 == 0:
                     log(f"  … {i + 1}/{doc.page_count} pages")
         return out
-    import pymupdf
+    import dahon as pymupdf     # noqa: PLC0415 - Kulo's recognition works on Dahon pages
     ocr = _kulo_ocr()
     if ocr is None:
         log("  ! this PDF is a scan (no text) and Kulo's text recognition isn't available: install the Adobo "

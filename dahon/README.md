@@ -30,8 +30,21 @@ included); text recognition for scans (`dahon.ocr`, with the Tesseract program);
 `Pixmap` and the `TEXT_*` flags.
 **Editing:** annotations, text boxes and image stamps; page tools; document info; passwords; redaction and line
 editing (text really removed); fonts embedded from your system; form fields; links; the OCR text layer; smaller
-pictures. See Editing below. **Not in:** XPS and EPUB books (an optional add-on: with `pip install pymupdf`, Dahon
-converts them through it).
+pictures. See Editing below. **Not in:** XPS documents (an optional add-on: with `pip install pymupdf`, Dahon converts
+them through it).
+
+**EPUB books** (`dahon.epub`; `python dahon/tests/epub_test.py`): `dahon.open("book.epub")` lays the book out as a PDF
+(6 x 9 inch pages, each chapter on a new page) with its contents as bookmarks, its links working and its details as
+the PDF's. EPUB 2 and 3; the book's styles for what they say about text (italic, bold, sizes, alignment, indents,
+margins, page breaks, hidden parts; simple selectors only), its own fonts (also obfuscated ones), else installed
+ones of the same kind, and a font that has them for other scripts. `epub.to_pdf(data)`, `epub.to_markdown(data,
+images_dir)`, or `python -m dahon.epub book.epub [--pdf out.pdf] [--md out.md --images DIR]`. On three
+publisher books (224-442 pages) the text matches PyMuPDF's conversion word for word (PyMuPDF splits ligatures
+such as "ﬁ"; Dahon doesn't); it takes 1.1-1.8 s a book, PyMuPDF's C engine 0.5-1.1 s.
+
+**Markdown** (`dahon.markdown`): `to_markdown(path_or_bytes)` for a PDF (from its layout: headings by font size,
+columns, bold and italic, lists; running heads and page numbers left out) or an EPUB (its own structure);
+`python -m dahon.markdown file.pdf|file.epub [out.md]`.
 
 **Drawing** is checked by `python dahon/tests/render_test.py [your.pdf ...]`: same image sizes as PyMuPDF, the same
 picture within anti-aliasing (compared over 8 x 8 pixel blocks), rotated and cropped pages, clips, transparency,
@@ -152,6 +165,12 @@ decode (JBIG2) are decoded by PDFium and stored back as one-bit Flate, so only t
 `update()` fills it in (text and choice fields redrawn by qpdf); `page.add_widget(Widget())` makes one;
 `page.get_links()` gives page jumps (with their target point), web links and file links; `page.get_textbox(rect)`;
 `page.get_textpage_ocr(language=...)` recognises a scanned page for `get_text("words", textpage=...)`.
+`page.insert_link(dict)` adds page jumps, web links, named destinations and file links; `page.annot_xrefs()` lists
+every annotation (links and fields too) as PyMuPDF does.
+
+**Making pages** (`python dahon/tests/create_test.py`, against PyMuPDF): `page.insert_image(rect, filename= /
+stream= / pixmap=, keep_proportion=, rotate=)` places a picture as PyMuPDF does (pixel for pixel; the same picture is stored once);
+`doc.insert_page(text=)`; `doc.set_toc(toc)` writes the outline (bookmarks).
 
 **Certificate signatures** (`dahon.sign`, through pyHanko; MIT): `sign_pdf(data, "me.pfx", password, field=...,
 reason=, location=)` signs into an existing signature field, a new visible one (`page=`, `rect=`) or invisibly, as an

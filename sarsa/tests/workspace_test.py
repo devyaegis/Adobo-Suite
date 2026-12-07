@@ -12,7 +12,7 @@ os.environ["SARSA_HOME"] = HOME
 os.environ["SARSA_NO_POINTER"] = "1"
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import pymupdf  # noqa: E402
+import dahon as pymupdf  # noqa: E402
 
 from sarsa import activity as act  # noqa: E402
 from sarsa import server, store, tools  # noqa: E402

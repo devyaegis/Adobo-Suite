@@ -15,7 +15,7 @@ if os.name == "nt":
     os.environ.setdefault("QT_QPA_FONTDIR", r"C:\Windows\Fonts")
 os.environ.setdefault("HAIN_DATA", tempfile.mkdtemp())
 
-import pymupdf  # noqa: E402
+import dahon as pymupdf  # noqa: E402
 from PySide6.QtCore import QSettings  # noqa: E402
 from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
 

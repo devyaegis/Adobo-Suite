@@ -9,7 +9,7 @@ import re
 import sys
 import tempfile
 
-import pymupdf
+import dahon as pymupdf
 
 tmp = tempfile.mkdtemp()
 os.environ["SARSA_HOME"] = os.path.join(tmp, ".no-sarsa")
