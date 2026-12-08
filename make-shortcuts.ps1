@@ -94,7 +94,7 @@ namespace AdoboSuite {
 
 New-Item -ItemType Directory -Force $Menu | Out-Null
 $apps = @(
-    @{ Name = "Sarsa"; Args = "-m sarsa --app"; Dir = "sarsa"; Id = ""; Desc = "Your learning hub: skills, curricula and your contribution chart" },
+    @{ Name = "Sarsa"; Args = "-m sarsa --app"; Dir = "sarsa"; Id = "Adobo.Sarsa"; Desc = "Your learning hub: skills, curricula and your contribution chart" },
     @{ Name = "Kulo"; Args = "-m kulo"; Dir = "kulo"; Id = "Adobo.Kulo"; Desc = "Read, highlight and annotate PDFs" },
     @{ Name = "Hain"; Args = "-m hain"; Dir = "hain"; Id = "Adobo.Hain"; Desc = "Write papers; cite and check your sources" }
 )

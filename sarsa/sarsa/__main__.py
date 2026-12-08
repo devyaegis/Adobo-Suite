@@ -1,5 +1,5 @@
 """python -m sarsa                      open Sarsa in your browser (http://127.0.0.1:5077)
-python -m sarsa --app                open Sarsa in its own window; the server stops a few minutes after you close it
+python -m sarsa --app                open Sarsa as a desktop app (its own window); closing it stops Sarsa
 python -m sarsa log <skill> <min> [what]   log a study session from the terminal
 python -m sarsa new "<title>" [goal]       start a new skill
 python -m sarsa stats                      today's points and your streaks
@@ -79,6 +79,10 @@ def main(argv=None) -> int:
 
     port = int(os.environ.get("SARSA_PORT", 5077))
     url = f"http://127.0.0.1:{port}/"
+    if window:
+        from . import window as win
+        if win.available():                 # the desktop app: Sarsa's own window, closed = stopped
+            return _desktop_app(win, port, url)
     show = (lambda: open_window(url)) if window else (lambda: webbrowser.open(url))
     if _port_busy(port):                    # already running: just show it
         show()
@@ -96,6 +100,21 @@ def main(argv=None) -> int:
 
 
 # ------------------------------------------------------------------ app window (Start menu / desktop shortcut)
+def _desktop_app(win, port: int, url: str) -> int:
+    """Run the server inside this process (unless one is already running, e.g. started at log-in) and show the
+    window; closing the window ends the process, and with it a server started here."""
+    from . import store
+    _quiet_logs(store.home())
+    if not _port_busy(port):
+        from werkzeug.serving import make_server
+        from . import server
+        srv = make_server("127.0.0.1", port, server.app, threaded=True)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+    data = os.environ.get("LOCALAPPDATA") or os.environ.get("XDG_DATA_HOME") \
+        or os.path.join(os.path.expanduser("~"), ".local", "share")
+    return win.run(url, data)
+
+
 IDLE_EXIT = int(os.environ.get("SARSA_IDLE_EXIT", 180))   # seconds without a sign of life from any Sarsa window before the server stops
 
 
@@ -127,7 +146,8 @@ def open_window(url: str) -> bool:
         kw["creationflags"] = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
     else:
         kw["start_new_session"] = True
-    subprocess.Popen([found[0], f"--app={url}", f"--user-data-dir={profile}", "--no-first-run",
+    extra = [] if os.name == "nt" else ["--class=sarsa"]     # Linux: the taskbar shows Sarsa's icon, not the browser's
+    subprocess.Popen([found[0], f"--app={url}", f"--user-data-dir={profile}", "--no-first-run", *extra,
                       "--no-default-browser-check", "--window-size=1320,900",
                       # a plain local window: no browser account sign-in, sync or welcome screens
                       "--disable-sync", "--disable-features=msImplicitSignin,msEdgeSignInPromo,SigninInterception"], **kw)
