@@ -15,7 +15,8 @@ import markdown as md
 from flask import Flask, abort, jsonify, redirect, render_template, request, url_for
 from markupsafe import Markup
 
-from . import ai, contrib, gitsrc, graph, store, sync, tools, vault
+from . import ai, contrib, gitsrc, graph, linkread, store, sync, tools, vault, videoread
+from . import goals as gl
 from . import activity as act
 from . import sourcenote as sn
 from .contrib import KIND_LABEL
@@ -243,7 +244,12 @@ def common():
     except Exception:  # noqa: BLE001
         inbox, sk, lessons = 0, [], {}
     shown = sync.last(store.home()) if request.args.get("sync") else {}
-    return {"nav_inbox": inbox, "nav_skills": sk, "nav_lessons": lessons, "path": request.path, "sync_shown": shown}
+    try:
+        goal_list = gl.goals()
+    except OSError:
+        goal_list = []
+    return {"nav_inbox": inbox, "nav_skills": sk, "nav_lessons": lessons, "path": request.path, "sync_shown": shown,
+            "import_goals": goal_list}
 
 
 def _cached_state() -> State:
@@ -400,7 +406,7 @@ def new_skill():
     return redirect(url_for("skill_page", slug=s.slug, tab="curriculum"))
 
 
-TABS = ["overview", "workspace", "curriculum", "activity", "insights", "evaluate", "settings"]
+TABS = ["overview", "workspace", "curriculum", "projects", "activity", "insights", "evaluate", "settings"]
 
 
 def get_skill(st: State, slug: str):
@@ -422,7 +428,12 @@ def skill_page(slug):
     mods = store.curriculum(s)
     done, total = progress(s)
     ctx = dict(st=st, s=s, tab=tab, tabs=TABS, mods=mods, done=done, total=total, nxt=next_up(s),
-               streak=contrib.streaks(days, st.today), evs=evs, t=totals(evs))
+               streak=contrib.streaks(days, st.today), evs=evs, t=totals(evs),
+               skill_goals=gl.goals_for(slug, gl.goals(), st.by_slug), n_projects=len(gl.projects(slug)))
+    if tab == "projects":
+        ctx["projects"] = gl.projects(slug)
+        ctx["used_in"] = gl.projects_using(slug, st.skills)
+        ctx["statuses"] = gl.STATUSES
     if tab == "overview":
         ctx["grid"] = grid_for(st, slug, None)
         ctx["recent"] = evs[::-1][:8]
@@ -1144,12 +1155,189 @@ def settings():
         cfg["notes_dirs"] = [p.strip() for p in request.form.get("notes_dirs", "").splitlines() if p.strip()]
         cfg["github_user"] = request.form.get("github_user", "").strip()
         cfg["git_email"] = request.form.get("git_email", "").strip()
+        cfg["video_cookies"] = request.form.get("video_cookies", "").strip().lower()
         store.save_settings(cfg)
         return redirect(url_for("settings", saved=1))
     return render_template("settings.html", st=_cached_state(), cfg=cfg, home=store.home(), email=gitsrc.git_email(),
                            tools=tools.find(), repos=[sync.status(r) for r in sync_repos(_cached_state())],
                            last_sync=sync.last(store.home()),
                            pointer=act.pointer_file())
+
+
+# ------------------------------------------------------------------ goals: the role you're working toward
+def goal_view(st: State, g: gl.Goal, rows: dict) -> dict:
+    items = gl.resolve(g, st.by_slug)
+    started = [rows[i["skill"].slug] for i in items if i["skill"]]
+    done, total = sum(r["done"] for r in started), sum(r["total"] for r in started)
+    return {"g": g, "entries": [dict(i, row=rows.get(i["skill"].slug) if i["skill"] else None) for i in items],
+            "started": len(started), "done": done, "total": total}
+
+
+def _split_names(text: str) -> list[str]:
+    return [x.strip(" -*•\t") for x in re.split(r"[\n,;]", text or "") if x.strip(" -*•\t")]
+
+
+@app.get("/goals")
+def goals_page():
+    st = _cached_state()
+    rows = {r["s"].slug: r for r in skill_rows(st)}
+    return render_template("goals.html", st=st, views=[goal_view(st, g, rows) for g in gl.goals()])
+
+
+@app.post("/goals/new")
+def goal_new():
+    title = request.form.get("title", "").strip()
+    if not title:
+        return redirect(url_for("goals_page"))
+    g = gl.create_goal(title, request.form.get("notes", ""), _split_names(request.form.get("skills", "")))
+    return redirect(url_for("goal_page", slug=g.slug))
+
+
+def get_goal(slug: str) -> gl.Goal:
+    g = gl.load_goal(slug)
+    if not g:
+        abort(404)
+    return g
+
+
+@app.get("/g/<slug>")
+def goal_page(slug):
+    st = _cached_state()
+    g = get_goal(slug)
+    rows = {r["s"].slug: r for r in skill_rows(st)}
+    view = goal_view(st, g, rows)
+    slugs = {i["skill"].slug for i in view["entries"] if i["skill"]}
+    projs = [p for s in st.skills if s.slug in slugs for p in gl.projects(s.slug)]
+    return render_template("goal.html", st=st, **view, projects=projs)
+
+
+@app.post("/g/<slug>")
+def goal_edit(slug):
+    g = get_goal(slug)
+    f = request.form
+    action, item = f.get("action", ""), f.get("item", "")
+    if action == "add":
+        gl.add_skills(g, _split_names(f.get("skills", "")))
+    elif action == "remove":
+        gl.remove_skill(g, item)
+    elif action == "start" and item in g.skills:
+        s = store.create_skill(item, level="new")
+        gl.mark_started(g, item, s.slug)
+        return redirect(url_for("skill_page", slug=s.slug, tab="curriculum"))
+    elif action == "save":
+        g.title = f.get("title", "").strip() or g.title
+        gl.save_goal(g, f.get("notes", ""))
+    elif action == "delete":
+        os.remove(g.path)
+        return redirect(url_for("goals_page"))
+    return redirect(url_for("goal_page", slug=slug))
+
+
+# ------------------------------------------------------------------ add a skill from a link
+_READ: dict[tuple[str, str], tuple[float, str, str]] = {}      # (link, browser) -> (when, title, text)
+READ_KEEP_S = 30 * 60
+
+
+def _read_link(url: str, cookies: str) -> tuple[str, str]:
+    """A page or video as text. Gisa loads while it's read, and a reading is kept for half an hour so trying again
+    (or a second goal from the same link) skips the download, transcription and text recognition."""
+    now = time.time()
+    for k in [k for k, v in _READ.items() if now - v[0] > READ_KEEP_S]:
+        del _READ[k]
+    hit = _READ.get((url, cookies))
+    if hit:
+        return hit[1], hit[2]
+    ai.warm()
+    title, text = videoread.fetch(url, cookies) if videoread.is_video(url) else linkread.fetch(url)
+    if len(_READ) >= 16:
+        del _READ[min(_READ, key=lambda k: _READ[k][0])]
+    _READ[(url, cookies)] = (now, title, text)
+    return title, text
+
+
+@app.post("/import")
+def import_link():
+    st = _cached_state()
+    f = request.form
+    url, pasted, goal_slug = f.get("url", "").strip(), f.get("text", "").strip(), f.get("goal", "")
+    if url and not re.match(r"^https?://", url, re.I):
+        url = "https://" + url
+    g = gl.load_goal(goal_slug) if goal_slug else None
+    ctx = dict(st=st, goals=gl.goals(), url=url, goal_slug=goal_slug, plan=None, error="", pasted="")
+    try:
+        if pasted:
+            title, text = "", pasted
+        elif url:
+            title, text = _read_link(url, st.cfg.get("video_cookies", ""))
+        else:
+            raise linkread.LinkError("Paste a link or the page's text.")
+        plan = ai.plan_from_page(title, url, text, g.title if g else "")
+    except (linkread.LinkError, videoread.VideoError, ai.AIError) as e:
+        ctx.update(error=str(e), pasted=pasted)
+        return render_template("import.html", **ctx)
+    match = next((s for s in st.skills if s.title.lower() == plan["skill"].lower()), None)
+    known = {s.title.lower() for s in st.skills}
+    if not g and plan["role"]:
+        g = gl.find_goal(plan["role"])
+    plan["curriculum"] = store.strip_ids(plan["curriculum"])
+    ctx.update(plan=plan, page_title=title, match=match, known=known,
+               goal_slug=g.slug if g else ("new" if plan["role"] else ""))
+    return render_template("import.html", **ctx)
+
+
+@app.post("/import/save")
+def import_save():
+    st = _cached_state()
+    f = request.form
+    title, url, cur = f.get("title", "").strip(), f.get("url", "").strip(), f.get("curriculum", "")
+    target = st.by_slug.get(f.get("target", ""))
+    if not title and not target:
+        return redirect(url_for("skills_page"))
+    if target:                                   # add the recommended lessons after what the skill already has
+        s = target
+        body = "\n".join(ln for ln in cur.splitlines() if not ln.startswith("# "))
+        store.save_curriculum_text(s, store.read_curriculum(s).rstrip() + "\n\n" + body.strip() + "\n")
+    else:
+        s = store.create_skill(title, f.get("goal", ""), f.get("level", "new"), f.get("tags", ""))
+        if "- [ ]" in cur:
+            store.save_curriculum_text(s, cur)
+    if url:
+        text = open(s.readme, encoding="utf-8").read().rstrip()
+        if url not in text:
+            with open(s.readme, "w", encoding="utf-8") as fh:
+                fh.write(text + f"\n\nRecommended path from <{url}> (added {st.today.isoformat()}).\n")
+    choice = f.get("goal_choice", "")
+    g = gl.load_goal(choice) if choice not in ("", "new") else None
+    if choice == "new" and f.get("goal_title", "").strip():
+        g = gl.create_goal(f["goal_title"].strip())
+    if g:
+        gl.add_skills(g, [s.slug] + f.getlist("key_skill"))
+    return redirect(url_for("skill_page", slug=s.slug, tab="curriculum", imported=1))
+
+
+# ------------------------------------------------------------------ projects under a skill
+@app.post("/s/<slug>/projects")
+def project_edit(slug):
+    st = _cached_state()
+    s = get_skill(st, slug)
+    f = request.form
+    action = f.get("action", "")
+    uses = [u for u in f.getlist("uses") if u in st.by_slug and u != slug]
+    if action == "add" and f.get("title", "").strip():
+        gl.create_project(slug, f["title"], f.get("status", "idea"), f.get("link", ""), uses, f.get("description", ""))
+    else:
+        p = gl.load_project(slug, f.get("project", ""))
+        if p and action == "save":
+            p.title = f.get("title", "").strip() or p.title
+            p.status = f.get("status") if f.get("status") in gl.STATUSES else p.status
+            p.link, p.uses = f.get("link", "").strip(), uses
+            gl.save_project(p, f.get("description", ""))
+        elif p and action == "status" and f.get("status") in gl.STATUSES:
+            p.status = f["status"]
+            gl.save_project(p)
+        elif p and action == "delete":
+            gl.delete_project(p)
+    return redirect(url_for("skill_page", slug=s.slug, tab="projects"))
 
 
 @app.errorhandler(404)

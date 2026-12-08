@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% from "macros.html" import progressbar, icon, lesson_squares %}
+{% block title %}{{ g.title }} · Sarsa{% endblock %}
+{% block body %}
+{% set import_goal = g.slug %}
+<div class="skill-head">
+  <p class="crumbs small"><a href="/goals">Goals</a> /</p>
+  <div class="page-head">
+    <h1>{{ g.title }}</h1>
+    <div class="head-actions">
+      <button class="btn" type="button" data-open="#import-link">{{ icon('link') }} Add from a link</button>
+      <button class="btn" type="button" data-open="#edit-goal">{{ icon('pencil') }} Edit</button>
+    </div>
+  </div>
+  {% if g.notes %}<div class="goal prose">{{ g.notes|md }}</div>{% endif %}
+</div>
+
+<section class="box">
+  <p class="label">Key skills</p>
+  <p class="statement">{{ started }} of {{ entries|length }} started{% if total %}. {{ done }} of {{ total }} lessons done{% endif %}.</p>
+  <ul class="key-skills">
+    {% for i in entries %}
+    <li class="{{ 'planned' if not i.skill }}">
+      {% if i.skill %}
+      <i class="dot" style="background:{{ i.skill.color }}"></i>
+      <a class="ks-name" href="/s/{{ i.skill.slug }}">{{ i.title }}</a>
+      <span class="ks-prog">{{ lesson_squares(i.row.lessons, i.skill.color, 40) }}</span>
+      <span class="small muted num">{{ i.row.done }}/{{ i.row.total }}</span>
+      {% else %}
+      <i class="dot dot-planned" aria-hidden="true"></i>
+      <span class="ks-name">{{ i.title }}</span>
+      <span class="small muted">Not started</span>
+      <form method="post" action="/g/{{ g.slug }}"><input type="hidden" name="item" value="{{ i.item }}">
+        <button class="btn btn-sm" name="action" value="start">{{ icon('plus', 14) }} Start</button></form>
+      {% endif %}
+      <form method="post" action="/g/{{ g.slug }}"><input type="hidden" name="item" value="{{ i.item }}">
+        <button class="link small" name="action" value="remove" aria-label="Remove {{ i.title }} from {{ g.title }}"
+                data-confirm="Take {{ i.title }} off this goal?{{ ' The skill itself stays.' if i.skill }}">Remove</button></form>
+    </li>
+    {% else %}
+    <li class="empty muted">No key skills yet. Add some below, or add one from a link.</li>
+    {% endfor %}
+  </ul>
+  <form method="post" action="/g/{{ g.slug }}" class="add-form ks-add">
+    <span class="add-mark" aria-hidden="true">{{ icon('plus', 14) }}</span>
+    <label class="sr" for="ks-new">Add key skills</label>
+    <input id="ks-new" name="skills" placeholder="Add a key skill (commas for several)…" required>
+    <button class="btn btn-sm" name="action" value="add">Add</button>
+  </form>
+</section>
+
+{% if projects %}
+<section class="box">
+  <p class="label">Projects toward this goal</p>
+  <ul class="proj-list">
+    {% for p in projects %}{% include "_project_row.html" %}{% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+<dialog id="edit-goal" aria-labelledby="edit-goal-title">
+  <form method="post" action="/g/{{ g.slug }}" class="stack">
+    <h2 id="edit-goal-title">Edit goal</h2>
+    <label>Name <input name="title" value="{{ g.title }}" required></label>
+    <label>Notes <textarea name="notes" rows="5">{{ g.notes }}</textarea></label>
+    <p class="small muted">Stored in <code>{{ g.path }}</code>.</p>
+    <div class="row-end">
+      <button class="btn btn-danger" name="action" value="delete" formnovalidate data-confirm="Delete the goal “{{ g.title }}”? Its skills stay.">Delete goal</button>
+      <span class="grow"></span>
+      <button class="btn" type="button" data-close>Cancel</button><button class="btn btn-primary" name="action" value="save">Save</button>
+    </div>
+  </form>
+</dialog>
+{% include "_import_dialog.html" %}
+{% endblock %}

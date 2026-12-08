@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% from "macros.html" import progressbar, icon %}
+{% block title %}Goals · Sarsa{% endblock %}
+{% block body %}
+<div class="page-head">
+  <h1>Goals <span class="count">{{ views|length }}</span></h1>
+  <div class="head-actions">
+    <button class="btn" type="button" data-open="#import-link">{{ icon('link') }} Add from a link</button>
+    <button class="btn btn-primary" type="button" data-open="#new-goal">New goal</button>
+  </div>
+</div>
+<p class="muted lede">What you're working to become, and the key skills it takes. Skills you haven't started yet wait here until you do.</p>
+
+<ul class="repo-list">
+  {% for v in views %}
+  <li class="repo goal-card">
+    <div class="repo-main">
+      <h2><a href="/g/{{ v.g.slug }}">{{ v.g.title }}</a></h2>
+      <p class="goal-skills">
+        {% for i in v.entries %}{% if i.skill %}<a class="gchip" href="/s/{{ i.skill.slug }}"><i class="dot" style="background:{{ i.skill.color }}"></i>{{ i.title }}</a>{% else %}<span class="gchip gchip-planned">{{ i.title }}</span>{% endif %}{% endfor %}
+      </p>
+      <p class="repo-meta small muted">
+        <span class="num">{{ v.started }} of {{ v.entries|length }} key skills started</span>
+        {% if v.total %}<span class="prog">{{ progressbar(v.done, v.total) }} <span class="num">{{ v.done }}/{{ v.total }} lessons</span></span>{% endif %}
+      </p>
+    </div>
+  </li>
+  {% else %}
+  <li class="empty muted">No goals yet. Make one (“Data analyst”), or add a skill from a link and let Gisa suggest the rest.</li>
+  {% endfor %}
+</ul>
+
+<dialog id="new-goal" aria-labelledby="new-goal-title">
+  <form method="post" action="/goals/new" class="stack">
+    <h2 id="new-goal-title">New goal</h2>
+    <label>What are you working to be? <input name="title" required autofocus placeholder="e.g. Data analyst"></label>
+    <label>Key skills <textarea name="skills" rows="4" placeholder="SQL&#10;Excel&#10;Statistics&#10;Tableau"></textarea>
+      <small class="muted">One per line. Skills you already have get linked; the rest stay planned until you start them.</small></label>
+    <label>Notes <input name="notes" placeholder="Why, by when…"></label>
+    <div class="row-end"><button class="btn" type="button" data-close>Cancel</button><button class="btn btn-primary">Create</button></div>
+  </form>
+</dialog>
+{% include "_import_dialog.html" %}
+{% endblock %}

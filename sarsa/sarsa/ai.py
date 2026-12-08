@@ -5,6 +5,7 @@ import json
 import os
 import re
 import secrets
+import threading
 import urllib.error
 import urllib.request
 
@@ -31,8 +32,11 @@ def describe_error(err: Exception) -> str:
     return str(err)
 
 
-def chat(prompt: str, system: str = TEACHER, timeout: int = 240, fmt: str | None = None) -> str:
-    body = {"model": MODEL, "stream": False, "options": {"temperature": 0.3},
+def chat(prompt: str, system: str = TEACHER, timeout: int = 240, fmt: str | None = None, num_ctx: int = 0,
+         max_tokens: int = 0) -> str:
+    opts = {"temperature": 0.3, **({"num_ctx": num_ctx} if num_ctx else {}),
+            **({"num_predict": max_tokens} if max_tokens else {})}
+    body = {"model": MODEL, "stream": False, "options": opts, "keep_alive": "15m",
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}]}
     if fmt:
         body["format"] = fmt
@@ -99,6 +103,87 @@ Format exactly like this, nothing else:
   Reading: <title from the list above, only if relevant>
 End each module with a practice or project lesson."""
     return clean_curriculum(chat(prompt), title)
+
+
+# ------------------------------------------------------------------ a skill from a link
+PLAN_CTX = 8192      # the same size when warming up and when asking, so Ollama doesn't load the model twice
+
+
+def warm(num_ctx: int = PLAN_CTX) -> None:
+    """Load the model in the background (on a CPU that takes seconds) while a link is still being read."""
+    body = {"model": MODEL, "prompt": "", "keep_alive": "15m", "options": {"num_ctx": num_ctx}}
+    req = urllib.request.Request(f"{HOST}/api/generate", data=json.dumps(body).encode(),
+                                 headers={"Content-Type": "application/json"})
+
+    def go():
+        try:
+            urllib.request.urlopen(req, timeout=120).close()
+        except Exception:  # noqa: BLE001  (Gisa not running: the real request will say so)
+            pass
+    threading.Thread(target=go, daemon=True).start()
+
+
+def _clean_list(v, limit: int) -> list[str]:
+    out = []
+    for x in v if isinstance(v, list) else []:
+        x = re.sub(r"\s+", " ", str(x.get("title", "") if isinstance(x, dict) else x)).strip(" -*•.")
+        if x and len(x) <= 80 and x.lower() not in {o.lower() for o in out}:
+            out.append(x)
+    return out[:limit]
+
+
+def plan_from_page(page_title: str, url: str, text: str, role: str = "") -> dict:
+    """What a page recommends a beginner learn, as {skill, goal, role, key_skills, curriculum (Markdown)}."""
+    prompt = f"""A learner saved this web page or video because it recommends how beginners should learn something.
+Page: {page_title or '(untitled)'} ({url or 'pasted text'})
+{('The learner is working toward becoming: ' + role) if role else ''}
+--- page text (or the video's description and what it says) ---
+{text[:14000]}
+--- end ---
+
+Read what the page or video (and any commenters) recommend most, then reply as JSON:
+{{"skill": "the main skill to learn, a short name like SQL or Excel",
+  "goal": "one sentence: what the learner will be able to do",
+  "role": "the job the page is about, like Data analyst, or empty if none",
+  "key_skills": ["other skills or tools the page itself says are needed, one to three words each, not sentences"],
+  "modules": [{{"title": "module name",
+               "lessons": [{{"title": "a concrete step",
+                            "resource": "exact name of a book, course, site or tool the page recommends, or empty"}}]}}]}}
+Use only what the page recommends; never invent resources or skills. Each lesson is a concrete step to study or practise
+(never a caption or greeting copied from the video). Give each resource the page names its own lesson, in the order
+the page or video presents them; reels often list their resources as text on screen.
+3 to 6 modules that build on each other, 2 to 6 lessons each, ending with a small project."""
+    data = _json(chat(prompt, fmt="json", num_ctx=PLAN_CTX, max_tokens=1200, timeout=420))
+    if not isinstance(data, dict):
+        raise AIError("Gisa couldn't read a plan out of that page. Try again, or paste the most useful part.")
+    skill = re.sub(r"\s+", " ", str(data.get("skill") or "")).strip()[:80] or (page_title or "New skill")[:80]
+    lines = []
+    for m in data.get("modules") if isinstance(data.get("modules"), list) else []:
+        if not isinstance(m, dict) or not str(m.get("title", "")).strip():
+            continue
+        lines.append(f"## {str(m['title']).strip()}")
+        for lsn in m.get("lessons") if isinstance(m.get("lessons"), list) else []:
+            if isinstance(lsn, str):          # "step | resource", the short form asked for
+                step, _, res = lsn.partition("|")
+                lsn = {"title": step, "resource": res}
+            if not isinstance(lsn, dict) or not str(lsn.get("title", "")).strip():
+                continue
+            try:
+                mins = min(max(int(float(lsn.get("minutes") or 45)), 5), 480)
+            except (TypeError, ValueError):
+                mins = 45
+            lines.append(f"- [ ] {str(lsn['title']).strip()} (~{mins}m)")
+            res = str(lsn.get("resource") or "").strip()
+            if res and res.lower().strip("()") not in ("empty", "none", "n/a", "leave out if none"):
+                lines.append(f"  Resource: {res}")
+        lines.append("")
+    role_out = re.sub(r"\s+", " ", str(data.get("role") or "")).strip()[:80]
+    if role_out.lower() in ("empty", "none", "n/a", "null"):
+        role_out = ""
+    return {"skill": skill, "goal": str(data.get("goal") or "").strip()[:240],
+            "role": role or role_out, "key_skills": [k for k in _clean_list(data.get("key_skills"), 12)
+                                                     if k.lower() != skill.lower()],
+            "curriculum": clean_curriculum("\n".join(lines), skill)}
 
 
 # ------------------------------------------------------------------ quizzes

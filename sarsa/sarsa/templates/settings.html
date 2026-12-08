@@ -14,6 +14,10 @@
       <small class="muted">Used for <code>github:owner/name</code> repos. Set <code>GITHUB_TOKEN</code> to read private repos.</small></label>
     <label>Git email <input name="git_email" value="{{ cfg.git_email or '' }}" placeholder="{{ email }}">
       <small class="muted">Your commits in local repos. Empty uses git's own setting.</small></label>
+    <label>Signed-in browser for videos <select name="video_cookies">
+      {% for v, l in [('', 'None'), ('firefox', 'Firefox'), ('edge', 'Edge'), ('chrome', 'Chrome'), ('brave', 'Brave')] %}<option value="{{ v }}" {% if (cfg.video_cookies or '') == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
+    </select>
+      <small class="muted">For “Add from a link”: Instagram and Facebook reels often only show to signed-in people, so Sarsa borrows that browser's log-in to read them. Firefox works best; Chrome and Edge may need to be closed first.</small></label>
     <div class="row-end"><button class="btn btn-primary">Save</button></div>
   </form>
   <aside class="col-side">

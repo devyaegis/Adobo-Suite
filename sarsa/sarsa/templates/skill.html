@@ -15,9 +15,10 @@
     </div>
   </div>
   {% if s.goal %}<p class="goal">{{ s.goal }}</p>{% endif %}
+  {% if skill_goals %}<p class="toward small"><span class="muted">Toward</span>{% for g in skill_goals %}<a class="gchip" href="/g/{{ g.slug }}">{{ g.title }}</a>{% endfor %}</p>{% endif %}
   <nav class="tabs" aria-label="Skill sections">
     {% for t in tabs %}
-    <a href="/s/{{ s.slug }}?tab={{ t }}" {% if t == tab %}aria-current="page"{% endif %}>{{ t|capitalize }}{% if t == 'curriculum' and total %} <span class="count">{{ done }}/{{ total }}</span>{% endif %}</a>
+    <a href="/s/{{ s.slug }}?tab={{ t }}" {% if t == tab %}aria-current="page"{% endif %}>{{ t|capitalize }}{% if t == 'curriculum' and total %} <span class="count">{{ done }}/{{ total }}</span>{% elif t == 'projects' and n_projects %} <span class="count">{{ n_projects }}</span>{% endif %}</a>
     {% endfor %}
   </nav>
 </div>
@@ -55,6 +56,7 @@
       <div><dt>Progress</dt><dd>{{ progressbar(done, total) }} <span class="num">{{ done }}/{{ total }}</span></dd></div>
       <div><dt>Streak</dt><dd class="num">{{ streak[0] }} now · {{ streak[1] }} best</dd></div>
       <div><dt>Studied</dt><dd class="num">{{ (t.log or 0)|minutes }}</dd></div>
+      {% if skill_goals %}<div><dt>Goals</dt><dd class="tags">{% for g in skill_goals %}<a class="tag" href="/g/{{ g.slug }}">{{ g.title }}</a>{% endfor %}</dd></div>{% endif %}
       {% if s.tags %}<div><dt>Tags</dt><dd class="tags">{% for x in s.tags %}<span class="tag">{{ x }}</span>{% endfor %}</dd></div>{% endif %}
       {% if s.repos %}<div><dt>Repos</dt><dd>{% for r in s.repos %}<code>{{ r|base }}</code> {% endfor %}</dd></div>{% endif %}
       {% if s.created %}<div><dt>Started</dt><dd>{{ s.created }}</dd></div>{% endif %}
@@ -71,6 +73,7 @@
 {% include "workspace.html" %}
 
 {% elif tab == 'curriculum' %}
+{% if request.args.imported %}<p class="notice ok" role="status">Added from the link. Edit anything below; it's the same file Obsidian shows.</p>{% endif %}
 {% if request.args.error %}<p class="notice" role="alert">{{ request.args.error }}.</p>{% endif %}
 <div class="cur-head">
   <div class="cur-prog">{{ progressbar(done, total) }}<span class="num small">{{ done }} of {{ total }} lessons</span></div>
@@ -168,6 +171,29 @@
     <div class="row-end"><button class="btn btn-primary" name="mode" value="text">Save</button></div>
   </form>
 </details>
+
+{% elif tab == 'projects' %}
+<div class="cur-head">
+  <p class="muted small proj-lede">Things you build with {{ s.title }}. Tag the other skills a project used and it shows up on their pages too.</p>
+  <button class="btn btn-primary" type="button" data-open="#new-project">{{ icon('plus') }} New project</button>
+</div>
+<ul class="proj-list box">
+  {% for p in projects %}{% with editable = true %}{% include "_project_row.html" %}{% endwith %}
+  {% else %}<li class="empty muted">No projects yet. A small one at the end of each module is the fastest way to make it stick.</li>{% endfor %}
+</ul>
+{% if used_in %}
+<h2 class="sec-title">Used in other skills' projects</h2>
+<ul class="proj-list box">
+  {% for p in used_in %}{% include "_project_row.html" %}{% endfor %}
+</ul>
+{% endif %}
+<dialog id="new-project" class="wide" aria-labelledby="new-project-title">
+  <form method="post" action="/s/{{ s.slug }}/projects" class="stack">
+    <h2 id="new-project-title">New {{ s.title }} project</h2>
+    {% with p = none %}{% include "_project_fields.html" %}{% endwith %}
+    <div class="row-end"><button class="btn" type="button" data-close>Cancel</button><button class="btn btn-primary" name="action" value="add">Add project</button></div>
+  </form>
+</dialog>
 
 {% elif tab == 'activity' %}
 <ul class="events box">

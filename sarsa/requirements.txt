@@ -1,2 +1,4 @@
 flask>=3.0
 markdown>=3.5
+yt-dlp>=2024.10            # Add from a link: YouTube, TikTok, Instagram and Facebook videos
+faster-whisper>=1.0        # transcribes videos without captions (most reels), on this computer

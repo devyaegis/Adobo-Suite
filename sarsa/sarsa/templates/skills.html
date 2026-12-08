@@ -1,10 +1,13 @@
 {% extends "base.html" %}
-{% from "macros.html" import lesson_squares, MONTHS %}
+{% from "macros.html" import lesson_squares, MONTHS, icon %}
 {% block title %}Skills · Sarsa{% endblock %}
 {% block body %}
 <div class="page-head">
   <h1>Skills <span class="count">{{ st.skills|length }}</span></h1>
-  <button class="btn btn-primary" type="button" data-open="#new-skill">New skill</button>
+  <div class="head-actions">
+    <button class="btn" type="button" data-open="#import-link">{{ icon('link') }} Add from a link</button>
+    <button class="btn btn-primary" type="button" data-open="#new-skill">New skill</button>
+  </div>
 </div>
 {% if request.args.archived %}<p class="notice ok" role="status">Archived {{ request.args.archived }}. Its folder is in <code>Sarsa/archive/</code>.</p>{% endif %}
 
@@ -91,4 +94,5 @@
     <div class="row-end"><button class="btn" type="button" data-close>Cancel</button><button class="btn btn-primary">Create</button></div>
   </form>
 </dialog>
+{% include "_import_dialog.html" %}
 {% endblock %}
