@@ -1,0 +1,15 @@
+[request]
+method = "POST"
+path = "/log"
+body = "skill=statistics&minutes=&minutes_other=40&lesson=l-aa0003&finished=on"
+
+[request.headers]
+Content-Type = "application/x-www-form-urlencoded"
+
+[response]
+status = 302
+optional_headers = []
+
+[response.headers]
+content-type = "text/html; charset=utf-8"
+location = "/"

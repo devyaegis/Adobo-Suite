@@ -1,0 +1,15 @@
+[request]
+method = "POST"
+path = "/s/statistics/projects"
+body = "action=save&project=a-b-test-write-up&title=A%2FB+test+report&status=active&link=https%3A%2F%2Fx.test&uses=linux&description=Longer"
+
+[request.headers]
+Content-Type = "application/x-www-form-urlencoded"
+
+[response]
+status = 302
+optional_headers = []
+
+[response.headers]
+content-type = "text/html; charset=utf-8"
+location = "/s/statistics?tab=projects"

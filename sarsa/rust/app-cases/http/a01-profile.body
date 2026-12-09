@@ -1,0 +1,668 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sarsa · devyaegis</title>
+
+<link rel="icon" href="/static/sarsa.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/sarsa.css">
+<script>try{var t=localStorage.getItem('sarsa-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <div class="wrap top-in">
+    <a class="brand" href="/" aria-label="Sarsa home">
+      <svg width="20" height="20" viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="1" width="6" height="6" rx="1.5" class="b1"/><rect x="9" y="1" width="6" height="6" rx="1.5" class="b2"/><rect x="1" y="9" width="6" height="6" rx="1.5" class="b2"/><rect x="9" y="9" width="6" height="6" rx="1.5" class="b3"/></svg>
+      <span>Sarsa</span>
+    </a>
+    <nav class="nav" aria-label="Main">
+      <a href="/" aria-current="page">Profile</a>
+      <a href="/skills" >Skills</a>
+      <a href="/goals" >Goals</a>
+      <a href="/inbox" >Inbox <span class="count">2</span></a>
+      <a href="/graph" >Graph</a>
+      <a href="/reviews" >Reviews</a>
+    </nav>
+    <div class="top-actions">
+      <button class="btn btn-primary" type="button" data-open-log>+ Log <kbd>L</kbd></button>
+      <form method="post" action="/sync" data-busy="Syncing…" class="sync-form"><input type="hidden" name="next" value="/">
+        <button class="iconbtn" aria-label="Sync with GitHub" title="Sync with GitHub (commit, pull, push)"><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 6.5A5.5 5.5 0 0 0 3.2 4.8M2.5 9.5a5.5 5.5 0 0 0 10.3 1.7"/><path d="M3 2v3h3M13 14v-3h-3"/></svg></button></form>
+      <a class="iconbtn" href="/settings" aria-label="Settings" title="Settings"><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4.5h7M12.5 4.5H14M2 11.5h1.5M7 11.5h7"/><circle cx="10.8" cy="4.5" r="1.7"/><circle cx="5.2" cy="11.5" r="1.7"/></svg></a>
+      <button class="iconbtn" type="button" data-theme-toggle aria-label="Switch light or dark theme" title="Theme"><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="3"/><path d="M8 1v1.6M8 13.4V15M1 8h1.6M13.4 8H15M3 3l1.1 1.1M11.9 11.9 13 13M3 13l1.1-1.1M11.9 4.1 13 3"/></svg></button>
+    </div>
+  </div>
+</header>
+
+
+<section class="hero" aria-labelledby="hero-title">
+  <div class="wrap">
+    <div class="hero-copy">
+      <p class="hello">Hello, devyaegis!</p>
+      <h1 class="display" id="hero-title">Learning, <span class="chip">(<i class="chip-img art" style="--c: #3fb3a3" aria-hidden="true"></i>)</span> one square at a time</h1>
+      <p class="hero-sub">
+        <span><b class="num">2</b>-day streak</span>
+        <span><b class="num">1h 15m</b> studied this year</span>
+        <span><b class="num">1</b> lesson done</span>
+      </p>
+    </div>
+
+    <div class="hero-panels">
+      <form class="glass dial-card" method="post" action="/checkin" data-dial-form>
+        <p class="label">Focus check-in</p>
+        <h2 class="panel-title">How do you feel today?</h2>
+        
+        <svg class="dial" viewBox="0 0 210 210" role="slider" tabindex="0" aria-label="How you feel today"
+             aria-valuemin="1" aria-valuemax="5" aria-valuenow="3" aria-valuetext="Neutral" data-dial>
+          <circle class="ring-out" cx="105" cy="105" r="92"/>
+          <circle class="ring-in" cx="105" cy="105" r="64"/>
+          <circle class="tick " cx="25.3" cy="151.0" r="4" data-tick="1"/><circle class="tick " cx="25.3" cy="59.0" r="4" data-tick="2"/><circle class="tick on" cx="105.0" cy="13.0" r="4" data-tick="3"/><circle class="tick " cx="184.7" cy="59.0" r="4" data-tick="4"/><circle class="tick " cx="184.7" cy="151.0" r="4" data-tick="5"/>
+          <circle class="knob" cx="105.0" cy="41.0" r="9" data-knob/>
+          <text class="mood-hint" x="105" y="92">DRAG TO SET</text>
+          <text class="mood-name" x="105" y="116" data-mood-name>Neutral</text>
+        </svg>
+        <script type="application/json" data-dial-geo>[{"deg": -120, "kx": 49.6, "ky": 137.0, "m": 1, "name": "Drained", "tx": 25.3, "ty": 151.0}, {"deg": -60, "kx": 49.6, "ky": 73.0, "m": 2, "name": "Tired", "tx": 25.3, "ty": 59.0}, {"deg": 0, "kx": 105.0, "ky": 41.0, "m": 3, "name": "Neutral", "tx": 105.0, "ty": 13.0}, {"deg": 60, "kx": 160.4, "ky": 73.0, "m": 4, "name": "Focused", "tx": 184.7, "ty": 59.0}, {"deg": 120, "kx": 160.4, "ky": 137.0, "m": 5, "name": "Energized", "tx": 184.7, "ty": 151.0}]</script>
+        <input type="hidden" name="mood" value="3" data-mood-input>
+        <input type="hidden" name="next" value="/">
+        <div class="dial-foot">
+          <button class="btn btn-primary">Check in</button>
+          <span class="small">Helps Sarsa show when you learn best.</span>
+        </div>
+      </form>
+
+      <div class="glass">
+        <p class="label">Guided sessions</p>
+        <h2 class="panel-title">Pick up where you left off</h2>
+        
+        <ul class="sessions-list">
+          
+          <li class="session-card">
+            <div class="sc-body">
+              <span class="sc-title">Distributions</span>
+              <span class="sc-meta"><button class="play" type="button" data-session data-skill="statistics" data-skill-title="Statistics" data-lesson="l-aa0003" data-title="Distributions" data-minutes="50" aria-label="Start a 50-minute session: Distributions" title="Start a focus session">
+  <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.6v8.8L10.4 6z" fill="currentColor"/></svg>
+</button><span>Statistics · Foundations</span></span>
+            </div>
+            <div class="art" style="--c: #6f74e0"><span>50 min</span></div>
+          </li>
+          
+          <li class="session-card">
+            <div class="sc-body">
+              <span class="sc-title">Write down why you&#39;re learning this</span>
+              <span class="sc-meta"><button class="play" type="button" data-session data-skill="linux" data-skill-title="Linux" data-lesson="l-bb0001" data-title="Write down why you&#39;re learning this" data-minutes="15" aria-label="Start a 15-minute session: Write down why you&#39;re learning this" title="Start a focus session">
+  <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.6v8.8L10.4 6z" fill="currentColor"/></svg>
+</button><span>Linux · Getting started</span></span>
+            </div>
+            <div class="art" style="--c: #3fb3a3"><span>15 min</span></div>
+          </li>
+          
+        </ul>
+        
+      </div>
+    </div>
+  </div>
+</section>
+
+<main id="main" class="wrap">
+
+
+
+
+<section class="box">
+  <div class="contrib-top">
+    <p class="label">Contributions</p>
+    <nav class="years" aria-label="Year">
+      <a href="/" aria-current="true">Last 12 months</a>
+      <a href="/?year=2026" >2026</a>
+    </nav>
+  </div>
+  <p class="statement">7 contributions in the last year. Your longest streak is 2 days.</p>
+  
+<div class="heat-scroll" tabindex="0" aria-label="Contributions per day">
+<svg class="heat" viewBox="0 0 770 118" style="min-width:770px" role="img" aria-label="Contributions per day"><text class="heat-m" x="28" y="10">Dec</text><text class="heat-m" x="84" y="10">Jan</text><text class="heat-m" x="154" y="10">Feb</text><text class="heat-m" x="210" y="10">Mar</text><text class="heat-m" x="266" y="10">Apr</text><text class="heat-m" x="322" y="10">May</text><text class="heat-m" x="392" y="10">Jun</text><text class="heat-m" x="448" y="10">Jul</text><text class="heat-m" x="504" y="10">Aug</text><text class="heat-m" x="574" y="10">Sep</text><text class="heat-m" x="630" y="10">Oct</text><text class="heat-m" x="700" y="10">Nov</text>
+  <text class="heat-d" x="0" y="41">Mon</text>
+  <text class="heat-d" x="0" y="69">Wed</text>
+  <text class="heat-d" x="0" y="97">Fri</text>
+  <a href="?day=2025-11-30" class="hc"><rect x="28" y="18" width="11" height="11" rx="2" class="l0" data-d="2025-11-30" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2025-12-01" class="hc"><rect x="28" y="32" width="11" height="11" rx="2" class="l0" data-d="2025-12-01" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2025-12-02" class="hc"><rect x="28" y="46" width="11" height="11" rx="2" class="l0" data-d="2025-12-02" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2025-12-03" class="hc"><rect x="28" y="60" width="11" height="11" rx="2" class="l0" data-d="2025-12-03" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2025-12-04" class="hc"><rect x="28" y="74" width="11" height="11" rx="2" class="l0" data-d="2025-12-04" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2025-12-05" class="hc"><rect x="28" y="88" width="11" height="11" rx="2" class="l0" data-d="2025-12-05" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2025-12-06" class="hc"><rect x="28" y="102" width="11" height="11" rx="2" class="l0" data-d="2025-12-06" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2025-12-07" class="hc"><rect x="42" y="18" width="11" height="11" rx="2" class="l0" data-d="2025-12-07" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2025-12-08" class="hc"><rect x="42" y="32" width="11" height="11" rx="2" class="l0" data-d="2025-12-08" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2025-12-09" class="hc"><rect x="42" y="46" width="11" height="11" rx="2" class="l0" data-d="2025-12-09" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2025-12-10" class="hc"><rect x="42" y="60" width="11" height="11" rx="2" class="l0" data-d="2025-12-10" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2025-12-11" class="hc"><rect x="42" y="74" width="11" height="11" rx="2" class="l0" data-d="2025-12-11" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2025-12-12" class="hc"><rect x="42" y="88" width="11" height="11" rx="2" class="l0" data-d="2025-12-12" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2025-12-13" class="hc"><rect x="42" y="102" width="11" height="11" rx="2" class="l0" data-d="2025-12-13" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2025-12-14" class="hc"><rect x="56" y="18" width="11" height="11" rx="2" class="l0" data-d="2025-12-14" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2025-12-15" class="hc"><rect x="56" y="32" width="11" height="11" rx="2" class="l0" data-d="2025-12-15" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2025-12-16" class="hc"><rect x="56" y="46" width="11" height="11" rx="2" class="l0" data-d="2025-12-16" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2025-12-17" class="hc"><rect x="56" y="60" width="11" height="11" rx="2" class="l0" data-d="2025-12-17" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2025-12-18" class="hc"><rect x="56" y="74" width="11" height="11" rx="2" class="l0" data-d="2025-12-18" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2025-12-19" class="hc"><rect x="56" y="88" width="11" height="11" rx="2" class="l0" data-d="2025-12-19" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2025-12-20" class="hc"><rect x="56" y="102" width="11" height="11" rx="2" class="l0" data-d="2025-12-20" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2025-12-21" class="hc"><rect x="70" y="18" width="11" height="11" rx="2" class="l0" data-d="2025-12-21" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2025-12-22" class="hc"><rect x="70" y="32" width="11" height="11" rx="2" class="l0" data-d="2025-12-22" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2025-12-23" class="hc"><rect x="70" y="46" width="11" height="11" rx="2" class="l0" data-d="2025-12-23" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2025-12-24" class="hc"><rect x="70" y="60" width="11" height="11" rx="2" class="l0" data-d="2025-12-24" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2025-12-25" class="hc"><rect x="70" y="74" width="11" height="11" rx="2" class="l0" data-d="2025-12-25" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2025-12-26" class="hc"><rect x="70" y="88" width="11" height="11" rx="2" class="l0" data-d="2025-12-26" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2025-12-27" class="hc"><rect x="70" y="102" width="11" height="11" rx="2" class="l0" data-d="2025-12-27" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2025-12-28" class="hc"><rect x="84" y="18" width="11" height="11" rx="2" class="l0" data-d="2025-12-28" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2025-12-29" class="hc"><rect x="84" y="32" width="11" height="11" rx="2" class="l0" data-d="2025-12-29" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2025-12-30" class="hc"><rect x="84" y="46" width="11" height="11" rx="2" class="l0" data-d="2025-12-30" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2025-12-31" class="hc"><rect x="84" y="60" width="11" height="11" rx="2" class="l0" data-d="2025-12-31" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-01-01" class="hc"><rect x="84" y="74" width="11" height="11" rx="2" class="l0" data-d="2026-01-01" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-01-02" class="hc"><rect x="84" y="88" width="11" height="11" rx="2" class="l0" data-d="2026-01-02" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-01-03" class="hc"><rect x="84" y="102" width="11" height="11" rx="2" class="l0" data-d="2026-01-03" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-01-04" class="hc"><rect x="98" y="18" width="11" height="11" rx="2" class="l0" data-d="2026-01-04" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-01-05" class="hc"><rect x="98" y="32" width="11" height="11" rx="2" class="l0" data-d="2026-01-05" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-01-06" class="hc"><rect x="98" y="46" width="11" height="11" rx="2" class="l0" data-d="2026-01-06" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-01-07" class="hc"><rect x="98" y="60" width="11" height="11" rx="2" class="l0" data-d="2026-01-07" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-01-08" class="hc"><rect x="98" y="74" width="11" height="11" rx="2" class="l0" data-d="2026-01-08" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-01-09" class="hc"><rect x="98" y="88" width="11" height="11" rx="2" class="l0" data-d="2026-01-09" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-01-10" class="hc"><rect x="98" y="102" width="11" height="11" rx="2" class="l0" data-d="2026-01-10" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-01-11" class="hc"><rect x="112" y="18" width="11" height="11" rx="2" class="l0" data-d="2026-01-11" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-01-12" class="hc"><rect x="112" y="32" width="11" height="11" rx="2" class="l0" data-d="2026-01-12" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-01-13" class="hc"><rect x="112" y="46" width="11" height="11" rx="2" class="l0" data-d="2026-01-13" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-01-14" class="hc"><rect x="112" y="60" width="11" height="11" rx="2" class="l0" data-d="2026-01-14" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-01-15" class="hc"><rect x="112" y="74" width="11" height="11" rx="2" class="l0" data-d="2026-01-15" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-01-16" class="hc"><rect x="112" y="88" width="11" height="11" rx="2" class="l0" data-d="2026-01-16" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-01-17" class="hc"><rect x="112" y="102" width="11" height="11" rx="2" class="l0" data-d="2026-01-17" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-01-18" class="hc"><rect x="126" y="18" width="11" height="11" rx="2" class="l0" data-d="2026-01-18" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-01-19" class="hc"><rect x="126" y="32" width="11" height="11" rx="2" class="l0" data-d="2026-01-19" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-01-20" class="hc"><rect x="126" y="46" width="11" height="11" rx="2" class="l0" data-d="2026-01-20" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-01-21" class="hc"><rect x="126" y="60" width="11" height="11" rx="2" class="l0" data-d="2026-01-21" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-01-22" class="hc"><rect x="126" y="74" width="11" height="11" rx="2" class="l0" data-d="2026-01-22" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-01-23" class="hc"><rect x="126" y="88" width="11" height="11" rx="2" class="l0" data-d="2026-01-23" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-01-24" class="hc"><rect x="126" y="102" width="11" height="11" rx="2" class="l0" data-d="2026-01-24" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-01-25" class="hc"><rect x="140" y="18" width="11" height="11" rx="2" class="l0" data-d="2026-01-25" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-01-26" class="hc"><rect x="140" y="32" width="11" height="11" rx="2" class="l0" data-d="2026-01-26" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-01-27" class="hc"><rect x="140" y="46" width="11" height="11" rx="2" class="l0" data-d="2026-01-27" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-01-28" class="hc"><rect x="140" y="60" width="11" height="11" rx="2" class="l0" data-d="2026-01-28" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-01-29" class="hc"><rect x="140" y="74" width="11" height="11" rx="2" class="l0" data-d="2026-01-29" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-01-30" class="hc"><rect x="140" y="88" width="11" height="11" rx="2" class="l0" data-d="2026-01-30" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-01-31" class="hc"><rect x="140" y="102" width="11" height="11" rx="2" class="l0" data-d="2026-01-31" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-02-01" class="hc"><rect x="154" y="18" width="11" height="11" rx="2" class="l0" data-d="2026-02-01" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-02-02" class="hc"><rect x="154" y="32" width="11" height="11" rx="2" class="l0" data-d="2026-02-02" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-02-03" class="hc"><rect x="154" y="46" width="11" height="11" rx="2" class="l0" data-d="2026-02-03" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-02-04" class="hc"><rect x="154" y="60" width="11" height="11" rx="2" class="l0" data-d="2026-02-04" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-02-05" class="hc"><rect x="154" y="74" width="11" height="11" rx="2" class="l0" data-d="2026-02-05" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-02-06" class="hc"><rect x="154" y="88" width="11" height="11" rx="2" class="l0" data-d="2026-02-06" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-02-07" class="hc"><rect x="154" y="102" width="11" height="11" rx="2" class="l0" data-d="2026-02-07" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-02-08" class="hc"><rect x="168" y="18" width="11" height="11" rx="2" class="l0" data-d="2026-02-08" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-02-09" class="hc"><rect x="168" y="32" width="11" height="11" rx="2" class="l0" data-d="2026-02-09" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-02-10" class="hc"><rect x="168" y="46" width="11" height="11" rx="2" class="l0" data-d="2026-02-10" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-02-11" class="hc"><rect x="168" y="60" width="11" height="11" rx="2" class="l0" data-d="2026-02-11" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-02-12" class="hc"><rect x="168" y="74" width="11" height="11" rx="2" class="l0" data-d="2026-02-12" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-02-13" class="hc"><rect x="168" y="88" width="11" height="11" rx="2" class="l0" data-d="2026-02-13" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-02-14" class="hc"><rect x="168" y="102" width="11" height="11" rx="2" class="l0" data-d="2026-02-14" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-02-15" class="hc"><rect x="182" y="18" width="11" height="11" rx="2" class="l0" data-d="2026-02-15" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-02-16" class="hc"><rect x="182" y="32" width="11" height="11" rx="2" class="l0" data-d="2026-02-16" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-02-17" class="hc"><rect x="182" y="46" width="11" height="11" rx="2" class="l0" data-d="2026-02-17" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-02-18" class="hc"><rect x="182" y="60" width="11" height="11" rx="2" class="l0" data-d="2026-02-18" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-02-19" class="hc"><rect x="182" y="74" width="11" height="11" rx="2" class="l0" data-d="2026-02-19" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-02-20" class="hc"><rect x="182" y="88" width="11" height="11" rx="2" class="l0" data-d="2026-02-20" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-02-21" class="hc"><rect x="182" y="102" width="11" height="11" rx="2" class="l0" data-d="2026-02-21" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-02-22" class="hc"><rect x="196" y="18" width="11" height="11" rx="2" class="l0" data-d="2026-02-22" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-02-23" class="hc"><rect x="196" y="32" width="11" height="11" rx="2" class="l0" data-d="2026-02-23" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-02-24" class="hc"><rect x="196" y="46" width="11" height="11" rx="2" class="l0" data-d="2026-02-24" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-02-25" class="hc"><rect x="196" y="60" width="11" height="11" rx="2" class="l0" data-d="2026-02-25" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-02-26" class="hc"><rect x="196" y="74" width="11" height="11" rx="2" class="l0" data-d="2026-02-26" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-02-27" class="hc"><rect x="196" y="88" width="11" height="11" rx="2" class="l0" data-d="2026-02-27" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-02-28" class="hc"><rect x="196" y="102" width="11" height="11" rx="2" class="l0" data-d="2026-02-28" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-03-01" class="hc"><rect x="210" y="18" width="11" height="11" rx="2" class="l0" data-d="2026-03-01" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-03-02" class="hc"><rect x="210" y="32" width="11" height="11" rx="2" class="l0" data-d="2026-03-02" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-03-03" class="hc"><rect x="210" y="46" width="11" height="11" rx="2" class="l0" data-d="2026-03-03" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-03-04" class="hc"><rect x="210" y="60" width="11" height="11" rx="2" class="l0" data-d="2026-03-04" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-03-05" class="hc"><rect x="210" y="74" width="11" height="11" rx="2" class="l0" data-d="2026-03-05" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-03-06" class="hc"><rect x="210" y="88" width="11" height="11" rx="2" class="l0" data-d="2026-03-06" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-03-07" class="hc"><rect x="210" y="102" width="11" height="11" rx="2" class="l0" data-d="2026-03-07" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-03-08" class="hc"><rect x="224" y="18" width="11" height="11" rx="2" class="l0" data-d="2026-03-08" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-03-09" class="hc"><rect x="224" y="32" width="11" height="11" rx="2" class="l0" data-d="2026-03-09" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-03-10" class="hc"><rect x="224" y="46" width="11" height="11" rx="2" class="l0" data-d="2026-03-10" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-03-11" class="hc"><rect x="224" y="60" width="11" height="11" rx="2" class="l0" data-d="2026-03-11" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-03-12" class="hc"><rect x="224" y="74" width="11" height="11" rx="2" class="l0" data-d="2026-03-12" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-03-13" class="hc"><rect x="224" y="88" width="11" height="11" rx="2" class="l0" data-d="2026-03-13" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-03-14" class="hc"><rect x="224" y="102" width="11" height="11" rx="2" class="l0" data-d="2026-03-14" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-03-15" class="hc"><rect x="238" y="18" width="11" height="11" rx="2" class="l0" data-d="2026-03-15" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-03-16" class="hc"><rect x="238" y="32" width="11" height="11" rx="2" class="l0" data-d="2026-03-16" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-03-17" class="hc"><rect x="238" y="46" width="11" height="11" rx="2" class="l0" data-d="2026-03-17" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-03-18" class="hc"><rect x="238" y="60" width="11" height="11" rx="2" class="l0" data-d="2026-03-18" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-03-19" class="hc"><rect x="238" y="74" width="11" height="11" rx="2" class="l0" data-d="2026-03-19" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-03-20" class="hc"><rect x="238" y="88" width="11" height="11" rx="2" class="l0" data-d="2026-03-20" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-03-21" class="hc"><rect x="238" y="102" width="11" height="11" rx="2" class="l0" data-d="2026-03-21" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-03-22" class="hc"><rect x="252" y="18" width="11" height="11" rx="2" class="l0" data-d="2026-03-22" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-03-23" class="hc"><rect x="252" y="32" width="11" height="11" rx="2" class="l0" data-d="2026-03-23" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-03-24" class="hc"><rect x="252" y="46" width="11" height="11" rx="2" class="l0" data-d="2026-03-24" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-03-25" class="hc"><rect x="252" y="60" width="11" height="11" rx="2" class="l0" data-d="2026-03-25" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-03-26" class="hc"><rect x="252" y="74" width="11" height="11" rx="2" class="l0" data-d="2026-03-26" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-03-27" class="hc"><rect x="252" y="88" width="11" height="11" rx="2" class="l0" data-d="2026-03-27" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-03-28" class="hc"><rect x="252" y="102" width="11" height="11" rx="2" class="l0" data-d="2026-03-28" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-03-29" class="hc"><rect x="266" y="18" width="11" height="11" rx="2" class="l0" data-d="2026-03-29" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-03-30" class="hc"><rect x="266" y="32" width="11" height="11" rx="2" class="l0" data-d="2026-03-30" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-03-31" class="hc"><rect x="266" y="46" width="11" height="11" rx="2" class="l0" data-d="2026-03-31" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-04-01" class="hc"><rect x="266" y="60" width="11" height="11" rx="2" class="l0" data-d="2026-04-01" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-04-02" class="hc"><rect x="266" y="74" width="11" height="11" rx="2" class="l0" data-d="2026-04-02" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-04-03" class="hc"><rect x="266" y="88" width="11" height="11" rx="2" class="l0" data-d="2026-04-03" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-04-04" class="hc"><rect x="266" y="102" width="11" height="11" rx="2" class="l0" data-d="2026-04-04" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-04-05" class="hc"><rect x="280" y="18" width="11" height="11" rx="2" class="l0" data-d="2026-04-05" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-04-06" class="hc"><rect x="280" y="32" width="11" height="11" rx="2" class="l0" data-d="2026-04-06" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-04-07" class="hc"><rect x="280" y="46" width="11" height="11" rx="2" class="l0" data-d="2026-04-07" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-04-08" class="hc"><rect x="280" y="60" width="11" height="11" rx="2" class="l0" data-d="2026-04-08" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-04-09" class="hc"><rect x="280" y="74" width="11" height="11" rx="2" class="l0" data-d="2026-04-09" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-04-10" class="hc"><rect x="280" y="88" width="11" height="11" rx="2" class="l0" data-d="2026-04-10" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-04-11" class="hc"><rect x="280" y="102" width="11" height="11" rx="2" class="l0" data-d="2026-04-11" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-04-12" class="hc"><rect x="294" y="18" width="11" height="11" rx="2" class="l0" data-d="2026-04-12" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-04-13" class="hc"><rect x="294" y="32" width="11" height="11" rx="2" class="l0" data-d="2026-04-13" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-04-14" class="hc"><rect x="294" y="46" width="11" height="11" rx="2" class="l0" data-d="2026-04-14" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-04-15" class="hc"><rect x="294" y="60" width="11" height="11" rx="2" class="l0" data-d="2026-04-15" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-04-16" class="hc"><rect x="294" y="74" width="11" height="11" rx="2" class="l0" data-d="2026-04-16" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-04-17" class="hc"><rect x="294" y="88" width="11" height="11" rx="2" class="l0" data-d="2026-04-17" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-04-18" class="hc"><rect x="294" y="102" width="11" height="11" rx="2" class="l0" data-d="2026-04-18" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-04-19" class="hc"><rect x="308" y="18" width="11" height="11" rx="2" class="l0" data-d="2026-04-19" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-04-20" class="hc"><rect x="308" y="32" width="11" height="11" rx="2" class="l0" data-d="2026-04-20" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-04-21" class="hc"><rect x="308" y="46" width="11" height="11" rx="2" class="l0" data-d="2026-04-21" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-04-22" class="hc"><rect x="308" y="60" width="11" height="11" rx="2" class="l0" data-d="2026-04-22" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-04-23" class="hc"><rect x="308" y="74" width="11" height="11" rx="2" class="l0" data-d="2026-04-23" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-04-24" class="hc"><rect x="308" y="88" width="11" height="11" rx="2" class="l0" data-d="2026-04-24" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-04-25" class="hc"><rect x="308" y="102" width="11" height="11" rx="2" class="l0" data-d="2026-04-25" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-04-26" class="hc"><rect x="322" y="18" width="11" height="11" rx="2" class="l0" data-d="2026-04-26" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-04-27" class="hc"><rect x="322" y="32" width="11" height="11" rx="2" class="l0" data-d="2026-04-27" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-04-28" class="hc"><rect x="322" y="46" width="11" height="11" rx="2" class="l0" data-d="2026-04-28" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-04-29" class="hc"><rect x="322" y="60" width="11" height="11" rx="2" class="l0" data-d="2026-04-29" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-04-30" class="hc"><rect x="322" y="74" width="11" height="11" rx="2" class="l0" data-d="2026-04-30" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-05-01" class="hc"><rect x="322" y="88" width="11" height="11" rx="2" class="l0" data-d="2026-05-01" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-05-02" class="hc"><rect x="322" y="102" width="11" height="11" rx="2" class="l0" data-d="2026-05-02" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-05-03" class="hc"><rect x="336" y="18" width="11" height="11" rx="2" class="l0" data-d="2026-05-03" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-05-04" class="hc"><rect x="336" y="32" width="11" height="11" rx="2" class="l0" data-d="2026-05-04" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-05-05" class="hc"><rect x="336" y="46" width="11" height="11" rx="2" class="l0" data-d="2026-05-05" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-05-06" class="hc"><rect x="336" y="60" width="11" height="11" rx="2" class="l0" data-d="2026-05-06" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-05-07" class="hc"><rect x="336" y="74" width="11" height="11" rx="2" class="l0" data-d="2026-05-07" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-05-08" class="hc"><rect x="336" y="88" width="11" height="11" rx="2" class="l0" data-d="2026-05-08" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-05-09" class="hc"><rect x="336" y="102" width="11" height="11" rx="2" class="l0" data-d="2026-05-09" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-05-10" class="hc"><rect x="350" y="18" width="11" height="11" rx="2" class="l0" data-d="2026-05-10" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-05-11" class="hc"><rect x="350" y="32" width="11" height="11" rx="2" class="l0" data-d="2026-05-11" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-05-12" class="hc"><rect x="350" y="46" width="11" height="11" rx="2" class="l0" data-d="2026-05-12" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-05-13" class="hc"><rect x="350" y="60" width="11" height="11" rx="2" class="l0" data-d="2026-05-13" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-05-14" class="hc"><rect x="350" y="74" width="11" height="11" rx="2" class="l0" data-d="2026-05-14" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-05-15" class="hc"><rect x="350" y="88" width="11" height="11" rx="2" class="l0" data-d="2026-05-15" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-05-16" class="hc"><rect x="350" y="102" width="11" height="11" rx="2" class="l0" data-d="2026-05-16" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-05-17" class="hc"><rect x="364" y="18" width="11" height="11" rx="2" class="l0" data-d="2026-05-17" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-05-18" class="hc"><rect x="364" y="32" width="11" height="11" rx="2" class="l0" data-d="2026-05-18" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-05-19" class="hc"><rect x="364" y="46" width="11" height="11" rx="2" class="l0" data-d="2026-05-19" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-05-20" class="hc"><rect x="364" y="60" width="11" height="11" rx="2" class="l0" data-d="2026-05-20" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-05-21" class="hc"><rect x="364" y="74" width="11" height="11" rx="2" class="l0" data-d="2026-05-21" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-05-22" class="hc"><rect x="364" y="88" width="11" height="11" rx="2" class="l0" data-d="2026-05-22" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-05-23" class="hc"><rect x="364" y="102" width="11" height="11" rx="2" class="l0" data-d="2026-05-23" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-05-24" class="hc"><rect x="378" y="18" width="11" height="11" rx="2" class="l0" data-d="2026-05-24" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-05-25" class="hc"><rect x="378" y="32" width="11" height="11" rx="2" class="l0" data-d="2026-05-25" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-05-26" class="hc"><rect x="378" y="46" width="11" height="11" rx="2" class="l0" data-d="2026-05-26" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-05-27" class="hc"><rect x="378" y="60" width="11" height="11" rx="2" class="l0" data-d="2026-05-27" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-05-28" class="hc"><rect x="378" y="74" width="11" height="11" rx="2" class="l0" data-d="2026-05-28" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-05-29" class="hc"><rect x="378" y="88" width="11" height="11" rx="2" class="l0" data-d="2026-05-29" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-05-30" class="hc"><rect x="378" y="102" width="11" height="11" rx="2" class="l0" data-d="2026-05-30" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-05-31" class="hc"><rect x="392" y="18" width="11" height="11" rx="2" class="l0" data-d="2026-05-31" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-06-01" class="hc"><rect x="392" y="32" width="11" height="11" rx="2" class="l0" data-d="2026-06-01" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-06-02" class="hc"><rect x="392" y="46" width="11" height="11" rx="2" class="l0" data-d="2026-06-02" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-06-03" class="hc"><rect x="392" y="60" width="11" height="11" rx="2" class="l0" data-d="2026-06-03" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-06-04" class="hc"><rect x="392" y="74" width="11" height="11" rx="2" class="l0" data-d="2026-06-04" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-06-05" class="hc"><rect x="392" y="88" width="11" height="11" rx="2" class="l0" data-d="2026-06-05" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-06-06" class="hc"><rect x="392" y="102" width="11" height="11" rx="2" class="l0" data-d="2026-06-06" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-06-07" class="hc"><rect x="406" y="18" width="11" height="11" rx="2" class="l0" data-d="2026-06-07" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-06-08" class="hc"><rect x="406" y="32" width="11" height="11" rx="2" class="l0" data-d="2026-06-08" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-06-09" class="hc"><rect x="406" y="46" width="11" height="11" rx="2" class="l0" data-d="2026-06-09" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-06-10" class="hc"><rect x="406" y="60" width="11" height="11" rx="2" class="l0" data-d="2026-06-10" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-06-11" class="hc"><rect x="406" y="74" width="11" height="11" rx="2" class="l0" data-d="2026-06-11" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-06-12" class="hc"><rect x="406" y="88" width="11" height="11" rx="2" class="l0" data-d="2026-06-12" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-06-13" class="hc"><rect x="406" y="102" width="11" height="11" rx="2" class="l0" data-d="2026-06-13" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-06-14" class="hc"><rect x="420" y="18" width="11" height="11" rx="2" class="l0" data-d="2026-06-14" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-06-15" class="hc"><rect x="420" y="32" width="11" height="11" rx="2" class="l0" data-d="2026-06-15" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-06-16" class="hc"><rect x="420" y="46" width="11" height="11" rx="2" class="l0" data-d="2026-06-16" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-06-17" class="hc"><rect x="420" y="60" width="11" height="11" rx="2" class="l0" data-d="2026-06-17" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-06-18" class="hc"><rect x="420" y="74" width="11" height="11" rx="2" class="l0" data-d="2026-06-18" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-06-19" class="hc"><rect x="420" y="88" width="11" height="11" rx="2" class="l0" data-d="2026-06-19" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-06-20" class="hc"><rect x="420" y="102" width="11" height="11" rx="2" class="l0" data-d="2026-06-20" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-06-21" class="hc"><rect x="434" y="18" width="11" height="11" rx="2" class="l0" data-d="2026-06-21" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-06-22" class="hc"><rect x="434" y="32" width="11" height="11" rx="2" class="l0" data-d="2026-06-22" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-06-23" class="hc"><rect x="434" y="46" width="11" height="11" rx="2" class="l0" data-d="2026-06-23" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-06-24" class="hc"><rect x="434" y="60" width="11" height="11" rx="2" class="l0" data-d="2026-06-24" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-06-25" class="hc"><rect x="434" y="74" width="11" height="11" rx="2" class="l0" data-d="2026-06-25" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-06-26" class="hc"><rect x="434" y="88" width="11" height="11" rx="2" class="l0" data-d="2026-06-26" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-06-27" class="hc"><rect x="434" y="102" width="11" height="11" rx="2" class="l0" data-d="2026-06-27" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-06-28" class="hc"><rect x="448" y="18" width="11" height="11" rx="2" class="l0" data-d="2026-06-28" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-06-29" class="hc"><rect x="448" y="32" width="11" height="11" rx="2" class="l0" data-d="2026-06-29" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-06-30" class="hc"><rect x="448" y="46" width="11" height="11" rx="2" class="l0" data-d="2026-06-30" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-07-01" class="hc"><rect x="448" y="60" width="11" height="11" rx="2" class="l0" data-d="2026-07-01" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-07-02" class="hc"><rect x="448" y="74" width="11" height="11" rx="2" class="l0" data-d="2026-07-02" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-07-03" class="hc"><rect x="448" y="88" width="11" height="11" rx="2" class="l0" data-d="2026-07-03" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-07-04" class="hc"><rect x="448" y="102" width="11" height="11" rx="2" class="l0" data-d="2026-07-04" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-07-05" class="hc"><rect x="462" y="18" width="11" height="11" rx="2" class="l0" data-d="2026-07-05" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-07-06" class="hc"><rect x="462" y="32" width="11" height="11" rx="2" class="l0" data-d="2026-07-06" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-07-07" class="hc"><rect x="462" y="46" width="11" height="11" rx="2" class="l0" data-d="2026-07-07" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-07-08" class="hc"><rect x="462" y="60" width="11" height="11" rx="2" class="l0" data-d="2026-07-08" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-07-09" class="hc"><rect x="462" y="74" width="11" height="11" rx="2" class="l0" data-d="2026-07-09" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-07-10" class="hc"><rect x="462" y="88" width="11" height="11" rx="2" class="l0" data-d="2026-07-10" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-07-11" class="hc"><rect x="462" y="102" width="11" height="11" rx="2" class="l0" data-d="2026-07-11" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-07-12" class="hc"><rect x="476" y="18" width="11" height="11" rx="2" class="l0" data-d="2026-07-12" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-07-13" class="hc"><rect x="476" y="32" width="11" height="11" rx="2" class="l0" data-d="2026-07-13" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-07-14" class="hc"><rect x="476" y="46" width="11" height="11" rx="2" class="l0" data-d="2026-07-14" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-07-15" class="hc"><rect x="476" y="60" width="11" height="11" rx="2" class="l0" data-d="2026-07-15" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-07-16" class="hc"><rect x="476" y="74" width="11" height="11" rx="2" class="l0" data-d="2026-07-16" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-07-17" class="hc"><rect x="476" y="88" width="11" height="11" rx="2" class="l0" data-d="2026-07-17" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-07-18" class="hc"><rect x="476" y="102" width="11" height="11" rx="2" class="l0" data-d="2026-07-18" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-07-19" class="hc"><rect x="490" y="18" width="11" height="11" rx="2" class="l0" data-d="2026-07-19" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-07-20" class="hc"><rect x="490" y="32" width="11" height="11" rx="2" class="l0" data-d="2026-07-20" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-07-21" class="hc"><rect x="490" y="46" width="11" height="11" rx="2" class="l0" data-d="2026-07-21" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-07-22" class="hc"><rect x="490" y="60" width="11" height="11" rx="2" class="l0" data-d="2026-07-22" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-07-23" class="hc"><rect x="490" y="74" width="11" height="11" rx="2" class="l0" data-d="2026-07-23" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-07-24" class="hc"><rect x="490" y="88" width="11" height="11" rx="2" class="l0" data-d="2026-07-24" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-07-25" class="hc"><rect x="490" y="102" width="11" height="11" rx="2" class="l0" data-d="2026-07-25" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-07-26" class="hc"><rect x="504" y="18" width="11" height="11" rx="2" class="l0" data-d="2026-07-26" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-07-27" class="hc"><rect x="504" y="32" width="11" height="11" rx="2" class="l0" data-d="2026-07-27" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-07-28" class="hc"><rect x="504" y="46" width="11" height="11" rx="2" class="l0" data-d="2026-07-28" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-07-29" class="hc"><rect x="504" y="60" width="11" height="11" rx="2" class="l0" data-d="2026-07-29" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-07-30" class="hc"><rect x="504" y="74" width="11" height="11" rx="2" class="l0" data-d="2026-07-30" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-07-31" class="hc"><rect x="504" y="88" width="11" height="11" rx="2" class="l0" data-d="2026-07-31" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-08-01" class="hc"><rect x="504" y="102" width="11" height="11" rx="2" class="l0" data-d="2026-08-01" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-08-02" class="hc"><rect x="518" y="18" width="11" height="11" rx="2" class="l0" data-d="2026-08-02" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-08-03" class="hc"><rect x="518" y="32" width="11" height="11" rx="2" class="l0" data-d="2026-08-03" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-08-04" class="hc"><rect x="518" y="46" width="11" height="11" rx="2" class="l0" data-d="2026-08-04" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-08-05" class="hc"><rect x="518" y="60" width="11" height="11" rx="2" class="l0" data-d="2026-08-05" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-08-06" class="hc"><rect x="518" y="74" width="11" height="11" rx="2" class="l0" data-d="2026-08-06" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-08-07" class="hc"><rect x="518" y="88" width="11" height="11" rx="2" class="l0" data-d="2026-08-07" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-08-08" class="hc"><rect x="518" y="102" width="11" height="11" rx="2" class="l0" data-d="2026-08-08" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-08-09" class="hc"><rect x="532" y="18" width="11" height="11" rx="2" class="l0" data-d="2026-08-09" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-08-10" class="hc"><rect x="532" y="32" width="11" height="11" rx="2" class="l0" data-d="2026-08-10" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-08-11" class="hc"><rect x="532" y="46" width="11" height="11" rx="2" class="l0" data-d="2026-08-11" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-08-12" class="hc"><rect x="532" y="60" width="11" height="11" rx="2" class="l0" data-d="2026-08-12" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-08-13" class="hc"><rect x="532" y="74" width="11" height="11" rx="2" class="l0" data-d="2026-08-13" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-08-14" class="hc"><rect x="532" y="88" width="11" height="11" rx="2" class="l0" data-d="2026-08-14" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-08-15" class="hc"><rect x="532" y="102" width="11" height="11" rx="2" class="l0" data-d="2026-08-15" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-08-16" class="hc"><rect x="546" y="18" width="11" height="11" rx="2" class="l0" data-d="2026-08-16" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-08-17" class="hc"><rect x="546" y="32" width="11" height="11" rx="2" class="l0" data-d="2026-08-17" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-08-18" class="hc"><rect x="546" y="46" width="11" height="11" rx="2" class="l0" data-d="2026-08-18" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-08-19" class="hc"><rect x="546" y="60" width="11" height="11" rx="2" class="l0" data-d="2026-08-19" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-08-20" class="hc"><rect x="546" y="74" width="11" height="11" rx="2" class="l0" data-d="2026-08-20" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-08-21" class="hc"><rect x="546" y="88" width="11" height="11" rx="2" class="l0" data-d="2026-08-21" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-08-22" class="hc"><rect x="546" y="102" width="11" height="11" rx="2" class="l0" data-d="2026-08-22" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-08-23" class="hc"><rect x="560" y="18" width="11" height="11" rx="2" class="l0" data-d="2026-08-23" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-08-24" class="hc"><rect x="560" y="32" width="11" height="11" rx="2" class="l0" data-d="2026-08-24" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-08-25" class="hc"><rect x="560" y="46" width="11" height="11" rx="2" class="l0" data-d="2026-08-25" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-08-26" class="hc"><rect x="560" y="60" width="11" height="11" rx="2" class="l0" data-d="2026-08-26" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-08-27" class="hc"><rect x="560" y="74" width="11" height="11" rx="2" class="l0" data-d="2026-08-27" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-08-28" class="hc"><rect x="560" y="88" width="11" height="11" rx="2" class="l0" data-d="2026-08-28" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-08-29" class="hc"><rect x="560" y="102" width="11" height="11" rx="2" class="l0" data-d="2026-08-29" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-08-30" class="hc"><rect x="574" y="18" width="11" height="11" rx="2" class="l0" data-d="2026-08-30" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-08-31" class="hc"><rect x="574" y="32" width="11" height="11" rx="2" class="l0" data-d="2026-08-31" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-09-01" class="hc"><rect x="574" y="46" width="11" height="11" rx="2" class="l0" data-d="2026-09-01" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-09-02" class="hc"><rect x="574" y="60" width="11" height="11" rx="2" class="l0" data-d="2026-09-02" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-09-03" class="hc"><rect x="574" y="74" width="11" height="11" rx="2" class="l0" data-d="2026-09-03" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-09-04" class="hc"><rect x="574" y="88" width="11" height="11" rx="2" class="l0" data-d="2026-09-04" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-09-05" class="hc"><rect x="574" y="102" width="11" height="11" rx="2" class="l0" data-d="2026-09-05" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-09-06" class="hc"><rect x="588" y="18" width="11" height="11" rx="2" class="l0" data-d="2026-09-06" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-09-07" class="hc"><rect x="588" y="32" width="11" height="11" rx="2" class="l0" data-d="2026-09-07" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-09-08" class="hc"><rect x="588" y="46" width="11" height="11" rx="2" class="l0" data-d="2026-09-08" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-09-09" class="hc"><rect x="588" y="60" width="11" height="11" rx="2" class="l0" data-d="2026-09-09" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-09-10" class="hc"><rect x="588" y="74" width="11" height="11" rx="2" class="l0" data-d="2026-09-10" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-09-11" class="hc"><rect x="588" y="88" width="11" height="11" rx="2" class="l0" data-d="2026-09-11" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-09-12" class="hc"><rect x="588" y="102" width="11" height="11" rx="2" class="l0" data-d="2026-09-12" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-09-13" class="hc"><rect x="602" y="18" width="11" height="11" rx="2" class="l0" data-d="2026-09-13" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-09-14" class="hc"><rect x="602" y="32" width="11" height="11" rx="2" class="l0" data-d="2026-09-14" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-09-15" class="hc"><rect x="602" y="46" width="11" height="11" rx="2" class="l0" data-d="2026-09-15" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-09-16" class="hc"><rect x="602" y="60" width="11" height="11" rx="2" class="l0" data-d="2026-09-16" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-09-17" class="hc"><rect x="602" y="74" width="11" height="11" rx="2" class="l0" data-d="2026-09-17" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-09-18" class="hc"><rect x="602" y="88" width="11" height="11" rx="2" class="l0" data-d="2026-09-18" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-09-19" class="hc"><rect x="602" y="102" width="11" height="11" rx="2" class="l0" data-d="2026-09-19" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-09-20" class="hc"><rect x="616" y="18" width="11" height="11" rx="2" class="l0" data-d="2026-09-20" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-09-21" class="hc"><rect x="616" y="32" width="11" height="11" rx="2" class="l0" data-d="2026-09-21" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-09-22" class="hc"><rect x="616" y="46" width="11" height="11" rx="2" class="l0" data-d="2026-09-22" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-09-23" class="hc"><rect x="616" y="60" width="11" height="11" rx="2" class="l0" data-d="2026-09-23" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-09-24" class="hc"><rect x="616" y="74" width="11" height="11" rx="2" class="l0" data-d="2026-09-24" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-09-25" class="hc"><rect x="616" y="88" width="11" height="11" rx="2" class="l0" data-d="2026-09-25" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-09-26" class="hc"><rect x="616" y="102" width="11" height="11" rx="2" class="l0" data-d="2026-09-26" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-09-27" class="hc"><rect x="630" y="18" width="11" height="11" rx="2" class="l0" data-d="2026-09-27" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-09-28" class="hc"><rect x="630" y="32" width="11" height="11" rx="2" class="l0" data-d="2026-09-28" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-09-29" class="hc"><rect x="630" y="46" width="11" height="11" rx="2" class="l0" data-d="2026-09-29" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-09-30" class="hc"><rect x="630" y="60" width="11" height="11" rx="2" class="l0" data-d="2026-09-30" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-10-01" class="hc"><rect x="630" y="74" width="11" height="11" rx="2" class="l0" data-d="2026-10-01" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-10-02" class="hc"><rect x="630" y="88" width="11" height="11" rx="2" class="l0" data-d="2026-10-02" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-10-03" class="hc"><rect x="630" y="102" width="11" height="11" rx="2" class="l0" data-d="2026-10-03" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-10-04" class="hc"><rect x="644" y="18" width="11" height="11" rx="2" class="l0" data-d="2026-10-04" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-10-05" class="hc"><rect x="644" y="32" width="11" height="11" rx="2" class="l0" data-d="2026-10-05" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-10-06" class="hc"><rect x="644" y="46" width="11" height="11" rx="2" class="l0" data-d="2026-10-06" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-10-07" class="hc"><rect x="644" y="60" width="11" height="11" rx="2" class="l0" data-d="2026-10-07" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-10-08" class="hc"><rect x="644" y="74" width="11" height="11" rx="2" class="l0" data-d="2026-10-08" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-10-09" class="hc"><rect x="644" y="88" width="11" height="11" rx="2" class="l0" data-d="2026-10-09" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-10-10" class="hc"><rect x="644" y="102" width="11" height="11" rx="2" class="l0" data-d="2026-10-10" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-10-11" class="hc"><rect x="658" y="18" width="11" height="11" rx="2" class="l0" data-d="2026-10-11" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-10-12" class="hc"><rect x="658" y="32" width="11" height="11" rx="2" class="l0" data-d="2026-10-12" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-10-13" class="hc"><rect x="658" y="46" width="11" height="11" rx="2" class="l0" data-d="2026-10-13" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-10-14" class="hc"><rect x="658" y="60" width="11" height="11" rx="2" class="l0" data-d="2026-10-14" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-10-15" class="hc"><rect x="658" y="74" width="11" height="11" rx="2" class="l0" data-d="2026-10-15" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-10-16" class="hc"><rect x="658" y="88" width="11" height="11" rx="2" class="l0" data-d="2026-10-16" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-10-17" class="hc"><rect x="658" y="102" width="11" height="11" rx="2" class="l0" data-d="2026-10-17" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-10-18" class="hc"><rect x="672" y="18" width="11" height="11" rx="2" class="l0" data-d="2026-10-18" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-10-19" class="hc"><rect x="672" y="32" width="11" height="11" rx="2" class="l0" data-d="2026-10-19" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-10-20" class="hc"><rect x="672" y="46" width="11" height="11" rx="2" class="l0" data-d="2026-10-20" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-10-21" class="hc"><rect x="672" y="60" width="11" height="11" rx="2" class="l0" data-d="2026-10-21" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-10-22" class="hc"><rect x="672" y="74" width="11" height="11" rx="2" class="l0" data-d="2026-10-22" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-10-23" class="hc"><rect x="672" y="88" width="11" height="11" rx="2" class="l0" data-d="2026-10-23" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-10-24" class="hc"><rect x="672" y="102" width="11" height="11" rx="2" class="l0" data-d="2026-10-24" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-10-25" class="hc"><rect x="686" y="18" width="11" height="11" rx="2" class="l0" data-d="2026-10-25" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-10-26" class="hc"><rect x="686" y="32" width="11" height="11" rx="2" class="l0" data-d="2026-10-26" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-10-27" class="hc"><rect x="686" y="46" width="11" height="11" rx="2" class="l0" data-d="2026-10-27" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-10-28" class="hc"><rect x="686" y="60" width="11" height="11" rx="2" class="l0" data-d="2026-10-28" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-10-29" class="hc"><rect x="686" y="74" width="11" height="11" rx="2" class="l0" data-d="2026-10-29" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-10-30" class="hc"><rect x="686" y="88" width="11" height="11" rx="2" class="l0" data-d="2026-10-30" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-10-31" class="hc"><rect x="686" y="102" width="11" height="11" rx="2" class="l0" data-d="2026-10-31" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-11-01" class="hc"><rect x="700" y="18" width="11" height="11" rx="2" class="l0" data-d="2026-11-01" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-11-02" class="hc"><rect x="700" y="32" width="11" height="11" rx="2" class="l4" data-d="2026-11-02" data-c="2" data-v="6.0"/></a>
+  <a href="?day=2026-11-03" class="hc"><rect x="700" y="46" width="11" height="11" rx="2" class="l0" data-d="2026-11-03" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-11-04" class="hc"><rect x="700" y="60" width="11" height="11" rx="2" class="l0" data-d="2026-11-04" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-11-05" class="hc"><rect x="700" y="74" width="11" height="11" rx="2" class="l0" data-d="2026-11-05" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-11-06" class="hc"><rect x="700" y="88" width="11" height="11" rx="2" class="l0" data-d="2026-11-06" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-11-07" class="hc"><rect x="700" y="102" width="11" height="11" rx="2" class="l0" data-d="2026-11-07" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-11-08" class="hc"><rect x="714" y="18" width="11" height="11" rx="2" class="l0" data-d="2026-11-08" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-11-09" class="hc"><rect x="714" y="32" width="11" height="11" rx="2" class="l0" data-d="2026-11-09" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-11-10" class="hc"><rect x="714" y="46" width="11" height="11" rx="2" class="l0" data-d="2026-11-10" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-11-11" class="hc"><rect x="714" y="60" width="11" height="11" rx="2" class="l0" data-d="2026-11-11" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-11-12" class="hc"><rect x="714" y="74" width="11" height="11" rx="2" class="l0" data-d="2026-11-12" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-11-13" class="hc"><rect x="714" y="88" width="11" height="11" rx="2" class="l0" data-d="2026-11-13" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-11-14" class="hc"><rect x="714" y="102" width="11" height="11" rx="2" class="l0" data-d="2026-11-14" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-11-15" class="hc"><rect x="728" y="18" width="11" height="11" rx="2" class="l2" data-d="2026-11-15" data-c="1" data-v="2.4"/></a>
+  <a href="?day=2026-11-16" class="hc"><rect x="728" y="32" width="11" height="11" rx="2" class="l0" data-d="2026-11-16" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-11-17" class="hc"><rect x="728" y="46" width="11" height="11" rx="2" class="l0" data-d="2026-11-17" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-11-18" class="hc"><rect x="728" y="60" width="11" height="11" rx="2" class="l0" data-d="2026-11-18" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-11-19" class="hc"><rect x="728" y="74" width="11" height="11" rx="2" class="l0" data-d="2026-11-19" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-11-20" class="hc"><rect x="728" y="88" width="11" height="11" rx="2" class="l2" data-d="2026-11-20" data-c="1" data-v="2.56"/></a>
+  <a href="?day=2026-11-21" class="hc"><rect x="728" y="102" width="11" height="11" rx="2" class="l0" data-d="2026-11-21" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-11-22" class="hc"><rect x="742" y="18" width="11" height="11" rx="2" class="l0" data-d="2026-11-22" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-11-23" class="hc"><rect x="742" y="32" width="11" height="11" rx="2" class="l0" data-d="2026-11-23" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-11-24" class="hc"><rect x="742" y="46" width="11" height="11" rx="2" class="l0" data-d="2026-11-24" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-11-25" class="hc"><rect x="742" y="60" width="11" height="11" rx="2" class="l1" data-d="2026-11-25" data-c="1" data-v="2.0"/></a>
+  <a href="?day=2026-11-26" class="hc"><rect x="742" y="74" width="11" height="11" rx="2" class="l0" data-d="2026-11-26" data-c="0" data-v="0.0"/></a>
+  <a href="?day=2026-11-27" class="hc"><rect x="742" y="88" width="11" height="11" rx="2" class="l3" data-d="2026-11-27" data-c="1" data-v="3.4"/></a>
+  <a href="?day=2026-11-28" class="hc"><rect x="742" y="102" width="11" height="11" rx="2" class="l1" data-d="2026-11-28" data-c="1" data-v="0.75"/></a>
+  <a href="?day=2026-11-29" class="hc"><rect x="756" y="18" width="11" height="11" rx="2" class="l0" data-d="2026-11-29" data-c="0" data-v="0.0"/></a>
+</svg>
+</div>
+<div class="heat-foot">
+  <span class="muted small">Points weigh what you did: 15 min of study is 1, a finished lesson 3, a quiz up to 4.</span>
+  <span class="legend small"><span class="muted">Less</span><i class="sw l0"></i><i class="sw l1"></i><i class="sw l2"></i><i class="sw l3"></i><i class="sw l4"></i><span class="muted">More</span></span>
+</div>
+</section>
+
+
+
+
+<div class="feature-split">
+  <section class="box">
+    <p class="label">Where your learning goes</p>
+    
+    <p class="statement">69% of your effort this year went to Statistics.</p>
+    <div class="share" role="img" aria-label="Share of effort by skill"><span style="width:68.96551724137932%;background:#6f74e0" title="Statistics 69.0%"></span><span style="width:19.34541203974284%;background:var(--heat-1)" title="Unsorted 19.3%"></span><span style="width:11.689070718877849%;background:#3fb3a3" title="Linux 11.7%"></span>
+</div>
+<ul class="share-legend">
+  <li><a href="/s/statistics"><i class="dot" style="background:#6f74e0"></i><b>Statistics</b></a> <span class="muted num">69.0%</span></li>
+  <li><i class="dot" style="background:var(--heat-1)"></i><b>Unsorted</b> <span class="muted num">19.3%</span></li>
+  <li><a href="/s/linux"><i class="dot" style="background:#3fb3a3"></i><b>Linux</b></a> <span class="muted num">11.7%</span></li>
+</ul>
+    <ul class="kinds" style="margin-top:18px">
+      <li><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/></svg><span>Study sessions</span><span class="muted num">29%</span></li><li><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><path d="M6.3 6.2a1.8 1.8 0 1 1 2.4 1.7c-.5.2-.7.6-.7 1.1v.3"/><circle cx="8" cy="11.4" r=".3" fill="currentColor"/></svg><span>Quizzes</span><span class="muted num">20%</span></li><li><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="12" height="12" rx="2"/><path d="m5 8.2 2 2 4-4.4"/></svg><span>Lessons</span><span class="muted num">18%</span></li><li><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M11 2.5 13.5 5 6 12.5H3.5V10zM2 14h12"/></svg><span>Writing</span><span class="muted num">15%</span></li><li><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3.5h4a2 2 0 0 1 2 2V13a1.5 1.5 0 0 0-1.5-1.5H2zM14 3.5h-4a2 2 0 0 0-2 2V13a1.5 1.5 0 0 1 1.5-1.5H14z"/></svg><span>Reading</span><span class="muted num">14%</span></li><li><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9.5 2.5 4 4-6 6H3.5v-4zM2 14h12"/></svg><span>Highlights</span><span class="muted num">4%</span></li>
+    </ul>
+  </section>
+
+  <section class="box">
+    <p class="label">Mood &amp; learning</p>
+    
+    <p class="statement">Check in for a few days and Sarsa will show when you learn best.</p>
+    
+    
+    <div class="moodrow" role="img" aria-label="Last 14 days: points and how you felt">
+      
+      <div class="moodday" title="2026-11-16: 0.0 pts"><i style="height:0.0px"></i><b class=""></b></div>
+      
+      <div class="moodday" title="2026-11-17: 0.0 pts"><i style="height:0.0px"></i><b class=""></b></div>
+      
+      <div class="moodday" title="2026-11-18: 0.0 pts"><i style="height:0.0px"></i><b class=""></b></div>
+      
+      <div class="moodday" title="2026-11-19: 0.0 pts"><i style="height:0.0px"></i><b class=""></b></div>
+      
+      <div class="moodday" title="2026-11-20: 2.6 pts"><i style="height:49.0px"></i><b class=""></b></div>
+      
+      <div class="moodday" title="2026-11-21: 0.0 pts"><i style="height:0.0px"></i><b class=""></b></div>
+      
+      <div class="moodday" title="2026-11-22: 0.0 pts"><i style="height:0.0px"></i><b class=""></b></div>
+      
+      <div class="moodday" title="2026-11-23: 0.0 pts"><i style="height:0.0px"></i><b class=""></b></div>
+      
+      <div class="moodday" title="2026-11-24: 0.0 pts"><i style="height:0.0px"></i><b class=""></b></div>
+      
+      <div class="moodday" title="2026-11-25: 2.0 pts"><i style="height:38.0px"></i><b class=""></b></div>
+      
+      <div class="moodday" title="2026-11-26: 0.0 pts"><i style="height:0.0px"></i><b class=""></b></div>
+      
+      <div class="moodday" title="2026-11-27: 3.4 pts"><i style="height:64.0px"></i><b class=""></b></div>
+      
+      <div class="moodday" title="2026-11-28: 0.8 pts, Focused"><i style="height:15.0px"></i><b class="m4"></b></div>
+      
+      <div class="moodday" title="2026-11-29: 0.0 pts"><i style="height:0.0px"></i><b class=""></b></div>
+      
+    </div>
+    <div class="moodkey"><span><b class="m1" style="background:#c9cbe6"></b>Drained</span><span><b class="m2" style="background:#aeb1e4"></b>Tired</span><span><b class="m3" style="background:#8e93e3"></b>Neutral</span><span><b class="m4" style="background:#5f64d8"></b>Focused</span><span><b class="m5" style="background:#2b2db8"></b>Energized</span></div>
+  </section>
+</div>
+
+
+
+<div class="sec-head"><p class="label">Pinned skills</p><a class="small" href="/skills">All skills</a></div>
+<ol class="cards">
+  
+  <li class="card">
+    <div class="art" style="--c: #6f74e0"></div>
+    <div class="card-body">
+      <div class="card-top"><a class="card-title" href="/s/statistics">Statistics</a><span class="badge">beginner</span></div>
+      <p class="card-goal">Read papers and run my own analyses</p>
+      <div class="card-prog"><span class="pbar" role="progressbar" aria-valuemin="0" aria-valuemax="5" aria-valuenow="2"><span style="width:40.0%"></span></span><span class="small muted num">2/5</span></div>
+      <div class="card-foot small muted">
+        <span>Active 2 days ago</span>
+        <span>
+<svg class="spark" viewBox="0 0 72 22" width="72" height="22" aria-hidden="true"><rect x="0" y="21.4" width="4" height="0.6" rx="1" fill="var(--line)"/><rect x="6" y="21.4" width="4" height="0.6" rx="1" fill="var(--line)"/><rect x="12" y="21.4" width="4" height="0.6" rx="1" fill="var(--line)"/><rect x="18" y="21.4" width="4" height="0.6" rx="1" fill="var(--line)"/><rect x="24" y="21.4" width="4" height="0.6" rx="1" fill="var(--line)"/><rect x="30" y="21.4" width="4" height="0.6" rx="1" fill="var(--line)"/><rect x="36" y="21.4" width="4" height="0.6" rx="1" fill="var(--line)"/><rect x="42" y="21.4" width="4" height="0.6" rx="1" fill="var(--line)"/><rect x="48" y="2.0" width="4" height="20.0" rx="1" fill="#6f74e0"/><rect x="54" y="14.0" width="4" height="8.0" rx="1" fill="#6f74e0"/><rect x="60" y="21.4" width="4" height="0.6" rx="1" fill="var(--line)"/><rect x="66" y="10.7" width="4" height="11.3" rx="1" fill="#6f74e0"/>
+</svg></span>
+      </div>
+    </div>
+  </li>
+  
+</ol>
+
+
+
+<section class="box">
+  <p class="label">Contribution activity</p>
+  <ol class="timeline">
+    
+    <li>
+      <h3 class="tl-month"><span>November 2026</span></h3>
+      <ul>
+        <li><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><path d="M6.3 6.2a1.8 1.8 0 1 1 2.4 1.7c-.5.2-.7.6-.7 1.1v.3"/><circle cx="8" cy="11.4" r=".3" fill="currentColor"/></svg><span>Took 1 quiz in Statistics, averaging 80%</span><i class="dot" style="background:#6f74e0"></i></li><li><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/></svg><span>Studied Statistics for 45m in 1 session</span><i class="dot" style="background:#6f74e0"></i></li><li><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="12" height="12" rx="2"/><path d="m5 8.2 2 2 4-4.4"/></svg><span>Completed 1 lesson in Statistics</span><i class="dot" style="background:#6f74e0"></i></li><li><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M11 2.5 13.5 5 6 12.5H3.5V10zM2 14h12"/></svg><span>Wrote 640 words (in Inbox)</span><i class="dot" style="background:var(--muted)"></i></li><li><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3.5h4a2 2 0 0 1 2 2V13a1.5 1.5 0 0 0-1.5-1.5H2zM14 3.5h-4a2 2 0 0 0-2 2V13a1.5 1.5 0 0 1 1.5-1.5H14z"/></svg><span>Read 24 pages for Statistics</span><i class="dot" style="background:#6f74e0"></i></li><li><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/></svg><span>Studied Linux for 30m in 1 session</span><i class="dot" style="background:#3fb3a3"></i></li>
+        <li class="small muted">and 1 more kind of activity</li>
+      </ul>
+    </li>
+    
+  </ol>
+</section>
+
+
+</main>
+
+
+<dialog id="log-dialog" aria-labelledby="log-title">
+  <form method="post" action="/log" class="log-form">
+    <input type="hidden" name="next" value="/?">
+    <h2 id="log-title">Log study time</h2>
+    <label>Skill
+      <select name="skill" data-skill-select required>
+        <option value="linux" >Linux</option><option value="statistics" >Statistics</option>
+      </select>
+    </label>
+    <fieldset class="chips">
+      <legend>Minutes</legend>
+      <label class="chip-r"><input type="radio" name="minutes" value="15" ><span>15</span></label><label class="chip-r"><input type="radio" name="minutes" value="25" checked><span>25</span></label><label class="chip-r"><input type="radio" name="minutes" value="45" ><span>45</span></label><label class="chip-r"><input type="radio" name="minutes" value="60" ><span>60</span></label><label class="chip-r"><input type="radio" name="minutes" value="90" ><span>90</span></label>
+      <label class="chip-r chip-other"><span class="sr">Other</span><input type="number" min="1" max="720" name="minutes_other" placeholder="other" data-minutes-other aria-label="Other minutes"></label>
+    </fieldset>
+    <label><span>Lesson <span class="muted">(optional)</span></span>
+      <select name="lesson" data-lesson-select><option value="">None</option></select>
+    </label>
+    <label class="check"><input type="checkbox" name="finished"> I finished this lesson</label>
+    <label>What did you do?
+      <input name="note" maxlength="300" placeholder="e.g. chapter 3 exercises" autocomplete="off">
+    </label>
+    <div class="row-end">
+      <button class="btn" type="button" data-close>Cancel</button>
+      <button class="btn btn-primary" type="submit">Log it</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="session" class="session" aria-labelledby="session-title" data-state="run">
+  <div class="session-in">
+    <p class="label" data-s-skill>Guided session</p>
+    <h2 id="session-title" data-s-title>Focus</h2>
+    <div class="session-run">
+      <svg class="timer" viewBox="0 0 230 230" role="timer" aria-live="off">
+        <circle class="track" cx="115" cy="115" r="104"/>
+        <circle class="prog" cx="115" cy="115" r="104" pathLength="1000" stroke-dasharray="1000" stroke-dashoffset="1000" data-s-ring/>
+        <text class="time" x="115" y="124" data-s-time>00:00</text>
+        <text class="of" x="115" y="150" data-s-of>of 25 min</text>
+      </svg>
+      <div class="session-actions">
+        <button class="btn btn-ghost" type="button" data-s-toggle>Pause</button>
+        <button class="btn btn-light" type="button" data-s-finish>Finish</button>
+        <button class="btn btn-ghost" type="button" data-s-cancel>Cancel</button>
+      </div>
+    </div>
+    <form method="post" action="/log" class="session-done" data-s-form>
+      <p data-s-summary>You studied 25 minutes.</p>
+      <input type="hidden" name="skill" data-s-skill-input>
+      <input type="hidden" name="lesson" data-s-lesson-input>
+      <input type="hidden" name="minutes_other" data-s-minutes-input>
+      <input type="hidden" name="note" value="Guided session">
+      <input type="hidden" name="next" value="/?">
+      <div class="session-actions">
+        <button class="btn btn-light" name="finished" value="on" data-s-done-btn>Log &amp; mark lesson done</button>
+        <button class="btn btn-ghost">Log time only</button>
+        <button class="btn btn-ghost" type="button" data-s-cancel>Discard</button>
+      </div>
+    </form>
+  </div>
+</dialog>
+<script id="lessons-data" type="application/json">{"linux": [{"id": "l-bb0001", "module": "Getting started", "title": "Write down why you\u0027re learning this"}, {"id": "l-bb0002", "module": "Getting started", "title": "Linux Survival: navigation"}], "statistics": [{"id": "l-aa0003", "module": "Foundations", "title": "Distributions"}, {"id": "l-aa0004", "module": "Inference", "title": "Hypothesis tests"}, {"id": "l-aa0005", "module": "Inference", "title": "Confidence intervals"}]}</script>
+
+<div id="tip" class="tip" role="tooltip" hidden></div>
+<script src="/static/sarsa.js"></script>
+</body>
+</html>

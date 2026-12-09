@@ -1,0 +1,174 @@
+# Recorded HTTP cases that exercise each route. The route answers them itself (a redirect after the
+# action, or its page), which the ledger does not count on its own because it looks for 2xx answers.
+
+[[bind]]
+obligation = "route:sarsa/server.py#GET /g/<slug>"
+cases = ["http:a11-goal", "http:b27-goal"]
+reason = "GET /g/<slug> handles these requests itself (status 200); the Rust port answers them identically in replay"
+
+[[bind]]
+obligation = "route:sarsa/server.py#GET /reviews/<name>"
+cases = ["http:a18-review"]
+reason = "GET /reviews/<name> handles these requests itself (status 200); the Rust port answers them identically in replay"
+
+[[bind]]
+obligation = "route:sarsa/server.py#GET /s/<slug>"
+cases = ["http:a07-skill-activity", "http:a07-skill-bogus", "http:a07-skill-curriculum", "http:a07-skill-evaluate", "http:a07-skill-insights", "http:a07-skill-overview", "http:a07-skill-projects", "http:a07-skill-settings", "http:a07-skill-workspace", "http:a08-skill-linux", "http:b07-after-ticks", "http:b14-after-edits", "http:b17-linux-cur", "http:b33-projects"]
+reason = "GET /s/<slug> handles these requests itself (status 200); the Rust port answers them identically in replay"
+
+[[bind]]
+obligation = "route:sarsa/server.py#POST /checkin"
+cases = ["http:b04-checkin"]
+reason = "POST /checkin handles these requests itself (status 302); the Rust port answers them identically in replay"
+
+[[bind]]
+obligation = "route:sarsa/server.py#POST /g/<slug>"
+cases = ["http:b24-goal-add", "http:b25-goal-remove", "http:b26-goal-save", "http:b28-goal-start", "http:b43-goal-delete"]
+reason = "POST /g/<slug> handles these requests itself (status 302); the Rust port answers them identically in replay"
+
+[[bind]]
+obligation = "route:sarsa/server.py#POST /goals/new"
+cases = ["http:b23-goal-new"]
+reason = "POST /goals/new handles these requests itself (status 302); the Rust port answers them identically in replay"
+
+[[bind]]
+obligation = "route:sarsa/server.py#POST /import/save"
+cases = ["http:c05-import-save"]
+reason = "POST /import/save handles these requests itself (status 302); the Rust port answers them identically in replay"
+
+[[bind]]
+obligation = "route:sarsa/server.py#POST /inbox/assign"
+cases = ["http:b35-inbox-assign"]
+reason = "POST /inbox/assign handles these requests itself (status 302); the Rust port answers them identically in replay"
+
+[[bind]]
+obligation = "route:sarsa/server.py#POST /log"
+cases = ["http:b01-log", "http:b02-log-lesson", "http:b03-log-bad"]
+reason = "POST /log handles these requests itself (status 302); the Rust port answers them identically in replay"
+
+[[bind]]
+obligation = "route:sarsa/server.py#POST /reviews"
+cases = ["http:c06-review"]
+reason = "POST /reviews handles these requests itself (status 302); the Rust port answers them identically in replay"
+
+[[bind]]
+obligation = "route:sarsa/server.py#POST /s/<slug>/archive"
+cases = ["http:b41-archive"]
+reason = "POST /s/<slug>/archive handles these requests itself (status 302); the Rust port answers them identically in replay"
+
+[[bind]]
+obligation = "route:sarsa/server.py#POST /s/<slug>/curriculum"
+cases = ["http:b15-save-text", "http:b16-append"]
+reason = "POST /s/<slug>/curriculum handles these requests itself (status 302); the Rust port answers them identically in replay"
+
+[[bind]]
+obligation = "route:sarsa/server.py#POST /s/<slug>/curriculum/draft"
+cases = ["http:c01-draft"]
+reason = "POST /s/<slug>/curriculum/draft handles these requests itself (status 200); the Rust port answers them identically in replay"
+
+[[bind]]
+obligation = "route:sarsa/server.py#POST /s/<slug>/curriculum/edit"
+cases = ["http:b08-edit-lesson", "http:b09-move", "http:b10-add", "http:b11-add-module", "http:b12-rename-module", "http:b13-bad-edit"]
+reason = "POST /s/<slug>/curriculum/edit handles these requests itself (status 302); the Rust port answers them identically in replay"
+
+[[bind]]
+obligation = "route:sarsa/server.py#POST /s/<slug>/lesson/<lid>"
+cases = ["http:b05-tick", "http:b06-untick"]
+reason = "POST /s/<slug>/lesson/<lid> handles these requests itself (status 302); the Rust port answers them identically in replay"
+
+[[bind]]
+obligation = "route:sarsa/server.py#POST /s/<slug>/new-doc"
+cases = ["http:b40-new-doc"]
+reason = "POST /s/<slug>/new-doc handles these requests itself (status 302); the Rust port answers them identically in replay"
+
+[[bind]]
+obligation = "route:sarsa/server.py#POST /s/<slug>/pin"
+cases = ["http:b19-pin"]
+reason = "POST /s/<slug>/pin handles these requests itself (status 302); the Rust port answers them identically in replay"
+
+[[bind]]
+obligation = "route:sarsa/server.py#POST /s/<slug>/projects"
+cases = ["http:b30-project-add", "http:b31-project-status", "http:b32-project-save", "http:b34-project-delete"]
+reason = "POST /s/<slug>/projects handles these requests itself (status 302); the Rust port answers them identically in replay"
+
+[[bind]]
+obligation = "route:sarsa/server.py#POST /s/<slug>/quiz"
+cases = ["http:c02-quiz"]
+reason = "POST /s/<slug>/quiz handles these requests itself (status 200); the Rust port answers them identically in replay"
+
+[[bind]]
+obligation = "route:sarsa/server.py#POST /s/<slug>/quiz/grade"
+cases = ["http:c07-quiz-grade"]
+reason = "POST /s/<slug>/quiz/grade handles these requests itself (status 200); the Rust port answers them identically in replay"
+
+[[bind]]
+obligation = "route:sarsa/server.py#POST /s/<slug>/settings"
+cases = ["http:b18-settings"]
+reason = "POST /s/<slug>/settings handles these requests itself (status 302); the Rust port answers them identically in replay"
+
+[[bind]]
+obligation = "route:sarsa/server.py#POST /s/<slug>/upload"
+cases = ["http:c08-upload"]
+reason = "POST /s/<slug>/upload handles these requests itself (status 302); the Rust port answers them identically in replay"
+
+[[bind]]
+obligation = "route:sarsa/server.py#POST /settings"
+cases = ["http:b38-settings-save"]
+reason = "POST /settings handles these requests itself (status 302); the Rust port answers them identically in replay"
+
+[[bind]]
+obligation = "route:sarsa/server.py#POST /skills/new"
+cases = ["http:b20-new-skill", "http:b21-new-skill-empty"]
+reason = "POST /skills/new handles these requests itself (status 302); the Rust port answers them identically in replay"
+
+[[bind]]
+obligation = "route:sarsa/server.py#POST /sync"
+cases = ["http:c09-sync"]
+reason = "POST /sync handles these requests itself (status 302); the Rust port answers them identically in replay"
+
+[[bind]]
+obligation = "route:sarsa/server.py#POST /undo/<eid>"
+cases = ["http:b37-undo"]
+reason = "POST /undo/<eid> handles these requests itself (status 302); the Rust port answers them identically in replay"
+
+# Error messages the recorded cases show (approved 2026-12-09).
+[[bind]]
+obligation = "error:sarsa/ai.py#chat:raise AIError(describe_error(e)) from e"
+cases = ["http:c01-draft", "http:c02-quiz", "http:c04-import-text", "http:c07-quiz-grade"]
+reason = "Gisa is off in the fixture (OLLAMA_HOST points at a closed port), so these requests show chat's error message; the Rust port shows the same page"
+
+[[bind]]
+obligation = "error:sarsa/server.py#import_link:raise linkread.LinkError(\"Paste a link or the page's text.\")"
+cases = ["http:c03-import-empty"]
+reason = "an import with neither a link nor text; the Rust port shows the same page"
+
+[[bind]]
+obligation = "error:sarsa/linkread.py#fetch:raise LinkError(\"That doesn't look like a web link.\")"
+cases = ["http:c10-import-badlink"]
+reason = "an import of the link http:// (no host); the Rust port shows the same page"
+
+[[bind]]
+obligation = "error:sarsa/linkread.py#_get:raise LinkError(\"Couldn't open that link. Check it, or paste"
+cases = ["http:c11-import-unreachable"]
+reason = "an import of a link on a closed local port, refused without leaving the computer; the Rust port shows the same page"
+
+# Environment the fixture sets for every recorded case (approved 2026-12-09).
+[[bind]]
+obligation = "env:SARSA_HOME"
+cases = ["http:a01-profile", "http:a02-profile-year", "http:a03-profile-day", "http:a04-skills", "http:a05-skills-q", "http:a06-skills-tracker", "http:a07-skill-activity", "http:a07-skill-bogus", "http:a07-skill-curriculum", "http:a07-skill-evaluate", "http:a07-skill-insights", "http:a07-skill-overview", "http:a07-skill-projects", "http:a07-skill-settings", "http:a07-skill-workspace", "http:a08-skill-linux", "http:a09-skill-missing", "http:a10-goals", "http:a11-goal", "http:a12-goal-missing", "http:a13-graph", "http:a14-graph-json", "http:a15-graph-scope", "http:a16-inbox", "http:a17-reviews", "http:a18-review", "http:a19-review-missing", "http:a20-settings", "http:a21-alive", "http:a22-missing", "http:a23-static-css", "http:a24-static-js", "http:b01-log", "http:b02-log-lesson", "http:b03-log-bad", "http:b04-checkin", "http:b05-tick", "http:b06-untick", "http:b07-after-ticks", "http:b08-edit-lesson", "http:b09-move", "http:b10-add", "http:b11-add-module", "http:b12-rename-module", "http:b13-bad-edit", "http:b14-after-edits", "http:b15-save-text", "http:b16-append", "http:b17-linux-cur", "http:b18-settings", "http:b19-pin", "http:b20-new-skill", "http:b21-new-skill-empty", "http:b22-skills", "http:b23-goal-new", "http:b24-goal-add", "http:b25-goal-remove", "http:b26-goal-save", "http:b27-goal", "http:b28-goal-start", "http:b29-goals", "http:b30-project-add", "http:b31-project-status", "http:b32-project-save", "http:b33-projects", "http:b34-project-delete", "http:b35-inbox-assign", "http:b36-inbox", "http:b37-undo", "http:b38-settings-save", "http:b39-settings", "http:b40-new-doc", "http:b41-archive", "http:b42-profile", "http:b43-goal-delete", "http:c01-draft", "http:c02-quiz", "http:c03-import-empty", "http:c04-import-text", "http:c05-import-save", "http:c06-review", "http:c07-quiz-grade", "http:c08-upload", "http:c09-sync", "http:c10-import-badlink", "http:c11-import-unreachable", "http:x01-foreign-origin"]
+reason = "fixture/serve.py sets it for every recorded case; the Rust binary reads it the same way"
+
+[[bind]]
+obligation = "env:SARSA_TODAY"
+cases = ["http:a01-profile", "http:a02-profile-year", "http:a03-profile-day", "http:a04-skills", "http:a05-skills-q", "http:a06-skills-tracker", "http:a07-skill-activity", "http:a07-skill-bogus", "http:a07-skill-curriculum", "http:a07-skill-evaluate", "http:a07-skill-insights", "http:a07-skill-overview", "http:a07-skill-projects", "http:a07-skill-settings", "http:a07-skill-workspace", "http:a08-skill-linux", "http:a09-skill-missing", "http:a10-goals", "http:a11-goal", "http:a12-goal-missing", "http:a13-graph", "http:a14-graph-json", "http:a15-graph-scope", "http:a16-inbox", "http:a17-reviews", "http:a18-review", "http:a19-review-missing", "http:a20-settings", "http:a21-alive", "http:a22-missing", "http:a23-static-css", "http:a24-static-js", "http:b01-log", "http:b02-log-lesson", "http:b03-log-bad", "http:b04-checkin", "http:b05-tick", "http:b06-untick", "http:b07-after-ticks", "http:b08-edit-lesson", "http:b09-move", "http:b10-add", "http:b11-add-module", "http:b12-rename-module", "http:b13-bad-edit", "http:b14-after-edits", "http:b15-save-text", "http:b16-append", "http:b17-linux-cur", "http:b18-settings", "http:b19-pin", "http:b20-new-skill", "http:b21-new-skill-empty", "http:b22-skills", "http:b23-goal-new", "http:b24-goal-add", "http:b25-goal-remove", "http:b26-goal-save", "http:b27-goal", "http:b28-goal-start", "http:b29-goals", "http:b30-project-add", "http:b31-project-status", "http:b32-project-save", "http:b33-projects", "http:b34-project-delete", "http:b35-inbox-assign", "http:b36-inbox", "http:b37-undo", "http:b38-settings-save", "http:b39-settings", "http:b40-new-doc", "http:b41-archive", "http:b42-profile", "http:b43-goal-delete", "http:c01-draft", "http:c02-quiz", "http:c03-import-empty", "http:c04-import-text", "http:c05-import-save", "http:c06-review", "http:c07-quiz-grade", "http:c08-upload", "http:c09-sync", "http:c10-import-badlink", "http:c11-import-unreachable", "http:x01-foreign-origin"]
+reason = "fixture/serve.py pins it for every recorded case; every page's dates come from it"
+
+[[bind]]
+obligation = "env:SARSA_NO_POINTER"
+cases = ["http:a01-profile", "http:a02-profile-year", "http:a03-profile-day", "http:a04-skills", "http:a05-skills-q", "http:a06-skills-tracker", "http:a07-skill-activity", "http:a07-skill-bogus", "http:a07-skill-curriculum", "http:a07-skill-evaluate", "http:a07-skill-insights", "http:a07-skill-overview", "http:a07-skill-projects", "http:a07-skill-settings", "http:a07-skill-workspace", "http:a08-skill-linux", "http:a09-skill-missing", "http:a10-goals", "http:a11-goal", "http:a12-goal-missing", "http:a13-graph", "http:a14-graph-json", "http:a15-graph-scope", "http:a16-inbox", "http:a17-reviews", "http:a18-review", "http:a19-review-missing", "http:a20-settings", "http:a21-alive", "http:a22-missing", "http:a23-static-css", "http:a24-static-js", "http:b01-log", "http:b02-log-lesson", "http:b03-log-bad", "http:b04-checkin", "http:b05-tick", "http:b06-untick", "http:b07-after-ticks", "http:b08-edit-lesson", "http:b09-move", "http:b10-add", "http:b11-add-module", "http:b12-rename-module", "http:b13-bad-edit", "http:b14-after-edits", "http:b15-save-text", "http:b16-append", "http:b17-linux-cur", "http:b18-settings", "http:b19-pin", "http:b20-new-skill", "http:b21-new-skill-empty", "http:b22-skills", "http:b23-goal-new", "http:b24-goal-add", "http:b25-goal-remove", "http:b26-goal-save", "http:b27-goal", "http:b28-goal-start", "http:b29-goals", "http:b30-project-add", "http:b31-project-status", "http:b32-project-save", "http:b33-projects", "http:b34-project-delete", "http:b35-inbox-assign", "http:b36-inbox", "http:b37-undo", "http:b38-settings-save", "http:b39-settings", "http:b40-new-doc", "http:b41-archive", "http:b42-profile", "http:b43-goal-delete", "http:c01-draft", "http:c02-quiz", "http:c03-import-empty", "http:c04-import-text", "http:c05-import-save", "http:c06-review", "http:c07-quiz-grade", "http:c08-upload", "http:c09-sync", "http:c10-import-badlink", "http:c11-import-unreachable", "http:x01-foreign-origin"]
+reason = "fixture/serve.py sets it for every recorded case, so neither side writes the pointer file"
+
+[[bind]]
+obligation = "env:OLLAMA_HOST"
+cases = ["http:a01-profile", "http:a02-profile-year", "http:a03-profile-day", "http:a04-skills", "http:a05-skills-q", "http:a06-skills-tracker", "http:a07-skill-activity", "http:a07-skill-bogus", "http:a07-skill-curriculum", "http:a07-skill-evaluate", "http:a07-skill-insights", "http:a07-skill-overview", "http:a07-skill-projects", "http:a07-skill-settings", "http:a07-skill-workspace", "http:a08-skill-linux", "http:a09-skill-missing", "http:a10-goals", "http:a11-goal", "http:a12-goal-missing", "http:a13-graph", "http:a14-graph-json", "http:a15-graph-scope", "http:a16-inbox", "http:a17-reviews", "http:a18-review", "http:a19-review-missing", "http:a20-settings", "http:a21-alive", "http:a22-missing", "http:a23-static-css", "http:a24-static-js", "http:b01-log", "http:b02-log-lesson", "http:b03-log-bad", "http:b04-checkin", "http:b05-tick", "http:b06-untick", "http:b07-after-ticks", "http:b08-edit-lesson", "http:b09-move", "http:b10-add", "http:b11-add-module", "http:b12-rename-module", "http:b13-bad-edit", "http:b14-after-edits", "http:b15-save-text", "http:b16-append", "http:b17-linux-cur", "http:b18-settings", "http:b19-pin", "http:b20-new-skill", "http:b21-new-skill-empty", "http:b22-skills", "http:b23-goal-new", "http:b24-goal-add", "http:b25-goal-remove", "http:b26-goal-save", "http:b27-goal", "http:b28-goal-start", "http:b29-goals", "http:b30-project-add", "http:b31-project-status", "http:b32-project-save", "http:b33-projects", "http:b34-project-delete", "http:b35-inbox-assign", "http:b36-inbox", "http:b37-undo", "http:b38-settings-save", "http:b39-settings", "http:b40-new-doc", "http:b41-archive", "http:b42-profile", "http:b43-goal-delete", "http:c01-draft", "http:c02-quiz", "http:c03-import-empty", "http:c04-import-text", "http:c05-import-save", "http:c06-review", "http:c07-quiz-grade", "http:c08-upload", "http:c09-sync", "http:c10-import-badlink", "http:c11-import-unreachable", "http:x01-foreign-origin"]
+reason = "fixture/serve.py points it at a closed port for every recorded case; the AI routes answer with Gisa's error"

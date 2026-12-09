@@ -1,0 +1,33 @@
+[package]
+name = "sarsa-web"
+version = "0.1.0"
+edition = "2021"
+description = "Sarsa's web app in Rust: routes, pages and actions (port of sarsa/server.py), rendering the original Jinja templates."
+license = "PolyForm-Noncommercial-1.0.0"
+
+[dependencies]
+sarsa-core = { path = "../core" }
+axum = "0.8"
+multer = "3"
+encoding_rs = "0.8"
+futures-util = { version = "0.3", default-features = false }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "fs", "signal"] }
+minijinja = { version = "2", features = ["loader", "json", "urlencode", "macros", "multi_template", "builtins", "loop_controls", "preserve_order"] }
+minijinja-contrib = { version = "2", features = ["pycompat"] }
+pulldown-cmark = { version = "0.12", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+regex = "1"
+form_urlencoded = "1"
+indexmap = { version = "2", features = ["serde"] }
+ureq = { version = "2", features = ["json"] }
+httpdate = "1"
+shlex = "1"
+url = "2"
+wry = "0.58"
+tao = "0.38"
+
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.39"
+windows = { version = "0.62", features = ["Win32_UI_Shell", "Win32_System_Com", "Win32_Storage_FileSystem"] }

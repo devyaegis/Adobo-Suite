@@ -1,0 +1,15 @@
+[request]
+method = "POST"
+path = "/import/save"
+body = "title=Rust&goal=&level=new&tags=&curriculum=%23%23+Basics%0A-+%5B+%5D+Ownership+%28~30m%29%0A&url=https%3A%2F%2Fdoc.rust-lang.org%2Fbook%2F&goal_choice=data-analyst&key_skill=Cargo"
+
+[request.headers]
+Content-Type = "application/x-www-form-urlencoded"
+
+[response]
+status = 302
+optional_headers = []
+
+[response.headers]
+content-type = "text/html; charset=utf-8"
+location = "/s/rust?tab=curriculum&imported=1"

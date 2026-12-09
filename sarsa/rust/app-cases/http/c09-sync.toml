@@ -1,0 +1,15 @@
+[request]
+method = "POST"
+path = "/sync"
+body = "next=%2Fsettings"
+
+[request.headers]
+Content-Type = "application/x-www-form-urlencoded"
+
+[response]
+status = 302
+optional_headers = []
+
+[response.headers]
+content-type = "text/html; charset=utf-8"
+location = "/settings?sync=fail"

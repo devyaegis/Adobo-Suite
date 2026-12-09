@@ -1,0 +1,30 @@
+[request]
+method = "POST"
+path = "/s/statistics/upload"
+body = """
+--sarsaBoundary7\r
+Content-Disposition: form-data; name="files"; filename="Reading notes.md"\r
+Content-Type: text/markdown\r
+\r
+# Reading notes
+
+Mean, median, mode.
+\r
+--sarsaBoundary7\r
+Content-Disposition: form-data; name="files"; filename="photo.png"\r
+Content-Type: image/png\r
+\r
+not really a png\r
+--sarsaBoundary7--\r
+"""
+
+[request.headers]
+Content-Type = "multipart/form-data; boundary=sarsaBoundary7"
+
+[response]
+status = 302
+optional_headers = []
+
+[response.headers]
+content-type = "text/html; charset=utf-8"
+location = "/s/statistics?tab=workspace&opened=Added+1+file+to+Statistics"

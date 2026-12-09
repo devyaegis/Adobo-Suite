@@ -1,0 +1,3 @@
+# build output of every crate, and rust-anything's lock file
+*/target/
+.rust-anything/*.lock

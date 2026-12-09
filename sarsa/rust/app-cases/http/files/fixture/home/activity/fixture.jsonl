@@ -1,0 +1,8 @@
+{"id": "e000001", "ts": "2026-11-02T09:00:00+08:00", "app": "sarsa", "kind": "log", "amount": 45, "unit": "min", "note": "Means and medians", "skill": "statistics"}
+{"id": "e000002", "ts": "2026-11-02T10:00:00+08:00", "app": "sarsa", "kind": "lesson", "amount": 1, "unit": "", "note": "Descriptive statistics", "skill": "statistics"}
+{"id": "e000003", "ts": "2026-11-15T20:00:00+08:00", "app": "kulo", "kind": "read", "amount": 24, "unit": "pages", "note": "", "ref": "OpenIntro.pdf", "skill": "statistics"}
+{"id": "e000004", "ts": "2026-11-20T21:00:00+08:00", "app": "hain", "kind": "write", "amount": 640, "unit": "words", "note": "", "ref": "notes/draft.md"}
+{"id": "e000005", "ts": "2026-11-25T08:30:00+08:00", "app": "sarsa", "kind": "log", "amount": 30, "unit": "min", "note": "ls, cd, pwd", "skill": "linux"}
+{"id": "e000006", "ts": "2026-11-27T19:00:00+08:00", "app": "sarsa", "kind": "quiz", "amount": 0.8, "unit": "", "note": "Probability basics", "skill": "statistics"}
+{"id": "e000007", "ts": "2026-11-28T18:00:00+08:00", "app": "kulo", "kind": "highlight", "amount": 3, "unit": "", "note": "", "ref": "Paper.pdf"}
+{"id": "e000008", "ts": "2026-11-28T07:00:00+08:00", "app": "sarsa", "kind": "checkin", "amount": 4, "unit": "mood", "note": "Focused"}

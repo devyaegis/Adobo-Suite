@@ -1,0 +1,17 @@
+[package]
+name = "sarsa-core"
+version = "0.1.0"
+edition = "2021"
+description = "Sarsa's data layer in Rust: skills, curricula, goals, projects, activity and scoring (port of sarsa/*.py)."
+license = "PolyForm-Noncommercial-1.0.0"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+regex = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+unicode-normalization = "0.1"
+rand = "0.8"
+indexmap = "2"
+gethostname = "0.5"
+dirs = "5"

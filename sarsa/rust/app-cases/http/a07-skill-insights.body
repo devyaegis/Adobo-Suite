@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Statistics · Sarsa</title>
+
+<link rel="icon" href="/static/sarsa.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/sarsa.css">
+<script>try{var t=localStorage.getItem('sarsa-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <div class="wrap top-in">
+    <a class="brand" href="/" aria-label="Sarsa home">
+      <svg width="20" height="20" viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="1" width="6" height="6" rx="1.5" class="b1"/><rect x="9" y="1" width="6" height="6" rx="1.5" class="b2"/><rect x="1" y="9" width="6" height="6" rx="1.5" class="b2"/><rect x="9" y="9" width="6" height="6" rx="1.5" class="b3"/></svg>
+      <span>Sarsa</span>
+    </a>
+    <nav class="nav" aria-label="Main">
+      <a href="/" >Profile</a>
+      <a href="/skills" aria-current="page">Skills</a>
+      <a href="/goals" >Goals</a>
+      <a href="/inbox" >Inbox <span class="count">2</span></a>
+      <a href="/graph" >Graph</a>
+      <a href="/reviews" >Reviews</a>
+    </nav>
+    <div class="top-actions">
+      <button class="btn btn-primary" type="button" data-open-log>+ Log <kbd>L</kbd></button>
+      <form method="post" action="/sync" data-busy="Syncing…" class="sync-form"><input type="hidden" name="next" value="/s/statistics">
+        <button class="iconbtn" aria-label="Sync with GitHub" title="Sync with GitHub (commit, pull, push)"><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 6.5A5.5 5.5 0 0 0 3.2 4.8M2.5 9.5a5.5 5.5 0 0 0 10.3 1.7"/><path d="M3 2v3h3M13 14v-3h-3"/></svg></button></form>
+      <a class="iconbtn" href="/settings" aria-label="Settings" title="Settings"><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4.5h7M12.5 4.5H14M2 11.5h1.5M7 11.5h7"/><circle cx="10.8" cy="4.5" r="1.7"/><circle cx="5.2" cy="11.5" r="1.7"/></svg></a>
+      <button class="iconbtn" type="button" data-theme-toggle aria-label="Switch light or dark theme" title="Theme"><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="3"/><path d="M8 1v1.6M8 13.4V15M1 8h1.6M13.4 8H15M3 3l1.1 1.1M11.9 11.9 13 13M3 13l1.1-1.1M11.9 4.1 13 3"/></svg></button>
+    </div>
+  </div>
+</header>
+
+
+<main id="main" class="wrap">
+
+
+<div class="skill-head">
+  <p class="crumbs small"><a href="/skills">Skills</a> /</p>
+  <div class="page-head">
+    <h1><i class="dot dot-lg" style="background:#6f74e0"></i>Statistics <span class="badge">beginner</span></h1>
+    <div class="head-actions">
+      <form method="post" action="/s/statistics/pin"><input type="hidden" name="next" value="/s/statistics?tab=insights">
+        <button class="btn" type="submit" aria-pressed="true"><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 1.8 14.2 6.5l-2.4.6-2.6 2.6.2 3.3-1.4 1.4-2.3-3.7-3.2 3.2M4.4 8.6l2.6-2.6.6-2.4"/></svg> Pinned</button></form>
+      <a class="btn" href="/graph?skill=statistics"><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="4" cy="4.5" r="1.8"/><circle cx="12" cy="3.5" r="1.8"/><circle cx="8.5" cy="12" r="2.2"/><path d="M5.6 5.4 7.4 10.1M10.6 4.6 9.2 9.9M5.8 4.3l4.4-.6"/></svg> Graph</a>
+      <button class="btn btn-primary" type="button" data-open-log>+ Log</button>
+    </div>
+  </div>
+  <p class="goal">Read papers and run my own analyses</p>
+  <p class="toward small"><span class="muted">Toward</span><a class="gchip" href="/g/data-analyst">Data analyst</a></p>
+  <nav class="tabs" aria-label="Skill sections">
+    
+    <a href="/s/statistics?tab=overview" >Overview</a>
+    
+    <a href="/s/statistics?tab=workspace" >Workspace</a>
+    
+    <a href="/s/statistics?tab=curriculum" >Curriculum <span class="count">2/5</span></a>
+    
+    <a href="/s/statistics?tab=projects" >Projects <span class="count">1</span></a>
+    
+    <a href="/s/statistics?tab=activity" >Activity</a>
+    
+    <a href="/s/statistics?tab=insights" aria-current="page">Insights</a>
+    
+    <a href="/s/statistics?tab=evaluate" >Evaluate</a>
+    
+    <a href="/s/statistics?tab=settings" >Settings</a>
+    
+  </nav>
+</div>
+
+
+<div class="grid-2">
+  <section class="box">
+    <h2 class="label">Points per week · last 26 weeks</h2>
+    
+    <svg class="weekbars" viewBox="0 0 364 110" preserveAspectRatio="none" role="img" aria-label="Points per week">
+      <rect x="2" y="104.0" width="10" height="1" rx="2" fill="var(--line)" data-d="2026-06-01" data-v="0" data-week="1"/><rect x="16" y="104.0" width="10" height="1" rx="2" fill="var(--line)" data-d="2026-06-08" data-v="0" data-week="1"/><rect x="30" y="104.0" width="10" height="1" rx="2" fill="var(--line)" data-d="2026-06-15" data-v="0" data-week="1"/><rect x="44" y="104.0" width="10" height="1" rx="2" fill="var(--line)" data-d="2026-06-22" data-v="0" data-week="1"/><rect x="58" y="104.0" width="10" height="1" rx="2" fill="var(--line)" data-d="2026-06-29" data-v="0" data-week="1"/><rect x="72" y="104.0" width="10" height="1" rx="2" fill="var(--line)" data-d="2026-07-06" data-v="0" data-week="1"/><rect x="86" y="104.0" width="10" height="1" rx="2" fill="var(--line)" data-d="2026-07-13" data-v="0" data-week="1"/><rect x="100" y="104.0" width="10" height="1" rx="2" fill="var(--line)" data-d="2026-07-20" data-v="0" data-week="1"/><rect x="114" y="104.0" width="10" height="1" rx="2" fill="var(--line)" data-d="2026-07-27" data-v="0" data-week="1"/><rect x="128" y="104.0" width="10" height="1" rx="2" fill="var(--line)" data-d="2026-08-03" data-v="0" data-week="1"/><rect x="142" y="104.0" width="10" height="1" rx="2" fill="var(--line)" data-d="2026-08-10" data-v="0" data-week="1"/><rect x="156" y="104.0" width="10" height="1" rx="2" fill="var(--line)" data-d="2026-08-17" data-v="0" data-week="1"/><rect x="170" y="104.0" width="10" height="1" rx="2" fill="var(--line)" data-d="2026-08-24" data-v="0" data-week="1"/><rect x="184" y="104.0" width="10" height="1" rx="2" fill="var(--line)" data-d="2026-08-31" data-v="0" data-week="1"/><rect x="198" y="104.0" width="10" height="1" rx="2" fill="var(--line)" data-d="2026-09-07" data-v="0" data-week="1"/><rect x="212" y="104.0" width="10" height="1" rx="2" fill="var(--line)" data-d="2026-09-14" data-v="0" data-week="1"/><rect x="226" y="104.0" width="10" height="1" rx="2" fill="var(--line)" data-d="2026-09-21" data-v="0" data-week="1"/><rect x="240" y="104.0" width="10" height="1" rx="2" fill="var(--line)" data-d="2026-09-28" data-v="0" data-week="1"/><rect x="254" y="104.0" width="10" height="1" rx="2" fill="var(--line)" data-d="2026-10-05" data-v="0" data-week="1"/><rect x="268" y="104.0" width="10" height="1" rx="2" fill="var(--line)" data-d="2026-10-12" data-v="0" data-week="1"/><rect x="282" y="104.0" width="10" height="1" rx="2" fill="var(--line)" data-d="2026-10-19" data-v="0" data-week="1"/><rect x="296" y="104.0" width="10" height="1" rx="2" fill="var(--line)" data-d="2026-10-26" data-v="0" data-week="1"/><rect x="310" y="4.0" width="10" height="100.0" rx="2" fill="#6f74e0" data-d="2026-11-02" data-v="6.0" data-week="1"/><rect x="324" y="64.0" width="10" height="40.0" rx="2" fill="#6f74e0" data-d="2026-11-09" data-v="2.4" data-week="1"/><rect x="338" y="104.0" width="10" height="1" rx="2" fill="var(--line)" data-d="2026-11-16" data-v="0" data-week="1"/><rect x="352" y="47.333333333333336" width="10" height="56.666666666666664" rx="2" fill="#6f74e0" data-d="2026-11-23" data-v="3.4" data-week="1"/>
+    </svg>
+    <p class="small muted axis"><span>2026-06-01</span><span>this week</span></p>
+  </section>
+  <section class="box"><h2 class="label">What kind of work</h2>
+<ul class="hbars">
+  <li><span class="hb-name">Quizzes</span><span class="hb-track"><span style="width:100.0%;background:#6f74e0"></span></span><span class="hb-val num">3.4 pts</span></li>
+  <li><span class="hb-name">Study sessions</span><span class="hb-track"><span style="width:88.23529411764704%;background:#6f74e0"></span></span><span class="hb-val num">3 pts</span></li>
+  <li><span class="hb-name">Lessons</span><span class="hb-track"><span style="width:88.23529411764704%;background:#6f74e0"></span></span><span class="hb-val num">3 pts</span></li>
+  <li><span class="hb-name">Reading</span><span class="hb-track"><span style="width:70.58823529411764%;background:#6f74e0"></span></span><span class="hb-val num">2.4 pts</span></li>
+</ul></section>
+  <section class="box"><h2 class="label">Where it happened</h2>
+<ul class="hbars">
+  <li><span class="hb-name">Sarsa</span><span class="hb-track"><span style="width:100.0%;background:var(--heat-2)"></span></span><span class="hb-val num">9.4 pts</span></li>
+  <li><span class="hb-name">Kulo</span><span class="hb-track"><span style="width:25.53191489361702%;background:var(--heat-2)"></span></span><span class="hb-val num">2.4 pts</span></li>
+</ul></section>
+  <section class="box"><h2 class="label">Time per module</h2>
+<ul class="hbars">
+  <li><span class="hb-name">Foundations</span><span class="hb-track"><span style="width:0%;background:var(--heat-3)"></span></span><span class="hb-val num">0 min</span></li>
+  <li><span class="hb-name">Inference</span><span class="hb-track"><span style="width:0%;background:var(--heat-3)"></span></span><span class="hb-val num">0 min</span></li>
+</ul></section>
+</div>
+
+
+
+</main>
+
+
+<dialog id="log-dialog" aria-labelledby="log-title">
+  <form method="post" action="/log" class="log-form">
+    <input type="hidden" name="next" value="/s/statistics?tab=insights">
+    <h2 id="log-title">Log study time</h2>
+    <label>Skill
+      <select name="skill" data-skill-select required>
+        <option value="linux" >Linux</option><option value="statistics" selected>Statistics</option>
+      </select>
+    </label>
+    <fieldset class="chips">
+      <legend>Minutes</legend>
+      <label class="chip-r"><input type="radio" name="minutes" value="15" ><span>15</span></label><label class="chip-r"><input type="radio" name="minutes" value="25" checked><span>25</span></label><label class="chip-r"><input type="radio" name="minutes" value="45" ><span>45</span></label><label class="chip-r"><input type="radio" name="minutes" value="60" ><span>60</span></label><label class="chip-r"><input type="radio" name="minutes" value="90" ><span>90</span></label>
+      <label class="chip-r chip-other"><span class="sr">Other</span><input type="number" min="1" max="720" name="minutes_other" placeholder="other" data-minutes-other aria-label="Other minutes"></label>
+    </fieldset>
+    <label><span>Lesson <span class="muted">(optional)</span></span>
+      <select name="lesson" data-lesson-select><option value="">None</option></select>
+    </label>
+    <label class="check"><input type="checkbox" name="finished"> I finished this lesson</label>
+    <label>What did you do?
+      <input name="note" maxlength="300" placeholder="e.g. chapter 3 exercises" autocomplete="off">
+    </label>
+    <div class="row-end">
+      <button class="btn" type="button" data-close>Cancel</button>
+      <button class="btn btn-primary" type="submit">Log it</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="session" class="session" aria-labelledby="session-title" data-state="run">
+  <div class="session-in">
+    <p class="label" data-s-skill>Guided session</p>
+    <h2 id="session-title" data-s-title>Focus</h2>
+    <div class="session-run">
+      <svg class="timer" viewBox="0 0 230 230" role="timer" aria-live="off">
+        <circle class="track" cx="115" cy="115" r="104"/>
+        <circle class="prog" cx="115" cy="115" r="104" pathLength="1000" stroke-dasharray="1000" stroke-dashoffset="1000" data-s-ring/>
+        <text class="time" x="115" y="124" data-s-time>00:00</text>
+        <text class="of" x="115" y="150" data-s-of>of 25 min</text>
+      </svg>
+      <div class="session-actions">
+        <button class="btn btn-ghost" type="button" data-s-toggle>Pause</button>
+        <button class="btn btn-light" type="button" data-s-finish>Finish</button>
+        <button class="btn btn-ghost" type="button" data-s-cancel>Cancel</button>
+      </div>
+    </div>
+    <form method="post" action="/log" class="session-done" data-s-form>
+      <p data-s-summary>You studied 25 minutes.</p>
+      <input type="hidden" name="skill" data-s-skill-input>
+      <input type="hidden" name="lesson" data-s-lesson-input>
+      <input type="hidden" name="minutes_other" data-s-minutes-input>
+      <input type="hidden" name="note" value="Guided session">
+      <input type="hidden" name="next" value="/s/statistics?tab=insights">
+      <div class="session-actions">
+        <button class="btn btn-light" name="finished" value="on" data-s-done-btn>Log &amp; mark lesson done</button>
+        <button class="btn btn-ghost">Log time only</button>
+        <button class="btn btn-ghost" type="button" data-s-cancel>Discard</button>
+      </div>
+    </form>
+  </div>
+</dialog>
+<script id="lessons-data" type="application/json">{"linux": [{"id": "l-bb0001", "module": "Getting started", "title": "Write down why you\u0027re learning this"}, {"id": "l-bb0002", "module": "Getting started", "title": "Linux Survival: navigation"}], "statistics": [{"id": "l-aa0003", "module": "Foundations", "title": "Distributions"}, {"id": "l-aa0004", "module": "Inference", "title": "Hypothesis tests"}, {"id": "l-aa0005", "module": "Inference", "title": "Confidence intervals"}]}</script>
+
+<div id="tip" class="tip" role="tooltip" hidden></div>
+<script src="/static/sarsa.js"></script>
+</body>
+</html>

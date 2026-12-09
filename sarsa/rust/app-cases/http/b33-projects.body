@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Statistics · Sarsa</title>
+
+<link rel="icon" href="/static/sarsa.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/sarsa.css">
+<script>try{var t=localStorage.getItem('sarsa-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <div class="wrap top-in">
+    <a class="brand" href="/" aria-label="Sarsa home">
+      <svg width="20" height="20" viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="1" width="6" height="6" rx="1.5" class="b1"/><rect x="9" y="1" width="6" height="6" rx="1.5" class="b2"/><rect x="1" y="9" width="6" height="6" rx="1.5" class="b2"/><rect x="9" y="9" width="6" height="6" rx="1.5" class="b3"/></svg>
+      <span>Sarsa</span>
+    </a>
+    <nav class="nav" aria-label="Main">
+      <a href="/" >Profile</a>
+      <a href="/skills" aria-current="page">Skills</a>
+      <a href="/goals" >Goals</a>
+      <a href="/inbox" >Inbox <span class="count">2</span></a>
+      <a href="/graph" >Graph</a>
+      <a href="/reviews" >Reviews</a>
+    </nav>
+    <div class="top-actions">
+      <button class="btn btn-primary" type="button" data-open-log>+ Log <kbd>L</kbd></button>
+      <form method="post" action="/sync" data-busy="Syncing…" class="sync-form"><input type="hidden" name="next" value="/s/statistics">
+        <button class="iconbtn" aria-label="Sync with GitHub" title="Sync with GitHub (commit, pull, push)"><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 6.5A5.5 5.5 0 0 0 3.2 4.8M2.5 9.5a5.5 5.5 0 0 0 10.3 1.7"/><path d="M3 2v3h3M13 14v-3h-3"/></svg></button></form>
+      <a class="iconbtn" href="/settings" aria-label="Settings" title="Settings"><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4.5h7M12.5 4.5H14M2 11.5h1.5M7 11.5h7"/><circle cx="10.8" cy="4.5" r="1.7"/><circle cx="5.2" cy="11.5" r="1.7"/></svg></a>
+      <button class="iconbtn" type="button" data-theme-toggle aria-label="Switch light or dark theme" title="Theme"><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="3"/><path d="M8 1v1.6M8 13.4V15M1 8h1.6M13.4 8H15M3 3l1.1 1.1M11.9 11.9 13 13M3 13l1.1-1.1M11.9 4.1 13 3"/></svg></button>
+    </div>
+  </div>
+</header>
+
+
+<main id="main" class="wrap">
+
+
+<div class="skill-head">
+  <p class="crumbs small"><a href="/skills">Skills</a> /</p>
+  <div class="page-head">
+    <h1><i class="dot dot-lg" style="background:#6f74e0"></i>Statistics <span class="badge">beginner</span></h1>
+    <div class="head-actions">
+      <form method="post" action="/s/statistics/pin"><input type="hidden" name="next" value="/s/statistics?tab=projects">
+        <button class="btn" type="submit" aria-pressed="true"><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 1.8 14.2 6.5l-2.4.6-2.6 2.6.2 3.3-1.4 1.4-2.3-3.7-3.2 3.2M4.4 8.6l2.6-2.6.6-2.4"/></svg> Pinned</button></form>
+      <a class="btn" href="/graph?skill=statistics"><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="4" cy="4.5" r="1.8"/><circle cx="12" cy="3.5" r="1.8"/><circle cx="8.5" cy="12" r="2.2"/><path d="M5.6 5.4 7.4 10.1M10.6 4.6 9.2 9.9M5.8 4.3l4.4-.6"/></svg> Graph</a>
+      <button class="btn btn-primary" type="button" data-open-log>+ Log</button>
+    </div>
+  </div>
+  <p class="goal">Read papers and run my own analyses</p>
+  <p class="toward small"><span class="muted">Toward</span><a class="gchip" href="/g/data-analyst">Data analyst</a></p>
+  <nav class="tabs" aria-label="Skill sections">
+    
+    <a href="/s/statistics?tab=overview" >Overview</a>
+    
+    <a href="/s/statistics?tab=workspace" >Workspace</a>
+    
+    <a href="/s/statistics?tab=curriculum" >Curriculum <span class="count">3/6</span></a>
+    
+    <a href="/s/statistics?tab=projects" aria-current="page">Projects <span class="count">2</span></a>
+    
+    <a href="/s/statistics?tab=activity" >Activity</a>
+    
+    <a href="/s/statistics?tab=insights" >Insights</a>
+    
+    <a href="/s/statistics?tab=evaluate" >Evaluate</a>
+    
+    <a href="/s/statistics?tab=settings" >Settings</a>
+    
+  </nav>
+</div>
+
+
+<div class="cur-head">
+  <p class="muted small proj-lede">Things you build with Statistics. Tag the other skills a project used and it shows up on their pages too.</p>
+  <button class="btn btn-primary" type="button" data-open="#new-project"><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v10M3 8h10"/></svg> New project</button>
+</div>
+<ul class="proj-list box">
+  
+
+<li class="proj">
+  <span class="pstatus pstatus-active">active</span>
+  <div class="proj-main">
+    <p class="proj-title"><a href="https://x.test" target="_blank" rel="noopener">A/B test report <svg class="ico" width="13" height="13" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 9.5 9.5 6.5M7 4.5l1-1a2.5 2.5 0 0 1 3.5 3.5l-1 1M9 11.5l-1 1A2.5 2.5 0 0 1 4.5 9l1-1"/></svg></a></p>
+    <p class="small muted proj-desc">Longer</p>
+    <p class="proj-skills">
+      
+      <span class="small muted">Also used</span>
+      <a class="gchip gchip-quiet" href="/s/linux?tab=projects"><i class="dot" style="background:#d46a6a"></i>Linux CLI</a>
+    </p>
+  </div>
+  
+  <button class="icon-sm" type="button" data-edit-toggle aria-expanded="false" aria-label="Edit project A/B test report" title="Edit"><svg class="ico" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M11 2.5 13.5 5 5.5 13H3v-2.5z"/><path d="m9.5 4 2.5 2.5"/></svg></button>
+  <form method="post" action="/s/statistics/projects" class="edit-panel proj-edit stack" hidden>
+    <input type="hidden" name="project" value="a-b-test-write-up">
+    <div class="row">
+  <label class="grow">Project <input name="title" value="A/B test report" maxlength="120" required placeholder="e.g. Sales dashboard from public data"></label>
+  <label>Status <select name="status"><option >idea</option><option selected>active</option><option >done</option></select></label>
+</div>
+<label>Link <input name="link" type="url" value="https://x.test" placeholder="Repo, notebook, write-up… (optional)"></label>
+<label>What is it? <textarea name="description" rows="2" placeholder="One or two lines">Longer</textarea></label>
+
+
+<fieldset class="chips">
+  <legend>Other skills it uses</legend>
+  <label class="chip-c"><input type="checkbox" name="uses" value="cafe-nandu-sql" ><span><i class="dot" style="background:#4fa3d9"></i>Café Ñandú SQL</span></label><label class="chip-c"><input type="checkbox" name="uses" value="linux" checked><span><i class="dot" style="background:#d46a6a"></i>Linux CLI</span></label><label class="chip-c"><input type="checkbox" name="uses" value="python" ><span><i class="dot" style="background:#e3a15c"></i>Python</span></label>
+</fieldset>
+
+    <div class="row-end">
+      <button class="btn btn-sm btn-danger" name="action" value="delete" formnovalidate data-confirm="Delete the project “A/B test report”?">Delete</button>
+      <span class="grow"></span>
+      <button class="btn btn-sm btn-primary" name="action" value="save">Save</button>
+    </div>
+  </form>
+  
+</li>
+  
+
+<li class="proj">
+  <span class="pstatus pstatus-done">done</span>
+  <div class="proj-main">
+    <p class="proj-title"><a href="https://example.com/coffee" target="_blank" rel="noopener">Coffee survey analysis <svg class="ico" width="13" height="13" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 9.5 9.5 6.5M7 4.5l1-1a2.5 2.5 0 0 1 3.5 3.5l-1 1M9 11.5l-1 1A2.5 2.5 0 0 1 4.5 9l1-1"/></svg></a></p>
+    <p class="small muted proj-desc">Clean and test a small survey dataset.</p>
+    <p class="proj-skills">
+      
+      <span class="small muted">Also used</span>
+      <a class="gchip gchip-quiet" href="/s/linux?tab=projects"><i class="dot" style="background:#d46a6a"></i>Linux CLI</a>
+    </p>
+  </div>
+  
+  <button class="icon-sm" type="button" data-edit-toggle aria-expanded="false" aria-label="Edit project Coffee survey analysis" title="Edit"><svg class="ico" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M11 2.5 13.5 5 5.5 13H3v-2.5z"/><path d="m9.5 4 2.5 2.5"/></svg></button>
+  <form method="post" action="/s/statistics/projects" class="edit-panel proj-edit stack" hidden>
+    <input type="hidden" name="project" value="coffee-survey-analysis">
+    <div class="row">
+  <label class="grow">Project <input name="title" value="Coffee survey analysis" maxlength="120" required placeholder="e.g. Sales dashboard from public data"></label>
+  <label>Status <select name="status"><option >idea</option><option >active</option><option selected>done</option></select></label>
+</div>
+<label>Link <input name="link" type="url" value="https://example.com/coffee" placeholder="Repo, notebook, write-up… (optional)"></label>
+<label>What is it? <textarea name="description" rows="2" placeholder="One or two lines">Clean and test a small survey dataset.</textarea></label>
+
+
+<fieldset class="chips">
+  <legend>Other skills it uses</legend>
+  <label class="chip-c"><input type="checkbox" name="uses" value="cafe-nandu-sql" ><span><i class="dot" style="background:#4fa3d9"></i>Café Ñandú SQL</span></label><label class="chip-c"><input type="checkbox" name="uses" value="linux" checked><span><i class="dot" style="background:#d46a6a"></i>Linux CLI</span></label><label class="chip-c"><input type="checkbox" name="uses" value="python" ><span><i class="dot" style="background:#e3a15c"></i>Python</span></label>
+</fieldset>
+
+    <div class="row-end">
+      <button class="btn btn-sm btn-danger" name="action" value="delete" formnovalidate data-confirm="Delete the project “Coffee survey analysis”?">Delete</button>
+      <span class="grow"></span>
+      <button class="btn btn-sm btn-primary" name="action" value="save">Save</button>
+    </div>
+  </form>
+  
+</li>
+  
+</ul>
+
+<dialog id="new-project" class="wide" aria-labelledby="new-project-title">
+  <form method="post" action="/s/statistics/projects" class="stack">
+    <h2 id="new-project-title">New Statistics project</h2>
+    <div class="row">
+  <label class="grow">Project <input name="title" value="" maxlength="120" required placeholder="e.g. Sales dashboard from public data"></label>
+  <label>Status <select name="status"><option >idea</option><option >active</option><option >done</option></select></label>
+</div>
+<label>Link <input name="link" type="url" value="" placeholder="Repo, notebook, write-up… (optional)"></label>
+<label>What is it? <textarea name="description" rows="2" placeholder="One or two lines"></textarea></label>
+
+
+<fieldset class="chips">
+  <legend>Other skills it uses</legend>
+  <label class="chip-c"><input type="checkbox" name="uses" value="cafe-nandu-sql" ><span><i class="dot" style="background:#4fa3d9"></i>Café Ñandú SQL</span></label><label class="chip-c"><input type="checkbox" name="uses" value="linux" ><span><i class="dot" style="background:#d46a6a"></i>Linux CLI</span></label><label class="chip-c"><input type="checkbox" name="uses" value="python" ><span><i class="dot" style="background:#e3a15c"></i>Python</span></label>
+</fieldset>
+
+    <div class="row-end"><button class="btn" type="button" data-close>Cancel</button><button class="btn btn-primary" name="action" value="add">Add project</button></div>
+  </form>
+</dialog>
+
+
+
+</main>
+
+
+<dialog id="log-dialog" aria-labelledby="log-title">
+  <form method="post" action="/log" class="log-form">
+    <input type="hidden" name="next" value="/s/statistics?tab=projects">
+    <h2 id="log-title">Log study time</h2>
+    <label>Skill
+      <select name="skill" data-skill-select required>
+        <option value="cafe-nandu-sql" >Café Ñandú SQL</option><option value="linux" >Linux CLI</option><option value="python" >Python</option><option value="statistics" selected>Statistics</option>
+      </select>
+    </label>
+    <fieldset class="chips">
+      <legend>Minutes</legend>
+      <label class="chip-r"><input type="radio" name="minutes" value="15" ><span>15</span></label><label class="chip-r"><input type="radio" name="minutes" value="25" checked><span>25</span></label><label class="chip-r"><input type="radio" name="minutes" value="45" ><span>45</span></label><label class="chip-r"><input type="radio" name="minutes" value="60" ><span>60</span></label><label class="chip-r"><input type="radio" name="minutes" value="90" ><span>90</span></label>
+      <label class="chip-r chip-other"><span class="sr">Other</span><input type="number" min="1" max="720" name="minutes_other" placeholder="other" data-minutes-other aria-label="Other minutes"></label>
+    </fieldset>
+    <label><span>Lesson <span class="muted">(optional)</span></span>
+      <select name="lesson" data-lesson-select><option value="">None</option></select>
+    </label>
+    <label class="check"><input type="checkbox" name="finished"> I finished this lesson</label>
+    <label>What did you do?
+      <input name="note" maxlength="300" placeholder="e.g. chapter 3 exercises" autocomplete="off">
+    </label>
+    <div class="row-end">
+      <button class="btn" type="button" data-close>Cancel</button>
+      <button class="btn btn-primary" type="submit">Log it</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="session" class="session" aria-labelledby="session-title" data-state="run">
+  <div class="session-in">
+    <p class="label" data-s-skill>Guided session</p>
+    <h2 id="session-title" data-s-title>Focus</h2>
+    <div class="session-run">
+      <svg class="timer" viewBox="0 0 230 230" role="timer" aria-live="off">
+        <circle class="track" cx="115" cy="115" r="104"/>
+        <circle class="prog" cx="115" cy="115" r="104" pathLength="1000" stroke-dasharray="1000" stroke-dashoffset="1000" data-s-ring/>
+        <text class="time" x="115" y="124" data-s-time>00:00</text>
+        <text class="of" x="115" y="150" data-s-of>of 25 min</text>
+      </svg>
+      <div class="session-actions">
+        <button class="btn btn-ghost" type="button" data-s-toggle>Pause</button>
+        <button class="btn btn-light" type="button" data-s-finish>Finish</button>
+        <button class="btn btn-ghost" type="button" data-s-cancel>Cancel</button>
+      </div>
+    </div>
+    <form method="post" action="/log" class="session-done" data-s-form>
+      <p data-s-summary>You studied 25 minutes.</p>
+      <input type="hidden" name="skill" data-s-skill-input>
+      <input type="hidden" name="lesson" data-s-lesson-input>
+      <input type="hidden" name="minutes_other" data-s-minutes-input>
+      <input type="hidden" name="note" value="Guided session">
+      <input type="hidden" name="next" value="/s/statistics?tab=projects">
+      <div class="session-actions">
+        <button class="btn btn-light" name="finished" value="on" data-s-done-btn>Log &amp; mark lesson done</button>
+        <button class="btn btn-ghost">Log time only</button>
+        <button class="btn btn-ghost" type="button" data-s-cancel>Discard</button>
+      </div>
+    </form>
+  </div>
+</dialog>
+<script id="lessons-data" type="application/json">{"cafe-nandu-sql": [{"id": "l-[..]", "module": "Getting started", "title": "Write down why you\u0027re learning this"}], "linux": [{"id": "l-bb0002", "module": "Getting started", "title": "Linux Survival: navigation"}, {"id": "l-[..]", "module": "Getting started", "title": "Permissions"}, {"id": "l-[..]", "module": "Shell", "title": "Pipes and redirects"}], "python": [{"id": "l-[..]", "module": "Getting started", "title": "Write down why you\u0027re learning this"}], "statistics": [{"id": "l-aa0005", "module": "Inference", "title": "Confidence intervals in practice"}, {"id": "l-aa0004", "module": "Inference", "title": "Hypothesis tests"}, {"id": "l-[..]", "module": "Inference", "title": "p-values"}]}</script>
+
+<div id="tip" class="tip" role="tooltip" hidden></div>
+<script src="/static/sarsa.js"></script>
+</body>
+</html>

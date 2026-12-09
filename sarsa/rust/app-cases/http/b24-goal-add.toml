@@ -1,0 +1,15 @@
+[request]
+method = "POST"
+path = "/g/backend-dev"
+body = "action=add&skills=Git%2C+linux"
+
+[request.headers]
+Content-Type = "application/x-www-form-urlencoded"
+
+[response]
+status = 302
+optional_headers = []
+
+[response.headers]
+content-type = "text/html; charset=utf-8"
+location = "/g/backend-dev"

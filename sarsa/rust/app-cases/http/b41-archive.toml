@@ -1,0 +1,15 @@
+[request]
+method = "POST"
+path = "/s/cafe-nandu-sql/archive"
+body = ""
+
+[request.headers]
+Content-Type = "application/x-www-form-urlencoded"
+
+[response]
+status = 302
+optional_headers = []
+
+[response.headers]
+content-type = "text/html; charset=utf-8"
+location = "/skills?archived=Caf%C3%A9+%C3%91and%C3%BA+SQL"

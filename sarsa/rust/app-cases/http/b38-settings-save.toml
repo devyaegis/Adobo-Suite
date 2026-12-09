@@ -1,0 +1,15 @@
+[request]
+method = "POST"
+path = "/settings"
+body = "notes_dirs=Sources%0A&github_user=me&git_email=&video_cookies=Firefox"
+
+[request.headers]
+Content-Type = "application/x-www-form-urlencoded"
+
+[response]
+status = 302
+optional_headers = []
+
+[response.headers]
+content-type = "text/html; charset=utf-8"
+location = "/settings?saved=1"

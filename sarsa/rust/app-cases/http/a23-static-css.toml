@@ -1,0 +1,15 @@
+[request]
+method = "GET"
+path = "/static/sarsa.css"
+
+[response]
+status = 200
+optional_headers = []
+
+[response.headers]
+accept-ranges = "bytes"
+cache-control = "no-cache"
+content-disposition = "inline; filename=sarsa.css"
+content-type = "text/css; charset=utf-8"
+etag = "[..]"
+last-modified = "[..]"

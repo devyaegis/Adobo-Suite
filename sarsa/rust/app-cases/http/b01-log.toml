@@ -1,0 +1,15 @@
+[request]
+method = "POST"
+path = "/log"
+body = "skill=linux&minutes=25&note=pipes&next=%2Fs%2Flinux"
+
+[request.headers]
+Content-Type = "application/x-www-form-urlencoded"
+
+[response]
+status = 302
+optional_headers = []
+
+[response.headers]
+content-type = "text/html; charset=utf-8"
+location = "/s/linux"

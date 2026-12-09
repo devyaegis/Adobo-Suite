@@ -1,0 +1,15 @@
+[request]
+method = "POST"
+path = "/s/linux/settings"
+body = "title=Linux+CLI&goal=Terminal+fluency&level=beginner&tags=linux%2C+%23shell&paths=&repos=&color=%23d46a6a&pinned=on"
+
+[request.headers]
+Content-Type = "application/x-www-form-urlencoded"
+
+[response]
+status = 302
+optional_headers = []
+
+[response.headers]
+content-type = "text/html; charset=utf-8"
+location = "/s/linux?tab=settings&saved=1"

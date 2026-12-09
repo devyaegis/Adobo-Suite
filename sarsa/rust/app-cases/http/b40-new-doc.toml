@@ -1,0 +1,15 @@
+[request]
+method = "POST"
+path = "/s/statistics/new-doc"
+body = "title=My%3A+notes%3F&open=none"
+
+[request.headers]
+Content-Type = "application/x-www-form-urlencoded"
+
+[response]
+status = 302
+optional_headers = []
+
+[response.headers]
+content-type = "text/html; charset=utf-8"
+location = "/s/statistics?tab=workspace&opened=Created+My_+notes_.md"

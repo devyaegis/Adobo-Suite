@@ -1,0 +1,14 @@
+[request]
+method = "POST"
+path = "/import"
+body = "url=&text="
+
+[request.headers]
+Content-Type = "application/x-www-form-urlencoded"
+
+[response]
+status = 200
+optional_headers = []
+
+[response.headers]
+content-type = "text/html; charset=utf-8"

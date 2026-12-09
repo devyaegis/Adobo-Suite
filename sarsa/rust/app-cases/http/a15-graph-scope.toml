@@ -1,0 +1,10 @@
+[request]
+method = "GET"
+path = "/graph.json?skill=statistics&mode=all&depth=3"
+
+[response]
+status = 200
+optional_headers = []
+
+[response.headers]
+content-type = "application/json"

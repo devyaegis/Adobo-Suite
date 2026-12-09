@@ -1,0 +1,15 @@
+[request]
+method = "POST"
+path = "/undo/e000001"
+body = "next=%2F%2Fevil.example"
+
+[request.headers]
+Content-Type = "application/x-www-form-urlencoded"
+
+[response]
+status = 302
+optional_headers = []
+
+[response.headers]
+content-type = "text/html; charset=utf-8"
+location = "/"

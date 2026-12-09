@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Statistics · Sarsa</title>
+
+<link rel="icon" href="/static/sarsa.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/sarsa.css">
+<script>try{var t=localStorage.getItem('sarsa-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <div class="wrap top-in">
+    <a class="brand" href="/" aria-label="Sarsa home">
+      <svg width="20" height="20" viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="1" width="6" height="6" rx="1.5" class="b1"/><rect x="9" y="1" width="6" height="6" rx="1.5" class="b2"/><rect x="1" y="9" width="6" height="6" rx="1.5" class="b2"/><rect x="9" y="9" width="6" height="6" rx="1.5" class="b3"/></svg>
+      <span>Sarsa</span>
+    </a>
+    <nav class="nav" aria-label="Main">
+      <a href="/" >Profile</a>
+      <a href="/skills" aria-current="page">Skills</a>
+      <a href="/goals" >Goals</a>
+      <a href="/inbox" >Inbox <span class="count">2</span></a>
+      <a href="/graph" >Graph</a>
+      <a href="/reviews" >Reviews</a>
+    </nav>
+    <div class="top-actions">
+      <button class="btn btn-primary" type="button" data-open-log>+ Log <kbd>L</kbd></button>
+      <form method="post" action="/sync" data-busy="Syncing…" class="sync-form"><input type="hidden" name="next" value="/s/statistics">
+        <button class="iconbtn" aria-label="Sync with GitHub" title="Sync with GitHub (commit, pull, push)"><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 6.5A5.5 5.5 0 0 0 3.2 4.8M2.5 9.5a5.5 5.5 0 0 0 10.3 1.7"/><path d="M3 2v3h3M13 14v-3h-3"/></svg></button></form>
+      <a class="iconbtn" href="/settings" aria-label="Settings" title="Settings"><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4.5h7M12.5 4.5H14M2 11.5h1.5M7 11.5h7"/><circle cx="10.8" cy="4.5" r="1.7"/><circle cx="5.2" cy="11.5" r="1.7"/></svg></a>
+      <button class="iconbtn" type="button" data-theme-toggle aria-label="Switch light or dark theme" title="Theme"><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="3"/><path d="M8 1v1.6M8 13.4V15M1 8h1.6M13.4 8H15M3 3l1.1 1.1M11.9 11.9 13 13M3 13l1.1-1.1M11.9 4.1 13 3"/></svg></button>
+    </div>
+  </div>
+</header>
+
+
+<main id="main" class="wrap">
+
+
+<div class="skill-head">
+  <p class="crumbs small"><a href="/skills">Skills</a> /</p>
+  <div class="page-head">
+    <h1><i class="dot dot-lg" style="background:#6f74e0"></i>Statistics <span class="badge">beginner</span></h1>
+    <div class="head-actions">
+      <form method="post" action="/s/statistics/pin"><input type="hidden" name="next" value="/s/statistics?tab=workspace">
+        <button class="btn" type="submit" aria-pressed="true"><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 1.8 14.2 6.5l-2.4.6-2.6 2.6.2 3.3-1.4 1.4-2.3-3.7-3.2 3.2M4.4 8.6l2.6-2.6.6-2.4"/></svg> Pinned</button></form>
+      <a class="btn" href="/graph?skill=statistics"><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="4" cy="4.5" r="1.8"/><circle cx="12" cy="3.5" r="1.8"/><circle cx="8.5" cy="12" r="2.2"/><path d="M5.6 5.4 7.4 10.1M10.6 4.6 9.2 9.9M5.8 4.3l4.4-.6"/></svg> Graph</a>
+      <button class="btn btn-primary" type="button" data-open-log>+ Log</button>
+    </div>
+  </div>
+  <p class="goal">Read papers and run my own analyses</p>
+  <p class="toward small"><span class="muted">Toward</span><a class="gchip" href="/g/data-analyst">Data analyst</a></p>
+  <nav class="tabs" aria-label="Skill sections">
+    
+    <a href="/s/statistics?tab=overview" >Overview</a>
+    
+    <a href="/s/statistics?tab=workspace" aria-current="page">Workspace</a>
+    
+    <a href="/s/statistics?tab=curriculum" >Curriculum <span class="count">2/5</span></a>
+    
+    <a href="/s/statistics?tab=projects" >Projects <span class="count">1</span></a>
+    
+    <a href="/s/statistics?tab=activity" >Activity</a>
+    
+    <a href="/s/statistics?tab=insights" >Insights</a>
+    
+    <a href="/s/statistics?tab=evaluate" >Evaluate</a>
+    
+    <a href="/s/statistics?tab=settings" >Settings</a>
+    
+  </nav>
+</div>
+
+
+
+
+
+
+<div class="ws-tools">
+  
+  <section class="tool-tile">
+    <div class="tool-mark art" style="--c: #6f74e0" aria-hidden="true"><svg class="ico" width="18" height="18" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3.5h4a2 2 0 0 1 2 2V13a1.5 1.5 0 0 0-1.5-1.5H2zM14 3.5h-4a2 2 0 0 0-2 2V13a1.5 1.5 0 0 1 1.5-1.5H14z"/></svg></div>
+    <h2>Kulo</h2>
+    <p class="muted small">Read, highlight and annotate PDFs. Pages you read count here.</p>
+    
+    <form method="post" action="/s/statistics/open"><input type="hidden" name="tool" value="kulo"><button class="btn btn-sm">Open Kulo</button></form>
+    
+  </section>
+  <section class="tool-tile">
+    <div class="tool-mark art" style="--c: #e0849f" aria-hidden="true"><svg class="ico" width="18" height="18" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M11 2.5 13.5 5 6 12.5H3.5V10zM2 14h12"/></svg></div>
+    <h2>Hain</h2>
+    <p class="muted small">Write papers; cite and check sources. Words you add count here.</p>
+    <form method="post" action="/s/statistics/open"><input type="hidden" name="tool" value="hain"><button class="btn btn-sm">Open Hain</button></form>
+    
+  </section>
+  <section class="tool-tile">
+    <div class="tool-mark art" style="--c: #4fa3d9" aria-hidden="true"><svg class="ico" width="18" height="18" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 1.8 9.4 6.6 14.2 8 9.4 9.4 8 14.2 6.6 9.4 1.8 8l4.8-1.4z"/></svg></div>
+    <h2>Gisa</h2>
+    <p class="muted small">Turn a PDF into a source note with an AI summary. Notes go to this skill's <code title="C:\Users\gabri\AppData\Local\Temp\[..]\cwd\fixture\home\skills\statistics\notes">notes/</code>, tagged <code>statistics</code>.</p>
+    <p class="small muted">Pick a PDF below and press <b>Analyse</b>.</p>
+  </section>
+</div>
+
+
+
+<form method="post" action="/s/statistics/upload" enctype="multipart/form-data" class="drop" data-drop>
+  <input type="file" name="files" multiple accept=".pdf,.epub,.xps,.oxps,.cbz,.docx,.md,.markdown,.txt" id="ws-files" data-autoupload>
+  <label for="ws-files"><b>Add files</b> <span class="muted">drop PDFs and drafts here, or click to choose. PDFs go to this skill's <code>files/</code> folder, documents to <code>writing/</code>.</span></label>
+</form>
+
+
+
+
+<section class="box ws-group">
+  <div class="sec-head"><p class="label">To read <span class="count">0</span></p>
+    <span class="sec-side"><span class="small muted">PDFs and books</span>
+    </span></div>
+  
+  <p class="muted small">Add PDFs above, or add a folder of papers in Settings.</p>
+  
+</section>
+
+
+<section class="box ws-group">
+  <div class="sec-head"><p class="label">Writing <span class="count">1</span></p>
+    <span class="sec-side"><span class="small muted">Drafts, and pages you link in Obsidian</span>
+    <button class="add-btn" type="button" data-open="#new-page" aria-label="New page in Statistics" title="New page"><svg class="ico" width="18" height="18" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v10M3 8h10"/></svg></button></span></div>
+  
+  <ul class="files">
+    
+    <li>
+      <svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M11 2.5 13.5 5 6 12.5H3.5V10zM2 14h12"/></svg>
+      <div class="f-main"><span class="f-name">essay.md</span><span class="f-where small muted" title="C:\Users\gabri\AppData\Local\Temp\[..]\cwd\fixture\home\skills\statistics\writing">writing/</span></div>
+      <span class="small muted num f-date">changed today</span>
+      <div class="f-actions">
+        
+          <a class="btn btn-sm" href="obsidian://open?path=C%3A%5CUsers%5Cgabri%5CAppData%5CLocal%5CTemp%5C[..]%5Ccwd%5Cfixture%5Chome%5Cskills%5Cstatistics%5Cwriting%5Cessay.md">Obsidian</a>
+          <form method="post" action="/s/statistics/open"><input type="hidden" name="tool" value="hain"><input type="hidden" name="file" value="C:\Users\gabri\AppData\Local\Temp\[..]\cwd\fixture\home\skills\statistics\writing\essay.md"><button class="btn btn-sm">Write</button></form>
+        
+      </div>
+    </li>
+    
+  </ul>
+  
+  
+</section>
+
+
+<section class="box ws-group">
+  <div class="sec-head"><p class="label">Source notes <span class="count">1</span></p>
+    <span class="sec-side"><span class="small muted">From Kulo, Gisa and Obsidian</span>
+    </span></div>
+  
+  <ul class="files">
+    
+    <li>
+      <svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 1.8h5l3.5 3.5v8.9H4z"/><path d="M9 1.8v3.5h3.5M6 8.5h4.5M6 11h4.5"/></svg>
+      <div class="f-main"><span class="f-name">openintro.md</span><span class="f-where small muted" title="C:\Users\gabri\AppData\Local\Temp\[..]\cwd\fixture\home\Sources">~/AppData/Local/Temp/[..]/cwd/fixture/home/Sources</span></div>
+      <span class="small muted num f-date">changed today</span>
+      <div class="f-actions">
+        
+          <a class="btn btn-sm" href="obsidian://open?path=C%3A%5CUsers%5Cgabri%5CAppData%5CLocal%5CTemp%5C[..]%5Ccwd%5Cfixture%5Chome%5CSources%5Copenintro.md">Obsidian</a>
+          <form method="post" action="/s/statistics/open"><input type="hidden" name="tool" value="hain"><input type="hidden" name="file" value="C:\Users\gabri\AppData\Local\Temp\[..]\cwd\fixture\home\Sources\openintro.md"><button class="btn btn-sm">Hain</button></form>
+        
+      </div>
+    </li>
+    
+  </ul>
+  
+  
+</section>
+
+<p class="small muted">New files and notes go to <code title="C:\Users\gabri\AppData\Local\Temp\[..]\cwd\fixture\home\skills\statistics">C:\Users\gabri\AppData\Local\Temp\[..]\cwd\fixture\home\skills\statistics</code>. Files also come from the folders in its <a href="/s/statistics?tab=settings">Settings</a>. Hain saves drafts as <code>.md</code>; switch on <b>File → Also save a .docx copy</b> for Word.</p>
+
+<dialog id="new-page" aria-labelledby="new-page-title">
+  <form method="post" action="/s/statistics/new-doc" class="stack">
+    <h2 id="new-page-title">New page</h2>
+    <p class="small muted">Saved in <code title="C:\Users\gabri\AppData\Local\Temp\[..]\cwd\fixture\home\skills\statistics\writing">writing/</code> and linked to <code>[[Statistics]]</code>, so it's part of this skill in Obsidian too.</p>
+    <label>Title <input name="title" required maxlength="120" placeholder="e.g. Week 1 notes, Literature review"></label>
+    <div class="row-end">
+      <button class="btn" type="button" data-close>Cancel</button>
+      <button class="btn" name="open" value="hain">Write in Hain</button>
+      <button class="btn btn-primary" name="open" value="obsidian">Open in Obsidian</button>
+    </div>
+  </form>
+</dialog>
+
+
+
+</main>
+
+
+<dialog id="log-dialog" aria-labelledby="log-title">
+  <form method="post" action="/log" class="log-form">
+    <input type="hidden" name="next" value="/s/statistics?tab=workspace">
+    <h2 id="log-title">Log study time</h2>
+    <label>Skill
+      <select name="skill" data-skill-select required>
+        <option value="linux" >Linux</option><option value="statistics" selected>Statistics</option>
+      </select>
+    </label>
+    <fieldset class="chips">
+      <legend>Minutes</legend>
+      <label class="chip-r"><input type="radio" name="minutes" value="15" ><span>15</span></label><label class="chip-r"><input type="radio" name="minutes" value="25" checked><span>25</span></label><label class="chip-r"><input type="radio" name="minutes" value="45" ><span>45</span></label><label class="chip-r"><input type="radio" name="minutes" value="60" ><span>60</span></label><label class="chip-r"><input type="radio" name="minutes" value="90" ><span>90</span></label>
+      <label class="chip-r chip-other"><span class="sr">Other</span><input type="number" min="1" max="720" name="minutes_other" placeholder="other" data-minutes-other aria-label="Other minutes"></label>
+    </fieldset>
+    <label><span>Lesson <span class="muted">(optional)</span></span>
+      <select name="lesson" data-lesson-select><option value="">None</option></select>
+    </label>
+    <label class="check"><input type="checkbox" name="finished"> I finished this lesson</label>
+    <label>What did you do?
+      <input name="note" maxlength="300" placeholder="e.g. chapter 3 exercises" autocomplete="off">
+    </label>
+    <div class="row-end">
+      <button class="btn" type="button" data-close>Cancel</button>
+      <button class="btn btn-primary" type="submit">Log it</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="session" class="session" aria-labelledby="session-title" data-state="run">
+  <div class="session-in">
+    <p class="label" data-s-skill>Guided session</p>
+    <h2 id="session-title" data-s-title>Focus</h2>
+    <div class="session-run">
+      <svg class="timer" viewBox="0 0 230 230" role="timer" aria-live="off">
+        <circle class="track" cx="115" cy="115" r="104"/>
+        <circle class="prog" cx="115" cy="115" r="104" pathLength="1000" stroke-dasharray="1000" stroke-dashoffset="1000" data-s-ring/>
+        <text class="time" x="115" y="124" data-s-time>00:00</text>
+        <text class="of" x="115" y="150" data-s-of>of 25 min</text>
+      </svg>
+      <div class="session-actions">
+        <button class="btn btn-ghost" type="button" data-s-toggle>Pause</button>
+        <button class="btn btn-light" type="button" data-s-finish>Finish</button>
+        <button class="btn btn-ghost" type="button" data-s-cancel>Cancel</button>
+      </div>
+    </div>
+    <form method="post" action="/log" class="session-done" data-s-form>
+      <p data-s-summary>You studied 25 minutes.</p>
+      <input type="hidden" name="skill" data-s-skill-input>
+      <input type="hidden" name="lesson" data-s-lesson-input>
+      <input type="hidden" name="minutes_other" data-s-minutes-input>
+      <input type="hidden" name="note" value="Guided session">
+      <input type="hidden" name="next" value="/s/statistics?tab=workspace">
+      <div class="session-actions">
+        <button class="btn btn-light" name="finished" value="on" data-s-done-btn>Log &amp; mark lesson done</button>
+        <button class="btn btn-ghost">Log time only</button>
+        <button class="btn btn-ghost" type="button" data-s-cancel>Discard</button>
+      </div>
+    </form>
+  </div>
+</dialog>
+<script id="lessons-data" type="application/json">{"linux": [{"id": "l-bb0001", "module": "Getting started", "title": "Write down why you\u0027re learning this"}, {"id": "l-bb0002", "module": "Getting started", "title": "Linux Survival: navigation"}], "statistics": [{"id": "l-aa0003", "module": "Foundations", "title": "Distributions"}, {"id": "l-aa0004", "module": "Inference", "title": "Hypothesis tests"}, {"id": "l-aa0005", "module": "Inference", "title": "Confidence intervals"}]}</script>
+
+<div id="tip" class="tip" role="tooltip" hidden></div>
+<script src="/static/sarsa.js"></script>
+</body>
+</html>

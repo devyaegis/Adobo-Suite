@@ -1,0 +1,15 @@
+[request]
+method = "POST"
+path = "/inbox/assign"
+body = "skill=statistics&id=e000004&id=e000007"
+
+[request.headers]
+Content-Type = "application/x-www-form-urlencoded"
+
+[response]
+status = 302
+optional_headers = []
+
+[response.headers]
+content-type = "text/html; charset=utf-8"
+location = "/inbox"

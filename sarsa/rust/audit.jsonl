@@ -1,0 +1,2 @@
+{"time":"2026-12-09T01:26:32Z","command":"app wire","change":"wire","unit":"sarsa-web","crate_dir":"rust/web","skipped_gate":true,"routes":["GET /"],"version":"5.2.0","commit":"7f47bc2b4f6f4c6c108a00891c35d3958d6102e7"}
+{"time":"2026-12-09T01:29:22Z","command":"app wire","change":"wire","unit":"sarsa-web","crate_dir":"rust/web","skipped_gate":true,"routes":["*"],"version":"5.2.0","commit":"7f47bc2b4f6f4c6c108a00891c35d3958d6102e7"}

@@ -1,0 +1,15 @@
+[request]
+method = "POST"
+path = "/s/statistics/lesson/l-aa0004"
+body = "done=1"
+
+[request.headers]
+Content-Type = "application/x-www-form-urlencoded"
+
+[response]
+status = 302
+optional_headers = []
+
+[response.headers]
+content-type = "text/html; charset=utf-8"
+location = "/s/statistics?tab=curriculum"

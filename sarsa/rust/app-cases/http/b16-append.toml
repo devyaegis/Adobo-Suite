@@ -1,0 +1,15 @@
+[request]
+method = "POST"
+path = "/s/linux/curriculum"
+body = "mode=append&text=%23+x%0A%23%23+Shell%0A-+%5B+%5D+Pipes+and+redirects+%28~25m%29%0A"
+
+[request.headers]
+Content-Type = "application/x-www-form-urlencoded"
+
+[response]
+status = 302
+optional_headers = []
+
+[response.headers]
+content-type = "text/html; charset=utf-8"
+location = "/s/linux?tab=curriculum"

@@ -1,0 +1,140 @@
+[[waive]]
+adr = "ADR-009"
+date = "2026-12-09"
+reason = "These routes launch Kulo, Hain or Gisa on this computer every time they are recorded or replayed. Their allow-list and messages were checked line by line against server.py."
+items = ["route:sarsa/server.py#POST /s/<slug>/analyse", "route:sarsa/server.py#POST /s/<slug>/open"]
+
+[[waive]]
+adr = "ADR-010"
+date = "2026-12-09"
+reason = "A 2xx answer needs a saved quiz in the fixture, and adding one changes the fixture and with it 82 recordings (the skill page lists quizzes). The page was checked by hand against Flask."
+items = ["route:sarsa/server.py#GET /s/<slug>/quiz/<name>"]
+
+[[waive]]
+adr = "ADR-011"
+date = "2026-12-09"
+reason = "These need a live website to answer: an HTTP error status, a Reddit thread, a page with almost no text. Checked live against Python: same messages for a 404 and an unreachable host."
+pattern = 'error:sarsa/linkread.py#_get:raise LinkError(f"The site*, error:sarsa/linkread.py#_reddit:*, error:sarsa/linkread.py#fetch:raise LinkError("That page had*'
+items = ['error:sarsa/linkread.py#_get:raise LinkError(f"The site answered with an error ({e.code})', """error:sarsa/linkread.py#_reddit:raise LinkError("Couldn't read that Reddit thread. Paste its""", 'error:sarsa/linkread.py#fetch:raise LinkError("That page had almost no text Sarsa could re']
+
+[[waive]]
+adr = "ADR-012"
+date = "2026-12-09"
+reason = "These need yt-dlp and a live video site; yt-dlp is not installed on the recording machine."
+pattern = "error:sarsa/videoread.py#fetch:*"
+items = ["""error:sarsa/videoread.py#fetch:raise VideoError("Couldn't read that video. Check the link, """, 'error:sarsa/videoread.py#fetch:raise VideoError("Reading videos needs yt-dlp. Install it wi', 'error:sarsa/videoread.py#fetch:raise VideoError("That video has no captions and nothing muc', 'error:sarsa/videoread.py#fetch:raise VideoError("That video needs you to be signed in. In S']
+
+[[waive]]
+adr = "ADR-013"
+date = "2026-12-09"
+reason = "These need a running Ollama that returns unusable output; the recordings run with Gisa off. The messages were checked against ai.py."
+pattern = "error:sarsa/ai.py#clean_curriculum:*, error:sarsa/ai.py#make_quiz:*, error:sarsa/ai.py#grade_quiz:*, error:sarsa/ai.py#plan_from_page:*"
+items = ["""error:sarsa/ai.py#clean_curriculum:raise AIError("Gisa's draft had no lessons in it. Try again,""", """error:sarsa/ai.py#grade_quiz:raise AIError("Gisa couldn't grade this attempt. Your answer""", """error:sarsa/ai.py#make_quiz:raise AIError("Gisa couldn't write a quiz this time. Try aga""", """error:sarsa/ai.py#plan_from_page:raise AIError("Gisa couldn't read a plan out of that page. T"""]
+
+[[waive]]
+adr = "ADR-014"
+date = "2026-12-09"
+reason = "It needs a broken git repository linked to a skill; the message is kept and shown on skill pages as in Python."
+pattern = "error:sarsa/gitsrc.py#local_commits:*"
+items = ['error:sarsa/gitsrc.py#local_commits:raise RuntimeError(r.stderr.strip() or "git log failed")']
+
+[[waive]]
+adr = "ADR-015"
+date = "2026-12-09"
+reason = "Reached only through the /open and /analyse routes, which launch desktop apps (waived above)."
+pattern = "error:sarsa/tools.py#analyse:*, error:sarsa/tools.py#open_in:*"
+items = ["""error:sarsa/tools.py#analyse:raise RuntimeError("Gisa isn't installed next to Sarsa.")""", """error:sarsa/tools.py#open_in:raise RuntimeError(f"{tool.label} isn't installed next to Sa"""]
+
+[[waive]]
+adr = "ADR-016"
+date = "2026-12-09"
+reason = "No Sarsa route reaches it: it is Gisa's PDF path, which runs as Gisa's own program."
+pattern = "error:sarsa/sourcenote.py#_pdf_lib:*"
+items = ["""error:sarsa/sourcenote.py#_pdf_lib:raise ImportError("Dahon, the Adobo Suite's PDF engine, isn'"""]
+
+[[waive]]
+adr = "ADR-017"
+date = "2026-12-09"
+reason = "They matter only when SARSA_HOME is unset (the old home name ISIP_HOME, and ~). Ported in core/activity.rs and py::expanduser, which follows ntpath and posixpath."
+items = ["env:HOME", "env:ISIP_HOME", "env:USERPROFILE"]
+
+[[waive]]
+adr = "ADR-018"
+date = "2026-12-09"
+reason = "Read in ai.rs, gitsrc.rs and workspace.rs exactly as in Python; recording them needs Ollama, GitHub or the other Adobo apps."
+items = ["env:ADOBO_ROOT", "env:GITHUB_TOKEN", "env:SARSA_MODEL"]
+
+[[waive]]
+adr = "ADR-019"
+date = "2026-12-09"
+reason = "Tool lookup and temporary folders for video import, which needs yt-dlp (not installed on the recording machine)."
+items = ["env:PATH", "env:PATHEXT", "env:ProgramFiles", "env:SARSA_WHISPER_MODEL", "env:TEMP", "env:TMP", "env:TMPDIR"]
+
+[[waive]]
+adr = "ADR-020"
+date = "2026-12-09"
+reason = "Builds the recording fixture; not part of Sarsa."
+pattern = "export:fixture/make_home.py#*"
+items = ["export:fixture/make_home.py#HERE", "export:fixture/make_home.py#HOME", "export:fixture/make_home.py#e", "export:fixture/make_home.py#events", "export:fixture/make_home.py#lines", "export:fixture/make_home.py#p", "export:fixture/make_home.py#skill", "export:fixture/make_home.py#write"]
+
+[[waive]]
+adr = "ADR-021"
+date = "2026-12-09"
+reason = "Route handlers and their helpers: their behaviour reaches users only as HTTP responses, which are recorded or bound."
+pattern = "export:sarsa/server.py#*"
+items = ["export:sarsa/server.py#APP_NAMES", "export:sarsa/server.py#BAD_NAME", "export:sarsa/server.py#DIAL", "export:sarsa/server.py#HERE", "export:sarsa/server.py#IDLE_EXIT", "export:sarsa/server.py#LAST_SEEN", "export:sarsa/server.py#MOODS", "export:sarsa/server.py#READ_KEEP_S", "export:sarsa/server.py#SKIP_DIRS", "export:sarsa/server.py#State", "export:sarsa/server.py#State.by_slug", "export:sarsa/server.py#State.cfg", "export:sarsa/server.py#State.checkins", "export:sarsa/server.py#State.events", "export:sarsa/server.py#State.git_errors", "export:sarsa/server.py#State.skills", "export:sarsa/server.py#State.today", "export:sarsa/server.py#TABS", "export:sarsa/server.py#TRACK_WEEKS", "export:sarsa/server.py#ago", "export:sarsa/server.py#alive", "export:sarsa/server.py#app", "export:sarsa/server.py#archive", "export:sarsa/server.py#back", "export:sarsa/server.py#base", "export:sarsa/server.py#checkin", "export:sarsa/server.py#checkins_from", "export:sarsa/server.py#common", "export:sarsa/server.py#curriculum_draft", "export:sarsa/server.py#curriculum_edit", "export:sarsa/server.py#curriculum_save", "export:sarsa/server.py#describe", "export:sarsa/server.py#fmt_minutes", "export:sarsa/server.py#fmt_num", "export:sarsa/server.py#get_goal", "export:sarsa/server.py#get_skill", "export:sarsa/server.py#gisa_notes_dir", "export:sarsa/server.py#goal_edit", "export:sarsa/server.py#goal_new", "export:sarsa/server.py#goal_page", "export:sarsa/server.py#goal_view", "export:sarsa/server.py#goals_page", "export:sarsa/server.py#graph_json", "export:sarsa/server.py#graph_page", "export:sarsa/server.py#grid_for", "export:sarsa/server.py#guided", "export:sarsa/server.py#import_link", "export:sarsa/server.py#import_save", "export:sarsa/server.py#inbox", "export:sarsa/server.py#inbox_assign", "export:sarsa/server.py#last_active", "export:sarsa/server.py#lesson_context", "export:sarsa/server.py#linked", "export:sarsa/server.py#load", "export:sarsa/server.py#log", "export:sarsa/server.py#mastery", "export:sarsa/server.py#module_time", "export:sarsa/server.py#mood_stats", "export:sarsa/server.py#new_skill", "export:sarsa/server.py#next_up", "export:sarsa/server.py#not_found", "export:sarsa/server.py#pin", "export:sarsa/server.py#profile", "export:sarsa/server.py#progress", "export:sarsa/server.py#project_edit", "export:sarsa/server.py#quiz_attempt", "export:sarsa/server.py#quiz_grade", "export:sarsa/server.py#quiz_start", "export:sarsa/server.py#record", "export:sarsa/server.py#render_md", "export:sarsa/server.py#review_page", "export:sarsa/server.py#review_write", "export:sarsa/server.py#reviews", "export:sarsa/server.py#same_origin_only", "export:sarsa/server.py#save_attempt", "export:sarsa/server.py#settings", "export:sarsa/server.py#share_bars", "export:sarsa/server.py#skill_page", "export:sarsa/server.py#skill_rows", "export:sarsa/server.py#skill_settings", "export:sarsa/server.py#skills_page", "export:sarsa/server.py#source_titles", "export:sarsa/server.py#summarize", "export:sarsa/server.py#sync_now", "export:sarsa/server.py#sync_repos", "export:sarsa/server.py#today", "export:sarsa/server.py#toggle_lesson", "export:sarsa/server.py#tool_env", "export:sarsa/server.py#totals", "export:sarsa/server.py#tracker", "export:sarsa/server.py#undo", "export:sarsa/server.py#user_name", "export:sarsa/server.py#week_name", "export:sarsa/server.py#week_stats", "export:sarsa/server.py#workspace", "export:sarsa/server.py#ws_analyse", "export:sarsa/server.py#ws_new_doc", "export:sarsa/server.py#ws_open", "export:sarsa/server.py#ws_upload"]
+
+[[waive]]
+adr = "ADR-022"
+date = "2026-12-09"
+reason = "Ported in rust/core; reached only through the routes, which compare every page byte for byte."
+pattern = "export:sarsa/store.py#*, export:sarsa/goals.py#*, export:sarsa/contrib.py#*, export:sarsa/activity.py#*, export:sarsa/graph.py#*, export:sarsa/vault.py#*"
+items = ["export:sarsa/activity.py#KINDS", "export:sarsa/activity.py#META_KINDS", "export:sarsa/activity.py#host", "export:sarsa/activity.py#isip_home", "export:sarsa/activity.py#now", "export:sarsa/activity.py#pointer_file", "export:sarsa/activity.py#read_events", "export:sarsa/activity.py#record", "export:sarsa/activity.py#sarsa_home", "export:sarsa/contrib.py#Attributor.skill_for", "export:sarsa/contrib.py#Cell", "export:sarsa/contrib.py#Cell.count", "export:sarsa/contrib.py#Cell.date", "export:sarsa/contrib.py#Cell.inside", "export:sarsa/contrib.py#Cell.level", "export:sarsa/contrib.py#Cell.value", "export:sarsa/contrib.py#INBOX", "export:sarsa/contrib.py#KIND_LABEL", "export:sarsa/contrib.py#counts_by_day", "export:sarsa/contrib.py#daily", "export:sarsa/contrib.py#day_of", "export:sarsa/contrib.py#effective", "export:sarsa/contrib.py#level", "export:sarsa/contrib.py#path_matches", "export:sarsa/contrib.py#quartiles", "export:sarsa/contrib.py#score", "export:sarsa/contrib.py#share", "export:sarsa/contrib.py#streaks", "export:sarsa/contrib.py#thresholds", "export:sarsa/contrib.py#weekly", "export:sarsa/contrib.py#year_grid", "export:sarsa/goals.py#Goal", "export:sarsa/goals.py#Goal.body", "export:sarsa/goals.py#Goal.created", "export:sarsa/goals.py#Goal.skills", "export:sarsa/goals.py#Goal.slug", "export:sarsa/goals.py#Goal.title", "export:sarsa/goals.py#Project", "export:sarsa/goals.py#Project.body", "export:sarsa/goals.py#Project.created", "export:sarsa/goals.py#Project.link", "export:sarsa/goals.py#Project.skill", "export:sarsa/goals.py#Project.slug", "export:sarsa/goals.py#Project.status", "export:sarsa/goals.py#Project.title", "export:sarsa/goals.py#Project.uses", "export:sarsa/goals.py#STATUSES", "export:sarsa/goals.py#add_skills", "export:sarsa/goals.py#create_goal", "export:sarsa/goals.py#create_project", "export:sarsa/goals.py#delete_project", "export:sarsa/goals.py#find_goal", "export:sarsa/goals.py#goals", "export:sarsa/goals.py#goals_dir", "export:sarsa/goals.py#goals_for", "export:sarsa/goals.py#load_goal", "export:sarsa/goals.py#load_project", "export:sarsa/goals.py#mark_started", "export:sarsa/goals.py#projects", "export:sarsa/goals.py#projects_using", "export:sarsa/goals.py#remove_skill", "export:sarsa/goals.py#resolve", "export:sarsa/goals.py#save_goal", "export:sarsa/goals.py#save_project", "export:sarsa/graph.py#build", "export:sarsa/store.py#LESSON", "export:sarsa/store.py#LESSON_ID", "export:sarsa/store.py#LEVELS", "export:sarsa/store.py#Lesson", "export:sarsa/store.py#Lesson.done", "export:sarsa/store.py#Lesson.id", "export:sarsa/store.py#Lesson.line", "export:sarsa/store.py#Lesson.minutes", "export:sarsa/store.py#Lesson.module", "export:sarsa/store.py#Lesson.title", "export:sarsa/store.py#MINUTES", "export:sarsa/store.py#Module", "export:sarsa/store.py#Module.lessons", "export:sarsa/store.py#Module.title", "export:sarsa/store.py#PALETTE", "export:sarsa/store.py#Skill", "export:sarsa/store.py#Skill.body", "export:sarsa/store.py#Skill.color", "export:sarsa/store.py#Skill.created", "export:sarsa/store.py#Skill.goal", "export:sarsa/store.py#Skill.level", "export:sarsa/store.py#Skill.paths", "export:sarsa/store.py#Skill.pinned", "export:sarsa/store.py#Skill.repos", "export:sarsa/store.py#Skill.slug", "export:sarsa/store.py#Skill.tags", "export:sarsa/store.py#Skill.title", "export:sarsa/store.py#add_lesson", "export:sarsa/store.py#add_module", "export:sarsa/store.py#archive_skill", "export:sarsa/store.py#base_dir", "export:sarsa/store.py#create_skill", "export:sarsa/store.py#curriculum", "export:sarsa/store.py#delete_lesson", "export:sarsa/store.py#delete_module", "export:sarsa/store.py#edit_lesson", "export:sarsa/store.py#ensure_dirs", "export:sarsa/store.py#ensure_home", "export:sarsa/store.py#ensure_ids", "export:sarsa/store.py#find_lesson", "export:sarsa/store.py#folder_of", "export:sarsa/store.py#home", "export:sarsa/store.py#load_skill", "export:sarsa/store.py#move_lesson", "export:sarsa/store.py#parse_curriculum", "export:sarsa/store.py#read_curriculum", "export:sarsa/store.py#rename_module", "export:sarsa/store.py#resolve_dir", "export:sarsa/store.py#save_curriculum", "export:sarsa/store.py#save_curriculum_text", "export:sarsa/store.py#save_settings", "export:sarsa/store.py#save_skill", "export:sarsa/store.py#set_lesson", "export:sarsa/store.py#settings", "export:sarsa/store.py#skills", "export:sarsa/store.py#slugify", "export:sarsa/store.py#strip_ids", "export:sarsa/vault.py#HUB", "export:sarsa/vault.py#LINK", "export:sarsa/vault.py#SKIP", "export:sarsa/vault.py#forget", "export:sarsa/vault.py#index", "export:sarsa/vault.py#linked_pages", "export:sarsa/vault.py#vault_of"]
+
+[[waive]]
+adr = "ADR-023"
+date = "2026-12-09"
+reason = "Ported in rust/web; the paths that need Ollama, GitHub or the other apps are covered by the error-path decisions."
+pattern = "export:sarsa/ai.py#*, export:sarsa/gitsrc.py#*, export:sarsa/sync.py#*, export:sarsa/tools.py#*"
+items = ["export:sarsa/ai.py#AIError", "export:sarsa/ai.py#HOST", "export:sarsa/ai.py#MODEL", "export:sarsa/ai.py#PLAN_CTX", "export:sarsa/ai.py#TEACHER", "export:sarsa/ai.py#chat", "export:sarsa/ai.py#clean_curriculum", "export:sarsa/ai.py#describe_error", "export:sarsa/ai.py#draft_curriculum", "export:sarsa/ai.py#grade_quiz", "export:sarsa/ai.py#make_quiz", "export:sarsa/ai.py#plan_from_page", "export:sarsa/ai.py#warm", "export:sarsa/ai.py#weekly_review", "export:sarsa/gitsrc.py#SEP", "export:sarsa/gitsrc.py#TTL", "export:sarsa/gitsrc.py#commit_events", "export:sarsa/gitsrc.py#commits_for", "export:sarsa/gitsrc.py#git_email", "export:sarsa/gitsrc.py#github_commits", "export:sarsa/gitsrc.py#local_commits", "export:sarsa/gitsrc.py#parse_log", "export:sarsa/sync.py#last", "export:sarsa/sync.py#remember", "export:sarsa/sync.py#repo_of", "export:sarsa/sync.py#status", "export:sarsa/sync.py#sync", "export:sarsa/tools.py#JOBS", "export:sarsa/tools.py#Job.id", "export:sarsa/tools.py#Job.log", "export:sarsa/tools.py#Job.pdf", "export:sarsa/tools.py#Job.proc", "export:sarsa/tools.py#Job.skill", "export:sarsa/tools.py#Job.started", "export:sarsa/tools.py#Job.tail", "export:sarsa/tools.py#READ_EXT", "export:sarsa/tools.py#SARSA_DIR", "export:sarsa/tools.py#TOOLS", "export:sarsa/tools.py#Tool", "export:sarsa/tools.py#Tool.does", "export:sarsa/tools.py#Tool.folder", "export:sarsa/tools.py#Tool.key", "export:sarsa/tools.py#Tool.label", "export:sarsa/tools.py#Tool.python", "export:sarsa/tools.py#WRITE_EXT", "export:sarsa/tools.py#analyse", "export:sarsa/tools.py#find", "export:sarsa/tools.py#jobs_for", "export:sarsa/tools.py#open_in", "export:sarsa/tools.py#open_uri"]
+
+[[waive]]
+adr = "ADR-024"
+date = "2026-12-09"
+reason = "Ported; html_to_text matched Python on 120,000 generated pages, and decoding and html.unescape on 106,000 cases."
+pattern = "export:sarsa/linkread.py#*, export:sarsa/videoread.py#*"
+items = ["export:sarsa/linkread.py#BLOCK", "export:sarsa/linkread.py#LinkError", "export:sarsa/linkread.py#MAX_BYTES", "export:sarsa/linkread.py#SKIP", "export:sarsa/linkread.py#UA", "export:sarsa/linkread.py#fetch", "export:sarsa/linkread.py#html_to_text", "export:sarsa/videoread.py#AUDIO_FMT", "export:sarsa/videoread.py#CALL_TO_ACTION", "export:sarsa/videoread.py#HOSTS", "export:sarsa/videoread.py#MAX_FRAMES", "export:sarsa/videoread.py#MAX_SCREEN_S", "export:sarsa/videoread.py#MAX_TRANSCRIBE_S", "export:sarsa/videoread.py#SCREEN_STEP_S", "export:sarsa/videoread.py#VIDEO_FMT", "export:sarsa/videoread.py#VideoError", "export:sarsa/videoread.py#WHISPER_MODEL", "export:sarsa/videoread.py#fetch", "export:sarsa/videoread.py#is_video"]
+
+[[waive]]
+adr = "ADR-025"
+date = "2026-12-09"
+reason = "The shared source-note library: Sarsa uses only parse_highlights and the front-matter reader (ported); the rest belongs to Kulo and Gisa."
+pattern = "export:sarsa/sourcenote.py#*"
+items = ["export:sarsa/sourcenote.py#ANALYSIS_BLOCK", "export:sarsa/sourcenote.py#BQ_RE", "export:sarsa/sourcenote.py#CR_TYPES", "export:sarsa/sourcenote.py#DOI_RE", "export:sarsa/sourcenote.py#FIELDS", "export:sarsa/sourcenote.py#FM_RE", "export:sarsa/sourcenote.py#FORMAT_VERSION", "export:sarsa/sourcenote.py#HIGHLIGHTS_BLOCK", "export:sarsa/sourcenote.py#HL_RE", "export:sarsa/sourcenote.py#Highlight", "export:sarsa/sourcenote.py#Highlight.color", "export:sarsa/sourcenote.py#Highlight.comment", "export:sarsa/sourcenote.py#Highlight.kind", "export:sarsa/sourcenote.py#Highlight.page", "export:sarsa/sourcenote.py#Highlight.text", "export:sarsa/sourcenote.py#ITEM_TYPES", "export:sarsa/sourcenote.py#KEY_RE", "export:sarsa/sourcenote.py#KIND", "export:sarsa/sourcenote.py#NOTE_RE", "export:sarsa/sourcenote.py#OLD_BLOCK_NAMES", "export:sarsa/sourcenote.py#STOPWORDS", "export:sarsa/sourcenote.py#SourceMeta.authors", "export:sarsa/sourcenote.py#SourceMeta.citekey", "export:sarsa/sourcenote.py#SourceMeta.complete", "export:sarsa/sourcenote.py#SourceMeta.container", "export:sarsa/sourcenote.py#SourceMeta.doi", "export:sarsa/sourcenote.py#SourceMeta.family", "export:sarsa/sourcenote.py#SourceMeta.issue", "export:sarsa/sourcenote.py#SourceMeta.item_type", "export:sarsa/sourcenote.py#SourceMeta.pages", "export:sarsa/sourcenote.py#SourceMeta.pdf", "export:sarsa/sourcenote.py#SourceMeta.publisher", "export:sarsa/sourcenote.py#SourceMeta.title", "export:sarsa/sourcenote.py#SourceMeta.url", "export:sarsa/sourcenote.py#SourceMeta.volume", "export:sarsa/sourcenote.py#SourceMeta.year", "export:sarsa/sourcenote.py#crossref", "export:sarsa/sourcenote.py#find_note_for_pdf", "export:sarsa/sourcenote.py#find_notes", "export:sarsa/sourcenote.py#format_highlights", "export:sarsa/sourcenote.py#get_block", "export:sarsa/sourcenote.py#guess_from_pdf", "export:sarsa/sourcenote.py#make_citekey", "export:sarsa/sourcenote.py#merge", "export:sarsa/sourcenote.py#meta_from_frontmatter", "export:sarsa/sourcenote.py#meta_to_frontmatter", "export:sarsa/sourcenote.py#new_note", "export:sarsa/sourcenote.py#note_filename", "export:sarsa/sourcenote.py#page_labels", "export:sarsa/sourcenote.py#parse_highlights", "export:sarsa/sourcenote.py#pdf_annotations", "export:sarsa/sourcenote.py#read_frontmatter", "export:sarsa/sourcenote.py#read_note", "export:sarsa/sourcenote.py#set_block", "export:sarsa/sourcenote.py#split_frontmatter", "export:sarsa/sourcenote.py#update_frontmatter", "export:sarsa/sourcenote.py#write_note"]
+
+[[waive]]
+adr = "ADR-026"
+date = "2026-12-09"
+reason = "Ported in web/src/launcher.rs (sarsa and sarsaw binaries); the app's cases are HTTP requests, so a command line can't be recorded. Checked side by side: 29/29 commands identical (stdout, stderr, exit code, files), server console output identical, reviewer repros fixed."
+pattern = "export:sarsa/__main__.py#*, error:sarsa/__main__.py#*, error:fixture/serve.py#*"
+items = ['error:fixture/serve.py#(module):sys.exit(main(["serve"]))', "error:sarsa/__main__.py#(module):sys.exit(main())", "export:sarsa/__main__.py#IDLE_EXIT", "export:sarsa/__main__.py#main", "export:sarsa/__main__.py#open_window"]
+
+[[waive]]
+adr = "ADR-027"
+date = "2026-12-09"
+reason = "Ported in web/src/window.rs (wry/tao); a window can't be recorded. Checked on the fixture: renders, saves size and place, screenshot hook writes an image."
+pattern = "export:sarsa/window.py#*"
+items = ["export:sarsa/window.py#APP_ID", "export:sarsa/window.py#ICON", "export:sarsa/window.py#available", "export:sarsa/window.py#run"]
+
+[[waive]]
+adr = "ADR-028"
+date = "2026-12-09"
+reason = "Read only by the launcher and the window, ported and checked side by side as in the launcher and window decisions."
+items = ["env:BROWSER", "env:LOCALAPPDATA", "env:SARSA_IDLE_EXIT", "env:SARSA_NO_BROWSER", "env:SARSA_PORT", "env:SARSA_WINDOW", "env:SARSA_WINDOW_SHOT", "env:XDG_DATA_HOME"]
+
+[[waive]]
+adr = "ADR-029"
+date = "2026-12-09"
+reason = "Python checks for a PDF only after downloading the page, so the case needs a live site serving a PDF; the message was checked against linkread.py."
+pattern = 'error:sarsa/linkread.py#fetch:raise LinkError("That link is a PDF*'
+items = ["""error:sarsa/linkread.py#fetch:raise LinkError("That link is a PDF. Add it to a skill's Wor"""]

@@ -1,0 +1,61 @@
+{
+  "schema": "rust-anything/front-door@1",
+  "name": "serve",
+  "commands": [],
+  "units": [
+    {
+      "name": "sarsa-web",
+      "crate": "sarsa-web",
+      "path": "../web",
+      "commands": [],
+      "routes": [
+        "*"
+      ],
+      "switch": "RUST_ANYTHING_UNIT_SARSA_WEB"
+    }
+  ],
+  "kind": "http",
+  "routes": [
+    "GET /",
+    "GET /skills",
+    "GET /s/statistics",
+    "GET /s/linux",
+    "GET /s/nope",
+    "GET /goals",
+    "GET /g/data-analyst",
+    "GET /g/nope",
+    "GET /graph",
+    "GET /graph.json",
+    "GET /inbox",
+    "GET /reviews",
+    "GET /reviews/2026-W47",
+    "GET /reviews/2020-W01",
+    "GET /settings",
+    "GET /alive",
+    "GET /no/such/page",
+    "GET /static/sarsa.css",
+    "GET /static/sarsa.js",
+    "POST /log",
+    "POST /checkin",
+    "POST /s/statistics/lesson/l-aa0004",
+    "POST /s/statistics/curriculum/edit",
+    "POST /s/linux/curriculum",
+    "POST /s/linux/settings",
+    "POST /s/linux/pin",
+    "POST /skills/new",
+    "POST /goals/new",
+    "POST /g/backend-dev",
+    "GET /g/backend-dev",
+    "POST /s/statistics/projects",
+    "POST /inbox/assign",
+    "POST /undo/e000001",
+    "POST /settings",
+    "POST /s/statistics/new-doc",
+    "POST /s/cafe-nandu-sql/archive",
+    "POST /s/statistics/curriculum/draft",
+    "POST /s/statistics/quiz",
+    "POST /import",
+    "POST /import/save",
+    "POST /reviews"
+  ]
+}

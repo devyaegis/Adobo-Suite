@@ -1,0 +1,87 @@
+{"name": "a01-profile", "method": "GET", "path": "/"}
+{"name": "a02-profile-year", "method": "GET", "path": "/?year=2026"}
+{"name": "a03-profile-day", "method": "GET", "path": "/?day=2026-11-02"}
+{"name": "a04-skills", "method": "GET", "path": "/skills"}
+{"name": "a05-skills-q", "method": "GET", "path": "/skills?q=stat&sort=name"}
+{"name": "a06-skills-tracker", "method": "GET", "path": "/skills?view=tracker&sort=progress"}
+{"name": "a07-skill-overview", "method": "GET", "path": "/s/statistics?tab=overview"}
+{"name": "a07-skill-workspace", "method": "GET", "path": "/s/statistics?tab=workspace"}
+{"name": "a07-skill-curriculum", "method": "GET", "path": "/s/statistics?tab=curriculum"}
+{"name": "a07-skill-projects", "method": "GET", "path": "/s/statistics?tab=projects"}
+{"name": "a07-skill-activity", "method": "GET", "path": "/s/statistics?tab=activity"}
+{"name": "a07-skill-insights", "method": "GET", "path": "/s/statistics?tab=insights"}
+{"name": "a07-skill-evaluate", "method": "GET", "path": "/s/statistics?tab=evaluate"}
+{"name": "a07-skill-settings", "method": "GET", "path": "/s/statistics?tab=settings"}
+{"name": "a07-skill-bogus", "method": "GET", "path": "/s/statistics?tab=bogus"}
+{"name": "a08-skill-linux", "method": "GET", "path": "/s/linux"}
+{"name": "a09-skill-missing", "method": "GET", "path": "/s/nope"}
+{"name": "a10-goals", "method": "GET", "path": "/goals"}
+{"name": "a11-goal", "method": "GET", "path": "/g/data-analyst"}
+{"name": "a12-goal-missing", "method": "GET", "path": "/g/nope"}
+{"name": "a13-graph", "method": "GET", "path": "/graph"}
+{"name": "a14-graph-json", "method": "GET", "path": "/graph.json"}
+{"name": "a15-graph-scope", "method": "GET", "path": "/graph.json?skill=statistics&mode=all&depth=3"}
+{"name": "a16-inbox", "method": "GET", "path": "/inbox"}
+{"name": "a17-reviews", "method": "GET", "path": "/reviews"}
+{"name": "a18-review", "method": "GET", "path": "/reviews/2026-W47"}
+{"name": "a19-review-missing", "method": "GET", "path": "/reviews/2020-W01"}
+{"name": "a20-settings", "method": "GET", "path": "/settings"}
+{"name": "a21-alive", "method": "GET", "path": "/alive"}
+{"name": "a22-missing", "method": "GET", "path": "/no/such/page"}
+{"name": "a23-static-css", "method": "GET", "path": "/static/sarsa.css"}
+{"name": "a24-static-js", "method": "GET", "path": "/static/sarsa.js"}
+{"name": "b01-log", "method": "POST", "path": "/log", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "skill=linux&minutes=25&note=pipes&next=%2Fs%2Flinux"}
+{"name": "b02-log-lesson", "method": "POST", "path": "/log", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "skill=statistics&minutes=&minutes_other=40&lesson=l-aa0003&finished=on"}
+{"name": "b03-log-bad", "method": "POST", "path": "/log", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "skill=nope&minutes=10"}
+{"name": "b04-checkin", "method": "POST", "path": "/checkin", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "mood=5"}
+{"name": "b05-tick", "method": "POST", "path": "/s/statistics/lesson/l-aa0004", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "done=1"}
+{"name": "b06-untick", "method": "POST", "path": "/s/statistics/lesson/l-aa0004", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "done=0"}
+{"name": "b07-after-ticks", "method": "GET", "path": "/s/statistics?tab=curriculum"}
+{"name": "b08-edit-lesson", "method": "POST", "path": "/s/statistics/curriculum/edit", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "action=edit&lesson=l-aa0005&title=Confidence+intervals+in+practice&minutes=40"}
+{"name": "b09-move", "method": "POST", "path": "/s/statistics/curriculum/edit", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "action=up&lesson=l-aa0005"}
+{"name": "b10-add", "method": "POST", "path": "/s/statistics/curriculum/edit", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "action=add&module=Inference&title=p-values&minutes=30"}
+{"name": "b11-add-module", "method": "POST", "path": "/s/statistics/curriculum/edit", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "action=add_module&title=Regression"}
+{"name": "b12-rename-module", "method": "POST", "path": "/s/statistics/curriculum/edit", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "action=rename_module&module=Regression&title=Linear+models"}
+{"name": "b13-bad-edit", "method": "POST", "path": "/s/statistics/curriculum/edit", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "action=delete&lesson=l-zzzz"}
+{"name": "b14-after-edits", "method": "GET", "path": "/s/statistics?tab=curriculum"}
+{"name": "b15-save-text", "method": "POST", "path": "/s/linux/curriculum", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "text=%23+Linux%3A+curriculum%0A%0A%23%23+Getting+started%0A-+%5Bx%5D+Write+down+why+you%27re+learning+this+%28~15m%29%0A-+%5B+%5D+Linux+Survival%3A+navigation+%28~30m%29%0A-+%5B+%5D+Permissions+%28~20m%29%0A"}
+{"name": "b16-append", "method": "POST", "path": "/s/linux/curriculum", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "mode=append&text=%23+x%0A%23%23+Shell%0A-+%5B+%5D+Pipes+and+redirects+%28~25m%29%0A"}
+{"name": "b17-linux-cur", "method": "GET", "path": "/s/linux?tab=curriculum"}
+{"name": "b18-settings", "method": "POST", "path": "/s/linux/settings", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "title=Linux+CLI&goal=Terminal+fluency&level=beginner&tags=linux%2C+%23shell&paths=&repos=&color=%23d46a6a&pinned=on"}
+{"name": "b19-pin", "method": "POST", "path": "/s/linux/pin", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "next=%2Fskills"}
+{"name": "b20-new-skill", "method": "POST", "path": "/skills/new", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "title=Caf%C3%A9+%C3%91and%C3%BA+SQL&goal=Query+data&level=weird&tags="}
+{"name": "b21-new-skill-empty", "method": "POST", "path": "/skills/new", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "title=++"}
+{"name": "b22-skills", "method": "GET", "path": "/skills"}
+{"name": "b23-goal-new", "method": "POST", "path": "/goals/new", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "title=Backend+dev&notes=APIs&skills=Python%3B+SQL%0A-+Docker"}
+{"name": "b24-goal-add", "method": "POST", "path": "/g/backend-dev", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "action=add&skills=Git%2C+linux"}
+{"name": "b25-goal-remove", "method": "POST", "path": "/g/backend-dev", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "action=remove&item=Docker"}
+{"name": "b26-goal-save", "method": "POST", "path": "/g/backend-dev", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "action=save&title=Backend+developer&notes=Build+APIs"}
+{"name": "b27-goal", "method": "GET", "path": "/g/backend-dev"}
+{"name": "b28-goal-start", "method": "POST", "path": "/g/backend-dev", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "action=start&item=Python"}
+{"name": "b29-goals", "method": "GET", "path": "/goals"}
+{"name": "b30-project-add", "method": "POST", "path": "/s/statistics/projects", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "action=add&title=A%2FB+test+write-up&status=idea&link=&uses=linux&uses=nope&uses=statistics&description=Short+report"}
+{"name": "b31-project-status", "method": "POST", "path": "/s/statistics/projects", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "action=status&project=coffee-survey-analysis&status=done"}
+{"name": "b32-project-save", "method": "POST", "path": "/s/statistics/projects", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "action=save&project=a-b-test-write-up&title=A%2FB+test+report&status=active&link=https%3A%2F%2Fx.test&uses=linux&description=Longer"}
+{"name": "b33-projects", "method": "GET", "path": "/s/statistics?tab=projects"}
+{"name": "b34-project-delete", "method": "POST", "path": "/s/statistics/projects", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "action=delete&project=a-b-test-write-up"}
+{"name": "b35-inbox-assign", "method": "POST", "path": "/inbox/assign", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "skill=statistics&id=e000004&id=e000007"}
+{"name": "b36-inbox", "method": "GET", "path": "/inbox"}
+{"name": "b37-undo", "method": "POST", "path": "/undo/e000001", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "next=%2F%2Fevil.example"}
+{"name": "b38-settings-save", "method": "POST", "path": "/settings", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "notes_dirs=Sources%0A&github_user=me&git_email=&video_cookies=Firefox"}
+{"name": "b39-settings", "method": "GET", "path": "/settings"}
+{"name": "b40-new-doc", "method": "POST", "path": "/s/statistics/new-doc", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "title=My%3A+notes%3F&open=none"}
+{"name": "b41-archive", "method": "POST", "path": "/s/cafe-nandu-sql/archive", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": ""}
+{"name": "b42-profile", "method": "GET", "path": "/"}
+{"name": "b43-goal-delete", "method": "POST", "path": "/g/backend-dev", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "action=delete"}
+{"name": "c01-draft", "method": "POST", "path": "/s/statistics/curriculum/draft", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "hours=3"}
+{"name": "c02-quiz", "method": "POST", "path": "/s/statistics/quiz", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "lesson=l-aa0001"}
+{"name": "c03-import-empty", "method": "POST", "path": "/import", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "url=&text="}
+{"name": "c04-import-text", "method": "POST", "path": "/import", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "text=Learn+Rust%3A+ownership%2C+borrowing%2C+lifetimes."}
+{"name": "c05-import-save", "method": "POST", "path": "/import/save", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "title=Rust&goal=&level=new&tags=&curriculum=%23%23+Basics%0A-+%5B+%5D+Ownership+%28~30m%29%0A&url=https%3A%2F%2Fdoc.rust-lang.org%2Fbook%2F&goal_choice=data-analyst&key_skill=Cargo"}
+{"name": "c06-review", "method": "POST", "path": "/reviews", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": ""}
+{"name": "x01-foreign-origin", "method": "POST", "path": "/checkin", "headers": {"Content-Type": "application/x-www-form-urlencoded", "Origin": "https://evil.example"}, "body": "mood=3"}
+{"name": "c07-quiz-grade", "method": "POST", "path": "/s/statistics/quiz/grade", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "questions=%5B%22What+is+a+mean%3F%22%2C+%22What+is+a+median%3F%22%5D&a0=The+average&a1=&lesson=&module=&topic=Statistics"}
+{"name": "c08-upload", "method": "POST", "path": "/s/statistics/upload", "headers": {"Content-Type": "multipart/form-data; boundary=sarsaBoundary7"}, "body": "--sarsaBoundary7\r\nContent-Disposition: form-data; name=\"files\"; filename=\"Reading notes.md\"\r\nContent-Type: text/markdown\r\n\r\n# Reading notes\n\nMean, median, mode.\n\r\n--sarsaBoundary7\r\nContent-Disposition: form-data; name=\"files\"; filename=\"photo.png\"\r\nContent-Type: image/png\r\n\r\nnot really a png\r\n--sarsaBoundary7--\r\n"}
+{"name": "c09-sync", "method": "POST", "path": "/sync", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "next=%2Fsettings"}
+{"name": "c10-import-badlink", "method": "POST", "path": "/import", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "url=http%3A%2F%2F&text="}
+{"name": "c11-import-unreachable", "method": "POST", "path": "/import", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "url=http%3A%2F%2F127.0.0.1%3A9%2Fpage&text="}

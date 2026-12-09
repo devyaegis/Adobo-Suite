@@ -1,0 +1,15 @@
+[request]
+method = "GET"
+path = "/static/sarsa.js"
+
+[response]
+status = 200
+optional_headers = []
+
+[response.headers]
+accept-ranges = "bytes"
+cache-control = "no-cache"
+content-disposition = "inline; filename=sarsa.js"
+content-type = "text/javascript; charset=utf-8"
+etag = "[..]"
+last-modified = "[..]"

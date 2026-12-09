@@ -1,0 +1,341 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Linux · Sarsa</title>
+
+<link rel="icon" href="/static/sarsa.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/sarsa.css">
+<script>try{var t=localStorage.getItem('sarsa-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <div class="wrap top-in">
+    <a class="brand" href="/" aria-label="Sarsa home">
+      <svg width="20" height="20" viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="1" width="6" height="6" rx="1.5" class="b1"/><rect x="9" y="1" width="6" height="6" rx="1.5" class="b2"/><rect x="1" y="9" width="6" height="6" rx="1.5" class="b2"/><rect x="9" y="9" width="6" height="6" rx="1.5" class="b3"/></svg>
+      <span>Sarsa</span>
+    </a>
+    <nav class="nav" aria-label="Main">
+      <a href="/" >Profile</a>
+      <a href="/skills" aria-current="page">Skills</a>
+      <a href="/goals" >Goals</a>
+      <a href="/inbox" >Inbox <span class="count">2</span></a>
+      <a href="/graph" >Graph</a>
+      <a href="/reviews" >Reviews</a>
+    </nav>
+    <div class="top-actions">
+      <button class="btn btn-primary" type="button" data-open-log>+ Log <kbd>L</kbd></button>
+      <form method="post" action="/sync" data-busy="Syncing…" class="sync-form"><input type="hidden" name="next" value="/s/linux">
+        <button class="iconbtn" aria-label="Sync with GitHub" title="Sync with GitHub (commit, pull, push)"><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 6.5A5.5 5.5 0 0 0 3.2 4.8M2.5 9.5a5.5 5.5 0 0 0 10.3 1.7"/><path d="M3 2v3h3M13 14v-3h-3"/></svg></button></form>
+      <a class="iconbtn" href="/settings" aria-label="Settings" title="Settings"><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4.5h7M12.5 4.5H14M2 11.5h1.5M7 11.5h7"/><circle cx="10.8" cy="4.5" r="1.7"/><circle cx="5.2" cy="11.5" r="1.7"/></svg></a>
+      <button class="iconbtn" type="button" data-theme-toggle aria-label="Switch light or dark theme" title="Theme"><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="3"/><path d="M8 1v1.6M8 13.4V15M1 8h1.6M13.4 8H15M3 3l1.1 1.1M11.9 11.9 13 13M3 13l1.1-1.1M11.9 4.1 13 3"/></svg></button>
+    </div>
+  </div>
+</header>
+
+
+<main id="main" class="wrap">
+
+
+<div class="skill-head">
+  <p class="crumbs small"><a href="/skills">Skills</a> /</p>
+  <div class="page-head">
+    <h1><i class="dot dot-lg" style="background:#3fb3a3"></i>Linux <span class="badge">new</span></h1>
+    <div class="head-actions">
+      <form method="post" action="/s/linux/pin"><input type="hidden" name="next" value="/s/linux?tab=curriculum">
+        <button class="btn" type="submit" aria-pressed="false"><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 1.8 14.2 6.5l-2.4.6-2.6 2.6.2 3.3-1.4 1.4-2.3-3.7-3.2 3.2M4.4 8.6l2.6-2.6.6-2.4"/></svg> Pin</button></form>
+      <a class="btn" href="/graph?skill=linux"><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="4" cy="4.5" r="1.8"/><circle cx="12" cy="3.5" r="1.8"/><circle cx="8.5" cy="12" r="2.2"/><path d="M5.6 5.4 7.4 10.1M10.6 4.6 9.2 9.9M5.8 4.3l4.4-.6"/></svg> Graph</a>
+      <button class="btn btn-primary" type="button" data-open-log>+ Log</button>
+    </div>
+  </div>
+  <p class="goal">Be at home in the terminal</p>
+  
+  <nav class="tabs" aria-label="Skill sections">
+    
+    <a href="/s/linux?tab=overview" >Overview</a>
+    
+    <a href="/s/linux?tab=workspace" >Workspace</a>
+    
+    <a href="/s/linux?tab=curriculum" aria-current="page">Curriculum <span class="count">1/4</span></a>
+    
+    <a href="/s/linux?tab=projects" >Projects</a>
+    
+    <a href="/s/linux?tab=activity" >Activity</a>
+    
+    <a href="/s/linux?tab=insights" >Insights</a>
+    
+    <a href="/s/linux?tab=evaluate" >Evaluate</a>
+    
+    <a href="/s/linux?tab=settings" >Settings</a>
+    
+  </nav>
+</div>
+
+
+
+
+<div class="cur-head">
+  <div class="cur-prog"><span class="pbar" role="progressbar" aria-valuemin="0" aria-valuemax="4" aria-valuenow="1"><span style="width:25.0%"></span></span><span class="num small">1 of 4 lessons</span></div>
+  <form method="post" action="/s/linux/curriculum/draft" class="inline-form" data-busy="Gisa is drafting… (about a minute)">
+    <label class="inline">Hours a week <input type="number" name="hours" min="1" max="60" value="4" class="w-num"></label>
+    <button class="btn"><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 1.8 9.4 6.6 14.2 8 9.4 9.4 8 14.2 6.6 9.4 1.8 8l4.8-1.4z"/></svg> Draft with Gisa</button>
+  </form>
+</div>
+
+
+
+
+<section class="module">
+  <h2 class="module-head"><span>Getting started</span>
+    <span class="mod-side"><span class="small muted num">1/3</span>
+      <button class="icon-sm" type="button" data-edit-toggle aria-expanded="false" aria-label="Edit module Getting started" title="Rename or remove this module"><svg class="ico" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M11 2.5 13.5 5 5.5 13H3v-2.5z"/><path d="m9.5 4 2.5 2.5"/></svg></button></span></h2>
+  <form method="post" action="/s/linux/curriculum/edit" class="edit-panel mod-edit" hidden>
+    <input type="hidden" name="module" value="Getting started">
+    <label class="sr" for="mod-1">Module name</label>
+    <input id="mod-1" name="title" value="Getting started" maxlength="120" required>
+    <button class="btn btn-sm btn-primary" name="action" value="rename_module">Rename</button>
+    <button class="btn btn-sm btn-danger" name="action" value="delete_module" formnovalidate
+            data-confirm="Remove the module “Getting started” and its 3 lessons? Your logged time stays.">Remove module</button>
+  </form>
+  <ul class="lessons">
+    
+    <li class="done">
+      <form method="post" action="/s/linux/lesson/l-bb0001">
+        <input type="hidden" name="done" value="0"><input type="hidden" name="next" value="/s/linux?tab=curriculum">
+        <button class="tick" aria-label="Mark not done: Write down why you&#39;re learning this" aria-pressed="true"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="m3.5 8.3 3 3 6-6.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      </form>
+      <span class="l-title">Write down why you&#39;re learning this</span>
+      <span class="small muted num">15m</span>
+      <span></span>
+      <span class="l-actions">
+        <form method="post" action="/s/linux/quiz" data-busy="Gisa is writing questions…"><input type="hidden" name="lesson" value="l-bb0001"><button class="link small">Quiz me</button></form>
+        <button class="icon-sm" type="button" data-edit-toggle aria-expanded="false" aria-label="Edit lesson Write down why you&#39;re learning this" title="Edit"><svg class="ico" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M11 2.5 13.5 5 5.5 13H3v-2.5z"/><path d="m9.5 4 2.5 2.5"/></svg></button>
+      </span>
+      <form method="post" action="/s/linux/curriculum/edit" class="edit-panel lesson-edit" hidden>
+        <input type="hidden" name="lesson" value="l-bb0001">
+        <label class="sr" for="t-l-bb0001">Lesson</label>
+        <input id="t-l-bb0001" name="title" value="Write down why you&#39;re learning this" maxlength="200" required>
+        <label class="inline small">min <input type="number" name="minutes" value="15" min="0" max="600" class="w-num"></label>
+        <button class="btn btn-sm btn-primary" name="action" value="edit">Save</button>
+        <button class="btn btn-sm" name="action" value="up" formnovalidate disabled aria-label="Move up">↑</button>
+        <button class="btn btn-sm" name="action" value="down" formnovalidate  aria-label="Move down">↓</button>
+        <button class="btn btn-sm btn-danger" name="action" value="delete" formnovalidate data-confirm="Delete the lesson “Write down why you&#39;re learning this”? Your logged time stays.">Delete</button>
+      </form>
+    </li>
+    
+    <li class="">
+      <form method="post" action="/s/linux/lesson/l-bb0002">
+        <input type="hidden" name="done" value="1"><input type="hidden" name="next" value="/s/linux?tab=curriculum">
+        <button class="tick" aria-label="Mark done: Linux Survival: navigation" aria-pressed="false"></button>
+      </form>
+      <span class="l-title">Linux Survival: navigation</span>
+      <span class="small muted num">30m</span>
+      <button class="play" type="button" data-session data-skill="linux" data-skill-title="Linux" data-lesson="l-bb0002" data-title="Linux Survival: navigation" data-minutes="30" aria-label="Start a 30-minute session: Linux Survival: navigation" title="Start a focus session">
+  <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.6v8.8L10.4 6z" fill="currentColor"/></svg>
+</button>
+      <span class="l-actions">
+        <form method="post" action="/s/linux/quiz" data-busy="Gisa is writing questions…"><input type="hidden" name="lesson" value="l-bb0002"><button class="link small">Quiz me</button></form>
+        <button class="icon-sm" type="button" data-edit-toggle aria-expanded="false" aria-label="Edit lesson Linux Survival: navigation" title="Edit"><svg class="ico" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M11 2.5 13.5 5 5.5 13H3v-2.5z"/><path d="m9.5 4 2.5 2.5"/></svg></button>
+      </span>
+      <form method="post" action="/s/linux/curriculum/edit" class="edit-panel lesson-edit" hidden>
+        <input type="hidden" name="lesson" value="l-bb0002">
+        <label class="sr" for="t-l-bb0002">Lesson</label>
+        <input id="t-l-bb0002" name="title" value="Linux Survival: navigation" maxlength="200" required>
+        <label class="inline small">min <input type="number" name="minutes" value="30" min="0" max="600" class="w-num"></label>
+        <button class="btn btn-sm btn-primary" name="action" value="edit">Save</button>
+        <button class="btn btn-sm" name="action" value="up" formnovalidate  aria-label="Move up">↑</button>
+        <button class="btn btn-sm" name="action" value="down" formnovalidate  aria-label="Move down">↓</button>
+        <button class="btn btn-sm btn-danger" name="action" value="delete" formnovalidate data-confirm="Delete the lesson “Linux Survival: navigation”? Your logged time stays.">Delete</button>
+      </form>
+    </li>
+    
+    <li class="">
+      <form method="post" action="/s/linux/lesson/l-[..]">
+        <input type="hidden" name="done" value="1"><input type="hidden" name="next" value="/s/linux?tab=curriculum">
+        <button class="tick" aria-label="Mark done: Permissions" aria-pressed="false"></button>
+      </form>
+      <span class="l-title">Permissions</span>
+      <span class="small muted num">20m</span>
+      <button class="play" type="button" data-session data-skill="linux" data-skill-title="Linux" data-lesson="l-[..]" data-title="Permissions" data-minutes="20" aria-label="Start a 20-minute session: Permissions" title="Start a focus session">
+  <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.6v8.8L10.4 6z" fill="currentColor"/></svg>
+</button>
+      <span class="l-actions">
+        <form method="post" action="/s/linux/quiz" data-busy="Gisa is writing questions…"><input type="hidden" name="lesson" value="l-[..]"><button class="link small">Quiz me</button></form>
+        <button class="icon-sm" type="button" data-edit-toggle aria-expanded="false" aria-label="Edit lesson Permissions" title="Edit"><svg class="ico" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M11 2.5 13.5 5 5.5 13H3v-2.5z"/><path d="m9.5 4 2.5 2.5"/></svg></button>
+      </span>
+      <form method="post" action="/s/linux/curriculum/edit" class="edit-panel lesson-edit" hidden>
+        <input type="hidden" name="lesson" value="l-[..]">
+        <label class="sr" for="t-l-[..]">Lesson</label>
+        <input id="t-l-[..]" name="title" value="Permissions" maxlength="200" required>
+        <label class="inline small">min <input type="number" name="minutes" value="20" min="0" max="600" class="w-num"></label>
+        <button class="btn btn-sm btn-primary" name="action" value="edit">Save</button>
+        <button class="btn btn-sm" name="action" value="up" formnovalidate  aria-label="Move up">↑</button>
+        <button class="btn btn-sm" name="action" value="down" formnovalidate disabled aria-label="Move down">↓</button>
+        <button class="btn btn-sm btn-danger" name="action" value="delete" formnovalidate data-confirm="Delete the lesson “Permissions”? Your logged time stays.">Delete</button>
+      </form>
+    </li>
+    
+    <li class="add-lesson">
+      <form method="post" action="/s/linux/curriculum/edit" class="add-form">
+        <input type="hidden" name="module" value="Getting started">
+        <span class="add-mark" aria-hidden="true"><svg class="ico" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v10M3 8h10"/></svg></span>
+        <label class="sr" for="add-1">New lesson in Getting started</label>
+        <input id="add-1" name="title" placeholder="Add a lesson…" maxlength="200" required>
+        <label class="inline small">min <input type="number" name="minutes" value="45" min="0" max="600" class="w-num"></label>
+        <button class="btn btn-sm" name="action" value="add">Add</button>
+      </form>
+    </li>
+  </ul>
+</section>
+
+<section class="module">
+  <h2 class="module-head"><span>Shell</span>
+    <span class="mod-side"><span class="small muted num">0/1</span>
+      <button class="icon-sm" type="button" data-edit-toggle aria-expanded="false" aria-label="Edit module Shell" title="Rename or remove this module"><svg class="ico" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M11 2.5 13.5 5 5.5 13H3v-2.5z"/><path d="m9.5 4 2.5 2.5"/></svg></button></span></h2>
+  <form method="post" action="/s/linux/curriculum/edit" class="edit-panel mod-edit" hidden>
+    <input type="hidden" name="module" value="Shell">
+    <label class="sr" for="mod-2">Module name</label>
+    <input id="mod-2" name="title" value="Shell" maxlength="120" required>
+    <button class="btn btn-sm btn-primary" name="action" value="rename_module">Rename</button>
+    <button class="btn btn-sm btn-danger" name="action" value="delete_module" formnovalidate
+            data-confirm="Remove the module “Shell” and its 1 lesson? Your logged time stays.">Remove module</button>
+  </form>
+  <ul class="lessons">
+    
+    <li class="">
+      <form method="post" action="/s/linux/lesson/l-[..]">
+        <input type="hidden" name="done" value="1"><input type="hidden" name="next" value="/s/linux?tab=curriculum">
+        <button class="tick" aria-label="Mark done: Pipes and redirects" aria-pressed="false"></button>
+      </form>
+      <span class="l-title">Pipes and redirects</span>
+      <span class="small muted num">25m</span>
+      <button class="play" type="button" data-session data-skill="linux" data-skill-title="Linux" data-lesson="l-[..]" data-title="Pipes and redirects" data-minutes="25" aria-label="Start a 25-minute session: Pipes and redirects" title="Start a focus session">
+  <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.6v8.8L10.4 6z" fill="currentColor"/></svg>
+</button>
+      <span class="l-actions">
+        <form method="post" action="/s/linux/quiz" data-busy="Gisa is writing questions…"><input type="hidden" name="lesson" value="l-[..]"><button class="link small">Quiz me</button></form>
+        <button class="icon-sm" type="button" data-edit-toggle aria-expanded="false" aria-label="Edit lesson Pipes and redirects" title="Edit"><svg class="ico" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M11 2.5 13.5 5 5.5 13H3v-2.5z"/><path d="m9.5 4 2.5 2.5"/></svg></button>
+      </span>
+      <form method="post" action="/s/linux/curriculum/edit" class="edit-panel lesson-edit" hidden>
+        <input type="hidden" name="lesson" value="l-[..]">
+        <label class="sr" for="t-l-[..]">Lesson</label>
+        <input id="t-l-[..]" name="title" value="Pipes and redirects" maxlength="200" required>
+        <label class="inline small">min <input type="number" name="minutes" value="25" min="0" max="600" class="w-num"></label>
+        <button class="btn btn-sm btn-primary" name="action" value="edit">Save</button>
+        <button class="btn btn-sm" name="action" value="up" formnovalidate disabled aria-label="Move up">↑</button>
+        <button class="btn btn-sm" name="action" value="down" formnovalidate disabled aria-label="Move down">↓</button>
+        <button class="btn btn-sm btn-danger" name="action" value="delete" formnovalidate data-confirm="Delete the lesson “Pipes and redirects”? Your logged time stays.">Delete</button>
+      </form>
+    </li>
+    
+    <li class="add-lesson">
+      <form method="post" action="/s/linux/curriculum/edit" class="add-form">
+        <input type="hidden" name="module" value="Shell">
+        <span class="add-mark" aria-hidden="true"><svg class="ico" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v10M3 8h10"/></svg></span>
+        <label class="sr" for="add-2">New lesson in Shell</label>
+        <input id="add-2" name="title" placeholder="Add a lesson…" maxlength="200" required>
+        <label class="inline small">min <input type="number" name="minutes" value="45" min="0" max="600" class="w-num"></label>
+        <button class="btn btn-sm" name="action" value="add">Add</button>
+      </form>
+    </li>
+  </ul>
+</section>
+
+
+<form method="post" action="/s/linux/curriculum/edit" class="box add-module">
+  <label for="new-mod" class="label">New module</label>
+  <div class="add-form"><input id="new-mod" name="title" placeholder="e.g. Practice project" maxlength="120" required>
+    <button class="btn btn-sm btn-primary" name="action" value="add_module">Add module</button></div>
+</form>
+
+<details class="box raw">
+  <summary>Edit as Markdown</summary>
+  <form method="post" action="/s/linux/curriculum" class="stack">
+    <p class="small muted"><code>## Module</code> headings and <code>- [ ] Lesson (~45m)</code> lines, the same file Obsidian shows.
+      Sarsa keeps your progress by itself: a lesson whose title you keep keeps its history, new lines become new lessons.</p>
+    <textarea name="text" rows="16" class="mono"># Linux: curriculum
+
+## Getting started
+- [x] Write down why you&#39;re learning this (~15m)
+- [ ] Linux Survival: navigation (~30m)
+- [ ] Permissions (~20m)
+
+## Shell
+- [ ] Pipes and redirects (~25m)
+</textarea>
+    <div class="row-end"><button class="btn btn-primary" name="mode" value="text">Save</button></div>
+  </form>
+</details>
+
+
+
+</main>
+
+
+<dialog id="log-dialog" aria-labelledby="log-title">
+  <form method="post" action="/log" class="log-form">
+    <input type="hidden" name="next" value="/s/linux?tab=curriculum">
+    <h2 id="log-title">Log study time</h2>
+    <label>Skill
+      <select name="skill" data-skill-select required>
+        <option value="linux" selected>Linux</option><option value="statistics" >Statistics</option>
+      </select>
+    </label>
+    <fieldset class="chips">
+      <legend>Minutes</legend>
+      <label class="chip-r"><input type="radio" name="minutes" value="15" ><span>15</span></label><label class="chip-r"><input type="radio" name="minutes" value="25" checked><span>25</span></label><label class="chip-r"><input type="radio" name="minutes" value="45" ><span>45</span></label><label class="chip-r"><input type="radio" name="minutes" value="60" ><span>60</span></label><label class="chip-r"><input type="radio" name="minutes" value="90" ><span>90</span></label>
+      <label class="chip-r chip-other"><span class="sr">Other</span><input type="number" min="1" max="720" name="minutes_other" placeholder="other" data-minutes-other aria-label="Other minutes"></label>
+    </fieldset>
+    <label><span>Lesson <span class="muted">(optional)</span></span>
+      <select name="lesson" data-lesson-select><option value="">None</option></select>
+    </label>
+    <label class="check"><input type="checkbox" name="finished"> I finished this lesson</label>
+    <label>What did you do?
+      <input name="note" maxlength="300" placeholder="e.g. chapter 3 exercises" autocomplete="off">
+    </label>
+    <div class="row-end">
+      <button class="btn" type="button" data-close>Cancel</button>
+      <button class="btn btn-primary" type="submit">Log it</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="session" class="session" aria-labelledby="session-title" data-state="run">
+  <div class="session-in">
+    <p class="label" data-s-skill>Guided session</p>
+    <h2 id="session-title" data-s-title>Focus</h2>
+    <div class="session-run">
+      <svg class="timer" viewBox="0 0 230 230" role="timer" aria-live="off">
+        <circle class="track" cx="115" cy="115" r="104"/>
+        <circle class="prog" cx="115" cy="115" r="104" pathLength="1000" stroke-dasharray="1000" stroke-dashoffset="1000" data-s-ring/>
+        <text class="time" x="115" y="124" data-s-time>00:00</text>
+        <text class="of" x="115" y="150" data-s-of>of 25 min</text>
+      </svg>
+      <div class="session-actions">
+        <button class="btn btn-ghost" type="button" data-s-toggle>Pause</button>
+        <button class="btn btn-light" type="button" data-s-finish>Finish</button>
+        <button class="btn btn-ghost" type="button" data-s-cancel>Cancel</button>
+      </div>
+    </div>
+    <form method="post" action="/log" class="session-done" data-s-form>
+      <p data-s-summary>You studied 25 minutes.</p>
+      <input type="hidden" name="skill" data-s-skill-input>
+      <input type="hidden" name="lesson" data-s-lesson-input>
+      <input type="hidden" name="minutes_other" data-s-minutes-input>
+      <input type="hidden" name="note" value="Guided session">
+      <input type="hidden" name="next" value="/s/linux?tab=curriculum">
+      <div class="session-actions">
+        <button class="btn btn-light" name="finished" value="on" data-s-done-btn>Log &amp; mark lesson done</button>
+        <button class="btn btn-ghost">Log time only</button>
+        <button class="btn btn-ghost" type="button" data-s-cancel>Discard</button>
+      </div>
+    </form>
+  </div>
+</dialog>
+<script id="lessons-data" type="application/json">{"linux": [{"id": "l-bb0002", "module": "Getting started", "title": "Linux Survival: navigation"}, {"id": "l-[..]", "module": "Getting started", "title": "Permissions"}, {"id": "l-[..]", "module": "Shell", "title": "Pipes and redirects"}], "statistics": [{"id": "l-aa0005", "module": "Inference", "title": "Confidence intervals in practice"}, {"id": "l-aa0004", "module": "Inference", "title": "Hypothesis tests"}, {"id": "l-[..]", "module": "Inference", "title": "p-values"}]}</script>
+
+<div id="tip" class="tip" role="tooltip" hidden></div>
+<script src="/static/sarsa.js"></script>
+</body>
+</html>

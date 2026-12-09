@@ -1,0 +1,10 @@
+[request]
+method = "GET"
+path = "/reviews/2026-W47"
+
+[response]
+status = 200
+optional_headers = []
+
+[response.headers]
+content-type = "text/html; charset=utf-8"
