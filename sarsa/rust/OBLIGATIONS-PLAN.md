@@ -1,32 +1,27 @@
 # What still blocks the lift
 
-`rust-anything obligations . --check` lists **18** items (down from 445), plus **6** families the ledger can't prove complete.
+Every obligation is now bound or waived (ADR-009 to ADR-029). Only the **6 families** are left. They need your sign-off (attest), and the reason I gave earlier was wrong.
 
-## Applied (approved 2026-12-09)
+## Why the families can't be proven complete (58 places the scan can't read)
 
-- **Bound** in `obligations-bindings.toml`:
-  - 26 routes to the cases that reach them.
-  - Gisa's "isn't running" message and the empty-import message to the cases that show them.
-  - The link errors "doesn't look like a web link" and "Couldn't open that link", to two new cases: `c10-import-badlink` and `c11-import-unreachable`, a closed local port that never leaves the computer.
-  - `SARSA_HOME`, `SARSA_TODAY`, `SARSA_NO_POINTER` and `OLLAMA_HOST` to every case.
-- **Waived** with reasons, ADR-009 to ADR-025 in `DECISIONS.md`:
-  - 3 routes (open, analyse, saved quiz).
-  - 15 error paths (live sites, yt-dlp, Ollama output, broken git, desktop apps, Dahon).
-  - 13 environment variables.
-  - 362 exports.
-- **Recorded:** 5 new cases (c07 to c11). Replay passes 87/87 with a 0% fallback rate, and the 82 original recordings are unchanged byte for byte.
-
-## Still blocking: proposals waiting for your yes
-
-| Item | Proposal | Why |
+| Where | What the scan can't see | Status in Rust |
 |---|---|---|
-| `__main__.py`: `main`, `open_window`, `IDLE_EXIT`, its `(module)` exit, and `fixture/serve.py`'s `(module)` exit | waive | Ported in `web/src/launcher.rs` (the `sarsa` and `sarsaw` binaries). The app's cases are HTTP requests, so a command line can't be recorded. Checked side by side instead: 29/29 commands identical, covering stdout, stderr, exit code and the files written, and the server's console output is identical. |
-| `window.py`: `run`, `available`, `APP_ID`, `ICON` | waive | Ported in `web/src/window.rs` (wry/tao). A window can't be recorded. Checked by opening it on the fixture: the page renders, size and place are saved, and the screenshot hook writes an image. |
-| `SARSA_PORT`, `SARSA_NO_BROWSER`, `BROWSER`, `SARSA_IDLE_EXIT`, `SARSA_WINDOW`, `SARSA_WINDOW_SHOT`, `LOCALAPPDATA`, `XDG_DATA_HOME` | waive | Read only by the launcher and the window, ported and checked as above. |
-| `linkread.py` `fetch` ("That link is a PDF…") | waive | Python checks this only after downloading the page, so it needs a live site that serves a PDF. I had proposed recording it, which turned out not to be possible offline. |
-| The 6 families (`export`, `command`, `flag`, `route`, `env`, `error-path`) | attest | Every gap comes from `install.ps1`, a PowerShell installer the Python detectors can't read; it isn't part of the app. |
+| `install.ps1` | A PowerShell installer | Not part of the app |
+| `static/graph.js`, `static/sarsa.js` | Browser scripts | Served unchanged, byte for byte |
+| 15 `expanduser` calls | Whether `HOME` or `USERPROFILE` is read | Ported (`py::expanduser`), waived in ADR-017 |
+| `__main__.py` (`sys.argv`, the `_browsers` variable names) | The launcher's arguments and environment | Ported and checked side by side |
+| `sourcenote.py` (dahon) | Gisa's PDF engine | No Sarsa route reaches it |
+| `videoread.py` (av, faster_whisper, yt_dlp) | Those libraries' own settings | Rust runs the yt-dlp, ffmpeg and whisper.cpp programs instead |
+| `window.py` (PySide6) | Qt's own environment variables (`QT_*`, `QTWEBENGINE_*`) | Replaced by WebView2/WebKitGTK |
+| `__main__.py` (werkzeug and Flask) | Their environment variables | See below |
 
-After these, `obligations --check` would list nothing and `app lift` can run.
+Flask and Werkzeug read three variables the Rust launcher ignores. None is set when Sarsa runs normally:
+
+- **`FLASK_DEBUG`:** turns on Werkzeug's in-browser Python debugger. It can't be ported, because it runs Python code.
+- **`FLASK_RUN_FROM_CLI=true`:** makes `app.run` return at once, so Sarsa exits without serving.
+- **`WERKZEUG_RUN_MAIN=true`:** hides the startup banner and serves from the socket named in `WERKZEUG_SERVER_FD`.
+
+**Proposal: attest all six families.** The gaps are dependencies Rust replaces or never reaches, plus the three development variables above, which Rust does not support.
 
 ## Known differences
 
