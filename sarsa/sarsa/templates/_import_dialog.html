@@ -1,0 +1,17 @@
+<dialog id="import-link" class="wide" aria-labelledby="import-title">
+  <form method="post" action="/import" class="stack" data-busy="Gisa is reading it… (a minute or two; longer for a reel to transcribe)">
+    <h2 id="import-title">Add from a link</h2>
+    <p class="small muted">A roadmap, a “how do I start” thread, a YouTube video, a TikTok, an Instagram or Facebook reel. Gisa reads what people recommend to
+      beginners and turns it into a skill with a curriculum. You check it before anything is saved.</p>
+    <label>Link <input name="url" type="url" inputmode="url" placeholder="https://…" autocomplete="off"></label>
+    <details>
+      <summary class="small">Or paste the text (or what the video says)</summary>
+      <textarea name="text" rows="6" placeholder="For pages that need a log-in or a browser to load"></textarea>
+    </details>
+    <label>Working toward <select name="goal">
+      <option value="">No goal, or let Gisa suggest one</option>
+      {% for g in import_goals %}<option value="{{ g.slug }}" {% if g.slug == import_goal %}selected{% endif %}>{{ g.title }}</option>{% endfor %}
+    </select></label>
+    <div class="row-end"><button class="btn" type="button" data-close>Cancel</button><button class="btn btn-primary">Read it</button></div>
+  </form>
+</dialog>

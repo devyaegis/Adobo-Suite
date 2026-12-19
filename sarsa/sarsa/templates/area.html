@@ -1,0 +1,144 @@
+{% extends "base.html" %}
+{% from "macros.html" import heatmap, icon %}
+{% block title %}{{ s.title }} · Sarsa{% endblock %}
+{% macro track_form(x, here) -%}
+{%- set t = x.t -%}
+<form method="post" action="/s/{{ s.slug }}/track" class="trk-form">
+  <input type="hidden" name="tracker" value="{{ t.id }}"><input type="hidden" name="next" value="{{ here }}">
+  {%- if t.kind == 'habit' %}
+  <input type="hidden" name="done" value="{{ '0' if x.today else '1' }}">
+  <button class="trk-check" aria-pressed="{{ 'true' if x.today else 'false' }}" title="{{ 'Done today. Click to undo' if x.today else 'Mark done for today' }}">
+    <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M4.5 10.5l3.5 3.5 7.5-8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span class="sr">{{ t.name }}: {{ 'done' if x.today else 'not done' }}</span></button>
+  {%- elif t.kind == 'scale' %}
+  <span class="trk-scale" role="group" aria-label="{{ t.name }}">
+    {%- for v in range(t.low, t.high + 1) %}<button name="value" value="{{ v }}" aria-pressed="{{ 'true' if x.today is not none and x.today|int == v else 'false' }}">{{ v }}</button>{% endfor -%}
+  </span>
+  {%- else %}
+  <span class="trk-num"><input name="value" inputmode="decimal" autocomplete="off" aria-label="{{ t.name }}{{ ' in ' ~ t.unit if t.unit }}"
+    placeholder="{{ x.today|fmtv if x.today is not none else '—' }}">{% if t.unit %}<span class="unit">{{ t.unit }}</span>{% endif %}<button class="btn btn-sm">Save</button></span>
+  {%- endif %}
+</form>
+{%- endmacro %}
+{% block body %}
+<div class="skill-head">
+  <p class="crumbs small"><a href="/skills">Notebooks</a> /</p>
+  <div class="page-head">
+    <h1><i class="dot dot-lg" style="background:{{ s.color }}"></i>{{ s.title }} <span class="badge">Life area</span>{% if s.private %} <span class="badge badge-quiet" title="Kept out of everything sent to Gisa">private</span>{% endif %}</h1>
+    <div class="head-actions">
+      <form method="post" action="/s/{{ s.slug }}/pin"><input type="hidden" name="next" value="{{ request.full_path }}">
+        <button class="btn" type="submit" aria-pressed="{{ 'true' if s.pinned else 'false' }}">{{ icon('pin') }} {{ 'Pinned' if s.pinned else 'Pin' }}</button></form>
+    </div>
+  </div>
+  {% if s.goal %}<p class="goal">{{ s.goal }}</p>{% endif %}
+  <nav class="tabs" aria-label="Notebook sections">
+    {% for t in tabs %}<a href="/s/{{ s.slug }}?tab={{ t }}" {% if t == tab %}aria-current="page"{% endif %}>{{ t|capitalize }}</a>{% endfor %}
+  </nav>
+</div>
+
+{% if tab == 'overview' %}
+{% set here = '/s/' ~ s.slug %}
+<div class="two-col">
+  <div class="col-main">
+    {% if view.trackers %}
+    <section class="box today" id="today" aria-labelledby="today-title">
+      <p class="label" id="today-title">Today · {{ st.today.strftime('%A %d %B') }}</p>
+      <p class="statement">
+        {%- if view.due %}{{ view.done }} of {{ view.due }} habit{{ 's' if view.due != 1 }} done{% else %}No habits due today{% endif %}
+        {%- if view.trackers|length > view.due %}, {{ view.logged }} logged{% endif %}.</p>
+      <ul class="trk-list">
+        {% for x in view.trackers %}
+        <li class="trk{{ ' off' if x.t.kind == 'habit' and not x.t.due(st.today) }}">
+          <div class="trk-name"><b>{{ x.t.name }}</b><span class="small muted">{{ x.t.goal_text }}{% if x.t.kind == 'habit' and not x.t.due(st.today) %} · not due today{% endif %}</span></div>
+          {{ track_form(x, here ~ '#today') }}
+        </li>
+        {% endfor %}
+      </ul>
+    </section>
+
+    <section class="box" aria-labelledby="weeks-title">
+      <p class="label" id="weeks-title">Last 4 weeks</p>
+      <div class="trk-weeks">
+        {% for x in view.trackers %}
+        <div class="trk-row">
+          <div class="trk-name"><b>{{ x.t.name }}</b>
+            <span class="small muted num">
+            {%- if x.t.kind == 'habit' -%}
+              {{ x.streak }}-day streak{% if x.rate is not none %} · {{ x.rate }}% of due days{% endif %}
+            {%- elif x.n -%}
+              avg {{ x.avg|fmtv }}{{ ' ' ~ x.t.unit if x.t.unit }}{% if x.goal_days %} · goal met {{ x.hit }}/{{ x.goal_days }} days{% endif %}
+            {%- else -%}nothing logged yet{%- endif -%}
+            </span></div>
+          {% if x.t.kind == 'habit' %}
+          <div class="trk-cells" role="img" aria-label="{{ x.t.name }}: done {{ x.done }} of {{ x.due }} due days in the last 4 weeks">
+            {%- for c in x.cells %}<i class="{{ 'done' if c.value else ('due' if c.due else 'rest') }}{{ ' now' if loop.last }}" title="{{ c.label }}: {{ 'done' if c.value else ('not done' if c.due else 'not due') }}"></i>{% endfor -%}
+          </div>
+          {% else %}
+          <svg class="trk-spark" viewBox="0 0 {{ x.spark.w }} {{ x.spark.h }}" preserveAspectRatio="none" role="img"
+               aria-label="{{ x.t.name }} over the last 4 weeks{{ ': latest ' ~ (x.last|fmtv) if x.last is not none }}">
+            {% if x.spark.goal_y is not none %}<line class="goal" x1="0" x2="{{ x.spark.w }}" y1="{{ x.spark.goal_y }}" y2="{{ x.spark.goal_y }}"/>{% endif %}
+            {% for seg in x.spark.segs %}<polyline points="{{ seg }}" style="stroke: {{ s.color }}"/>{% endfor %}
+            {% for d in x.spark.dots %}<circle cx="{{ d.x }}" cy="{{ d.y }}" r="2.6" class="{{ 'miss' if d.met == false }}" style="fill: {{ s.color }}"><title>{{ d.label }}</title></circle>{% endfor %}
+          </svg>
+          {% endif %}
+        </div>
+        {% endfor %}
+      </div>
+      <p class="small muted trk-hint">You can also track from an Obsidian daily note: <code>{{ view.trackers[0].t.id }}:: {{ 'yes' if view.trackers[0].t.kind == 'habit' else '7' }}</code> in <code>{{ daily|base }}/{{ st.today.isoformat() }}.md</code>.</p>
+    </section>
+    {% else %}
+    <section class="box empty-area">
+      <p class="label">Start tracking</p>
+      <p class="statement">Add what you want to keep an eye on in {{ s.title }}.</p>
+      <p class="muted">Habits you tick, numbers you log, ratings. One per line in <a href="/s/{{ s.slug }}?tab=settings">Settings</a>, for example:</p>
+      <pre class="mono small">Workout | habit | mon wed fri
+Sleep | number h | >= 7
+Energy | scale 1-5</pre>
+    </section>
+    {% endif %}
+
+    <section class="box" aria-labelledby="jr-title">
+      <p class="label" id="jr-title">Journal</p>
+      <form method="post" action="/s/{{ s.slug }}/journal" class="jr-form">
+        <input type="hidden" name="next" value="{{ here }}">
+        <textarea name="text" rows="2" required placeholder="How is {{ s.title|lower }} going? One line is enough." aria-label="New journal entry"></textarea>
+        <button class="btn btn-primary">Add entry</button>
+      </form>
+      {% if journal %}
+      <ul class="jr-list">{% for e in journal %}<li><span class="small muted num">{{ ago(e.day, st.today)|capitalize }}{{ ' · ' ~ e.time if e.time }}</span><p>{{ e.text }}</p></li>{% endfor %}</ul>
+      <p class="small"><a href="/s/{{ s.slug }}?tab=journal">Whole journal</a></p>
+      {% endif %}
+    </section>
+  </div>
+
+  <aside class="col-side">
+    <h2 class="label">About</h2>
+    <dl class="facts">
+      <div><dt>Streak</dt><dd class="num">{{ streak[0] }} day{{ 's' if streak[0] != 1 }} now · {{ streak[1] }} best</dd></div>
+      <div><dt>Trackers</dt><dd class="num">{{ view.trackers|length }}</dd></div>
+      <div><dt>Privacy</dt><dd>{{ 'Private: never sent to Gisa' if s.private else 'Included in Gisa’s weekly review' }}</dd></div>
+      {% if s.created %}<div><dt>Started</dt><dd>{{ s.created }}</dd></div>{% endif %}
+    </dl>
+    <h2 class="label">A year in {{ s.title }}</h2>
+    <div class="heat-mini">{{ heatmap(grid, 'Activity in ' ~ s.title, '/') }}</div>
+  </aside>
+</div>
+
+{% elif tab == 'journal' %}
+<div class="jr-page">
+  <form method="post" action="/s/{{ s.slug }}/journal" class="box jr-form">
+    <textarea name="text" rows="3" required placeholder="What happened? What did you notice?" aria-label="New journal entry"></textarea>
+    <button class="btn btn-primary">Add entry</button>
+  </form>
+  <p class="small muted">{{ n_journal }} entr{{ 'ies' if n_journal != 1 else 'y' }}, one Markdown file a month in <code>{{ s.slug }}/journal/</code>. Write there in Obsidian too, under a <code>## {{ st.today.isoformat() }}</code> heading.</p>
+  {% for day, items in journal|groupby('day')|reverse %}
+  <section class="jr-day">
+    <h2 class="sec-title">{{ day }} <span class="muted small">{{ ago(day, st.today) }}</span></h2>
+    <ul class="jr-list">{% for e in items|sort(attribute='time', reverse=true) %}<li>{% if e.time %}<span class="small muted num">{{ e.time }}</span>{% endif %}<p>{{ e.text }}</p></li>{% endfor %}</ul>
+  </section>
+  {% else %}
+  <p class="empty muted">No entries yet.</p>
+  {% endfor %}
+</div>
+{% endif %}
+{% endblock %}

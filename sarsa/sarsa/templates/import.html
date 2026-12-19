@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon %}
+{% block title %}Add from a link · Sarsa{% endblock %}
+{% block body %}
+<div class="skill-head">
+  <p class="crumbs small"><a href="/skills">Skills</a> /</p>
+  <div class="page-head"><h1>Add from a link</h1></div>
+  {% if plan %}<p class="muted lede">Gisa's reading of the page. Change anything, untick what you don't want, then add it. Nothing is saved until you do.</p>{% endif %}
+</div>
+
+{% if not plan %}
+<form method="post" action="/import" class="box stack imp-retry" data-busy="Gisa is reading the page… (a minute or two)">
+  {% if error %}<p class="notice" role="alert">{{ error }}</p>{% endif %}
+  <label>Link <input name="url" type="url" value="{{ url }}" placeholder="https://…"></label>
+  <label>Or paste the text (or what the video says) <textarea name="text" rows="10">{{ pasted }}</textarea></label>
+  <label>Working toward <select name="goal"><option value="">No goal, or let Gisa suggest one</option>
+    {% for g in goals %}<option value="{{ g.slug }}" {% if g.slug == goal_slug %}selected{% endif %}>{{ g.title }}</option>{% endfor %}</select></label>
+  <div class="row-end"><a class="btn" href="/skills">Cancel</a><button class="btn btn-primary">Try again</button></div>
+</form>
+{% else %}
+<form method="post" action="/import/save" class="imp-grid">
+  <input type="hidden" name="url" value="{{ url }}">
+  <section class="box stack">
+    <div>
+      <p class="label">Recommended path</p>
+      <p class="small muted">Modules and lessons in the order the page recommends. <code>Resource:</code> lines are what people suggested using.</p>
+    </div>
+    <label class="sr" for="imp-cur">Curriculum</label>
+    <textarea id="imp-cur" name="curriculum" rows="22" class="mono imp-cur">{{ plan.curriculum }}</textarea>
+  </section>
+
+  <div class="imp-side">
+    {% if url %}<section class="box"><p class="label">From</p>
+      <p class="imp-source"><a href="{{ url }}" target="_blank" rel="noopener">{{ page_title or url }} {{ icon('link', 13) }}</a></p></section>{% endif %}
+
+    <section class="box stack">
+      <p class="label">Skill</p>
+      <label>Add to <select name="target" data-imp-target>
+        <option value="">A new skill</option>
+        {% for s in st.skills %}<option value="{{ s.slug }}" {% if match and match.slug == s.slug %}selected{% endif %}>{{ s.title }} (add after its lessons)</option>{% endfor %}
+      </select></label>
+      <div class="stack" data-imp-new {% if match %}hidden{% endif %}>
+        <label>Name <input name="title" value="{{ plan.skill }}" maxlength="80"></label>
+        <label>Goal <input name="goal" value="{{ plan.goal }}" placeholder="What will you be able to do?"></label>
+        <label>Level <select name="level">{% for l in ['new', 'beginner', 'intermediate', 'advanced'] %}<option>{{ l }}</option>{% endfor %}</select></label>
+      </div>
+    </section>
+
+    <section class="box stack">
+      <p class="label">Working toward</p>
+      <select name="goal_choice" aria-label="Goal" data-imp-goal>
+        <option value="">No goal</option>
+        {% for g in goals %}<option value="{{ g.slug }}" {% if g.slug == goal_slug %}selected{% endif %}>{{ g.title }}</option>{% endfor %}
+        <option value="new" {% if goal_slug == 'new' %}selected{% endif %}>A new goal…</option>
+      </select>
+      <label data-imp-goal-new {% if goal_slug != 'new' %}hidden{% endif %}>New goal <input name="goal_title" value="{{ plan.role }}" placeholder="e.g. Data analyst"></label>
+      {% if plan.key_skills %}
+      <fieldset class="chips">
+        <legend>Key skills the page names</legend>
+        {% for k in plan.key_skills %}<label class="chip-c"><input type="checkbox" name="key_skill" value="{{ k }}" checked><span>{{ k }}{% if k.lower() in known %}<em class="muted yours">&nbsp;· yours</em>{% endif %}</span></label>{% endfor %}
+        <small class="muted">Ticked ones go on the goal: linked if you have them, planned if you don't.</small>
+      </fieldset>
+      {% endif %}
+    </section>
+
+    <div class="row-end"><a class="btn" href="/skills">Discard</a><button class="btn btn-primary">Add to Sarsa</button></div>
+  </div>
+</form>
+<script>
+(() => {
+  const t = document.querySelector("[data-imp-target]"), n = document.querySelector("[data-imp-new]");
+  const g = document.querySelector("[data-imp-goal]"), gn = document.querySelector("[data-imp-goal-new]");
+  t.addEventListener("change", () => { n.hidden = !!t.value; });
+  g.addEventListener("change", () => { gn.hidden = g.value !== "new"; });
+})();
+</script>
+{% endif %}
+{% endblock %}

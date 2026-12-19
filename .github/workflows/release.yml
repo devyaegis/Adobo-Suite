@@ -1,0 +1,112 @@
+name: release
+# Builds ready-to-run Kulo installers, so nobody has to build on their own computer:
+#   Windows: Kulo-<version>-setup.exe (Inno Setup; per-user install, Start menu, "Open with" for PDFs)
+#   Linux:   Kulo-<version>-x86_64.AppImage
+# Runs when a tag like v2.0.0 is pushed (and attaches the files to that GitHub release), or by hand from the
+# Actions tab (the files are then build artifacts). Windows files are code-signed only when the repository has
+# the secrets WINDOWS_CERT_PFX (base64 of a .pfx) and WINDOWS_CERT_PASSWORD; without them they're unsigned and
+# Windows SmartScreen will warn on first run.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      CERT: ${{ secrets.WINDOWS_CERT_PFX }}
+      CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Version
+        shell: bash
+        run: |
+          v="${GITHUB_REF_NAME#v}"; [[ "$GITHUB_REF_TYPE" == "tag" ]] || v="0.0.0-dev.${GITHUB_RUN_NUMBER}"
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+      - name: Build Kulo.exe
+        working-directory: kulo
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install ../dahon "PySide6>=6.6" "pyhanko>=0.25" pyinstaller
+          python tools_make_icon.py build\kulo.ico
+          pyinstaller --noconfirm --clean Kulo.spec
+          Remove-Item -Force "dist\Kulo\_internal\PySide6\opengl32sw.dll" -ErrorAction SilentlyContinue
+      - name: Sign Kulo.exe
+        if: ${{ env.CERT != '' }}
+        working-directory: kulo
+        run: |
+          [IO.File]::WriteAllBytes("$env:RUNNER_TEMP\cert.pfx", [Convert]::FromBase64String($env:CERT))
+          $signtool = (Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" | Select-Object -Last 1).FullName
+          & $signtool sign /f "$env:RUNNER_TEMP\cert.pfx" /p $env:CERT_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 dist\Kulo\Kulo.exe
+      - name: Installer
+        working-directory: kulo
+        run: |
+          choco install innosetup -y --no-progress
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DAppVersion=$env:VERSION" packaging\Kulo.iss
+      - name: Sign installer
+        if: ${{ env.CERT != '' }}
+        working-directory: kulo
+        run: |
+          $signtool = (Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" | Select-Object -Last 1).FullName
+          & $signtool sign /f "$env:RUNNER_TEMP\cert.pfx" /p $env:CERT_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 (Get-ChildItem dist\Kulo-*-setup.exe).FullName
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kulo-windows
+          path: kulo/dist/Kulo-*-setup.exe
+      - if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: kulo/dist/Kulo-*-setup.exe
+
+  linux:
+    runs-on: ubuntu-22.04          # an older glibc, so the AppImage runs on more distributions
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Version
+        run: |
+          v="${GITHUB_REF_NAME#v}"; [[ "$GITHUB_REF_TYPE" == "tag" ]] || v="0.0.0-dev.${GITHUB_RUN_NUMBER}"
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+      - name: System libraries
+        run: sudo apt-get update && sudo apt-get install -y libegl1 libxkbcommon0 libfontconfig1 libglib2.0-0 libfuse2 desktop-file-utils
+      - name: Build
+        working-directory: kulo
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install ../dahon "PySide6>=6.6" "pyhanko>=0.25" pyinstaller
+          QT_QPA_PLATFORM=offscreen python tools_make_icon.py build/kulo.ico || true
+          pyinstaller --noconfirm --clean Kulo.spec
+      - name: AppImage
+        working-directory: kulo
+        run: |
+          app=build/Kulo.AppDir
+          mkdir -p "$app/usr/bin"
+          cp -r dist/Kulo/. "$app/usr/bin/"
+          cp kulo/icon.svg "$app/kulo.svg"
+          printf '%s\n' '[Desktop Entry]' 'Type=Application' 'Name=Kulo' 'Comment=Read, annotate and edit PDFs' \
+            'Exec=Kulo %f' 'Icon=kulo' 'Categories=Office;Viewer;' 'MimeType=application/pdf;application/epub+zip;' > "$app/kulo.desktop"
+          desktop-file-validate "$app/kulo.desktop"
+          printf '%s\n' '#!/bin/sh' 'here="$(dirname "$(readlink -f "$0")")"' 'exec "$here/usr/bin/Kulo" "$@"' > "$app/AppRun"
+          chmod +x "$app/AppRun"
+          curl -fsSL -o appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x appimagetool
+          ARCH=x86_64 ./appimagetool "$app" "dist/Kulo-$VERSION-x86_64.AppImage"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kulo-linux
+          path: kulo/dist/Kulo-*.AppImage
+      - if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: kulo/dist/Kulo-*.AppImage

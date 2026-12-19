@@ -1,0 +1,3 @@
+pypdfium2>=4.30
+# Dahon (the suite's PDF reader, on pypdfium2) comes with the Adobo Suite: pip install -e ../dahon
+# Scanned PDFs: the Tesseract program (winget install UB-Mannheim.TesseractOCR / sudo pacman -S tesseract)

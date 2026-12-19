@@ -1,0 +1,26 @@
+{% from "macros.html" import icon %}
+{% set main = st.by_slug.get(p.skill) %}
+<li class="proj">
+  <span class="pstatus pstatus-{{ p.status }}">{{ p.status }}</span>
+  <div class="proj-main">
+    <p class="proj-title">{% if p.link %}<a href="{{ p.link }}" target="_blank" rel="noopener">{{ p.title }} {{ icon('link', 13) }}</a>{% else %}{{ p.title }}{% endif %}</p>
+    {% if p.description %}<p class="small muted proj-desc">{{ p.description }}</p>{% endif %}
+    <p class="proj-skills">
+      {% if main and (not s or s.slug != p.skill) %}<a class="gchip" href="/s/{{ main.slug }}?tab=projects"><i class="dot" style="background:{{ main.color }}"></i>{{ main.title }}</a>{% endif %}
+      {% if p.uses %}<span class="small muted">{{ 'Also used' if main and s and s.slug == p.skill else 'Uses' }}</span>{% endif %}
+      {% for u in p.uses %}{% set us = st.by_slug.get(u) %}{% if us %}<a class="gchip gchip-quiet" href="/s/{{ us.slug }}?tab=projects"><i class="dot" style="background:{{ us.color }}"></i>{{ us.title }}</a>{% endif %}{% endfor %}
+    </p>
+  </div>
+  {% if editable %}
+  <button class="icon-sm" type="button" data-edit-toggle aria-expanded="false" aria-label="Edit project {{ p.title }}" title="Edit">{{ icon('pencil', 14) }}</button>
+  <form method="post" action="/s/{{ p.skill }}/projects" class="edit-panel proj-edit stack" hidden>
+    <input type="hidden" name="project" value="{{ p.slug }}">
+    {% include "_project_fields.html" %}
+    <div class="row-end">
+      <button class="btn btn-sm btn-danger" name="action" value="delete" formnovalidate data-confirm="Delete the project “{{ p.title }}”?">Delete</button>
+      <span class="grow"></span>
+      <button class="btn btn-sm btn-primary" name="action" value="save">Save</button>
+    </div>
+  </form>
+  {% endif %}
+</li>

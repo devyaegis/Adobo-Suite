@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Recall · Sarsa{% endblock %}
+{% block body %}
+<div class="page-head">
+  <h1>Recall {% if left %}<span class="count">{{ left }}</span>{% endif %}</h1>
+  {% if skills_with %}
+  <form class="head-actions" method="get">
+    <label class="inline">Only
+      <select name="skill" data-autosubmit>
+        <option value="">Everything</option>
+        {% for s in skills_with %}<option value="{{ s.slug }}" {% if s.slug == slug %}selected{% endif %}>{{ s.title }}</option>{% endfor %}
+      </select></label>
+  </form>
+  {% endif %}
+</div>
+<p class="muted lede">Your highlights come back just before you'd forget them. Recall the hidden word, then check.</p>
+
+{% if card %}
+<section class="box recall-card" aria-labelledby="rc-src">
+  <p class="label" id="rc-src">{{ 'New' if card.is_new else 'Review' }} · {{ card.title }}{% if card.page %} · p. {{ card.page }}{% endif %}</p>
+  <details class="rc">
+    <summary>
+      <blockquote class="rc-front">{{ card.front }}</blockquote>
+      <span class="btn btn-primary rc-show">Show</span>
+    </summary>
+    <blockquote class="rc-back">{{ card.text }}</blockquote>
+    {% if card.answer %}<p class="small muted">The hidden word: <b>{{ card.answer }}</b></p>{% endif %}
+    {% if card.comment %}<p class="rc-comment">{{ card.comment }}</p>{% endif %}
+    <form method="post" action="/recall/grade" class="rc-grades" aria-label="How did it go?">
+      <input type="hidden" name="card" value="{{ card.id }}"><input type="hidden" name="skill" value="{{ slug }}">
+      {% for g, name in [(0, 'Again'), (1, 'Hard'), (2, 'Good'), (3, 'Easy')] %}
+      <button class="btn{{ ' btn-primary' if g == 2 }}" name="grade" value="{{ g }}">{{ name }}
+        <span class="small">{{ 'tomorrow' if nxt[g] == 1 else nxt[g] ~ ' days' }}</span></button>
+      {% endfor %}
+    </form>
+  </details>
+</section>
+<p class="small muted">{{ q.due|length }} due · {{ q.new|length }} new today · {{ q.done_today }} done today · {{ q.learned }} of {{ q.total }} passages started</p>
+{% elif q.total %}
+<section class="box">
+  <p class="label">All done</p>
+  <p class="statement">Nothing left to recall today.</p>
+  <p class="muted">{{ q.done_today }} reviewed today. {{ q.learned }} of {{ q.total }} passages started; new ones join at {{ 10 }} a day.</p>
+</section>
+{% else %}
+<section class="box">
+  <p class="label">No highlights yet</p>
+  <p class="statement">Highlight something worth keeping.</p>
+  <p class="muted">Open a PDF from a skill's Workspace in Kulo, highlight, then <i>Export Highlights &amp; Notes</i>.
+    Or write <code>&gt; a quote you want to keep (p. 12)</code> in any source note.</p>
+</section>
+{% endif %}
+{% endblock %}

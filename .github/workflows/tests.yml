@@ -1,0 +1,37 @@
+name: tests
+on:
+  push:
+    branches: [main, v2]
+  pull_request:
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: System libraries (Qt offscreen, Tesseract)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libegl1 libxkbcommon0 libfontconfig1 libglib2.0-0 tesseract-ocr fonts-dejavu-core
+      - name: Tesseract
+        if: runner.os == 'Windows'
+        run: choco install tesseract -y --no-progress; echo "C:\Program Files\Tesseract-OCR" >> $env:GITHUB_PATH
+      - name: Install the suite
+        shell: bash
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ./dahon -e ./kulo
+          grep -Ev '^[[:space:]]*(kulo|pagbabasa|adobo|folio)' hain/requirements.txt > hain-reqs.txt
+          python -m pip install -r hain-reqs.txt -r sarsa/requirements.txt -r gisa/requirements.txt
+          python -m pip install pymupdf   # only as the reference Dahon's compatibility tests compare against
+      - name: Shared files match
+        run: python sync_sourcenote.py
+      - name: Tests
+        run: python run_tests.py

@@ -1,0 +1,13 @@
+<div class="row">
+  <label class="grow">Project <input name="title" value="{{ p.title if p else '' }}" maxlength="120" required placeholder="e.g. Sales dashboard from public data"></label>
+  <label>Status <select name="status">{% for x in ['idea', 'active', 'done'] %}<option {% if p and p.status == x %}selected{% endif %}>{{ x }}</option>{% endfor %}</select></label>
+</div>
+<label>Link <input name="link" type="url" value="{{ p.link if p else '' }}" placeholder="Repo, notebook, write-up… (optional)"></label>
+<label>What is it? <textarea name="description" rows="2" placeholder="One or two lines">{{ p.description if p else '' }}</textarea></label>
+{% set others = st.skills|rejectattr('slug', 'equalto', s.slug)|list %}
+{% if others %}
+<fieldset class="chips">
+  <legend>Other skills it uses</legend>
+  {% for o in others %}<label class="chip-c"><input type="checkbox" name="uses" value="{{ o.slug }}" {% if p and o.slug in p.uses %}checked{% endif %}><span><i class="dot" style="background:{{ o.color }}"></i>{{ o.title }}</span></label>{% endfor %}
+</fieldset>
+{% endif %}
