@@ -6,29 +6,29 @@
   <h1>Notebooks <span class="count">{{ st.skills|length }}</span></h1>
   <div class="head-actions">
     <button class="btn" type="button" data-open="#import-link">{{ icon('link') }} Add from a link</button>
-    <button class="btn" type="button" data-open="#new-area">New life area</button>
-    <button class="btn btn-primary" type="button" data-open="#new-skill">New skill</button>
+    <button class="btn" type="button" data-open="#new-area">New life notebook</button>
+    <button class="btn btn-primary" type="button" data-open="#new-skill">{{ icon('plus') }} New notebook</button>
   </div>
 </div>
 {% if request.args.archived %}<p class="notice ok" role="status">Archived {{ request.args.archived }}. Its folder is in <code>Sarsa/archive/</code>.</p>{% endif %}
 
 <nav class="tabs view-tabs" aria-label="View">
   <a href="/skills" {% if view == 'list' and not kind %}aria-current="page"{% endif %}>All</a>
-  <a href="/skills?kind=skill" {% if view == 'list' and kind == 'skill' %}aria-current="page"{% endif %}>Skills</a>
-  <a href="/skills?kind=area" {% if kind == 'area' %}aria-current="page"{% endif %}>Life areas{% if n_areas %} <span class="count">{{ n_areas }}</span>{% endif %}</a>
+  <a href="/skills?kind=skill" {% if view == 'list' and kind == 'skill' %}aria-current="page"{% endif %}>Study</a>
+  <a href="/skills?kind=area" {% if kind == 'area' %}aria-current="page"{% endif %}>Life{% if n_areas %} <span class="count">{{ n_areas }}</span>{% endif %}</a>
   <a href="/skills?view=tracker" {% if view == 'tracker' %}aria-current="page"{% endif %}>Tracker</a>
 </nav>
 
 {% if view == 'tracker' %}
 {% if rows %}
 <section class="box tracker" aria-labelledby="tracker-title">
-  <p class="label" id="tracker-title">Skill tracker</p>
-  <p class="statement">{{ track.active }} of {{ track.skills }} skills active in the last 4 weeks. {{ track.done }} of {{ track.total }} lessons done{% if track.total %} ({{ (track.done / track.total * 100)|round|int }}%){% endif %}.</p>
+  <p class="label" id="tracker-title">Study tracker</p>
+  <p class="statement">{{ track.active }} of {{ track.skills }} study notebooks active in the last 4 weeks. {{ track.done }} of {{ track.total }} lessons done{% if track.total %} ({{ (track.done / track.total * 100)|round|int }}%){% endif %}.</p>
   <div class="tracker-scroll">
     <table class="tracker-grid">
       <thead>
         <tr>
-          <th scope="col" class="t-name"><span class="sr">Skill</span></th>
+          <th scope="col" class="t-name"><span class="sr">Notebook</span></th>
           <th scope="col" class="t-weeks"><span class="t-months" aria-hidden="true" style="width: calc({{ track.weeks }} * 18px)">{% for i, m in track.months %}<span style="--i: {{ i }}">{{ MONTHS[m[5:7]|int - 1] }}</span>{% endfor %}</span><span class="sr">Points per week, last {{ track.weeks }} weeks</span></th>
           <th scope="col" class="t-prog">Lessons</th>
           <th scope="col" class="t-streak">Streak</th>
@@ -46,11 +46,11 @@
       </tbody>
     </table>
   </div>
-  <div class="heat-foot"><span class="muted small">One square per week, shaded against all your skills. {{ track.month_pts }} points in the last 4 weeks.</span>
+  <div class="heat-foot"><span class="muted small">One square per week, shaded against all your study notebooks. {{ track.month_pts }} points in the last 4 weeks.</span>
     <span class="legend small"><span class="muted">Less</span>{% for l in range(5) %}<i class="sw l{{ l }}"></i>{% endfor %}<span class="muted">More</span></span></div>
 </section>
 {% else %}
-<p class="empty muted">No skills yet. Create your first one.</p>
+<p class="empty"><b>No study notebooks yet.</b>Create your first one with New notebook.</p>
 {% endif %}
 {% else %}
 
@@ -69,7 +69,7 @@
   {% for r in rows %}
   <li class="repo">
     <div class="repo-main">
-      <h2><a href="/s/{{ r.s.slug }}">{{ r.s.title }}</a> <span class="badge">{{ 'life area' if r.s.is_area else r.s.level }}</span>{% if r.s.pinned %} <span class="badge badge-quiet">pinned</span>{% endif %}{% if r.s.private %} <span class="badge badge-quiet">private</span>{% endif %}</h2>
+      <h2><a href="/s/{{ r.s.slug }}">{{ r.s.title }}</a> <span class="badge">{{ 'life' if r.s.is_area else r.s.level }}</span>{% if r.s.pinned %} <span class="badge badge-quiet">pinned</span>{% endif %}{% if r.s.private %} <span class="badge badge-quiet">private</span>{% endif %}</h2>
       {% if r.s.goal %}<p class="muted">{{ r.s.goal }}</p>{% endif %}
       {% if r.area %}
       <ul class="trk-chips" aria-label="Today">
@@ -93,26 +93,26 @@
     </div>
   </li>
   {% else %}
-  <li class="empty muted">{{ 'Nothing matches.' if q else ('No life areas yet. Start one for health, money, people or home.' if kind == 'area' else 'Nothing here yet. Create your first notebook.') }}</li>
+  <li class="empty">{% if q %}<b>Nothing matches “{{ q }}”.</b>Try another word, or clear the search.{% elif kind == 'area' %}<b>No life notebooks yet.</b>Start one for health, money, people or home.{% else %}<b>Nothing here yet.</b>Create your first notebook.{% endif %}</li>
   {% endfor %}
 </ul>
 {% endif %}
 
 <dialog id="new-skill" aria-labelledby="new-title">
   <form method="post" action="/skills/new" class="stack">
-    <h2 id="new-title">New skill</h2>
+    <h2 id="new-title">New study notebook</h2>
     <label>Name <input name="title" required autofocus placeholder="e.g. Statistics"></label>
     <label>Goal <input name="goal" placeholder="What will you be able to do?"></label>
     <label>Level
       <select name="level">{% for l in ['new', 'beginner', 'intermediate', 'advanced'] %}<option>{{ l }}</option>{% endfor %}</select>
     </label>
-    <label>Tags <input name="tags" placeholder="stats, math"><small class="muted">Source notes with these tags count toward this skill.</small></label>
+    <label>Tags <input name="tags" placeholder="stats, math"><small class="muted">Source notes with these tags count toward this notebook.</small></label>
     <div class="row-end"><button class="btn" type="button" data-close>Cancel</button><button class="btn btn-primary">Create</button></div>
   </form>
 </dialog>
 <dialog id="new-area" aria-labelledby="area-title">
   <form method="post" action="/areas/new" class="stack">
-    <h2 id="area-title">New life area</h2>
+    <h2 id="area-title">New life notebook</h2>
     <p class="small muted">A notebook for a part of your life: habits to tick, numbers to log and a journal. No curriculum.</p>
     <fieldset class="tpl-grid">
       <legend class="label">Start from</legend>

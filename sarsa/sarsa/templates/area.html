@@ -24,7 +24,7 @@
 <div class="skill-head">
   <p class="crumbs small"><a href="/skills">Notebooks</a> /</p>
   <div class="page-head">
-    <h1><i class="dot dot-lg" style="background:{{ s.color }}"></i>{{ s.title }} <span class="badge">Life area</span>{% if s.private %} <span class="badge badge-quiet" title="Kept out of everything sent to Gisa">private</span>{% endif %}</h1>
+    <h1><i class="dot dot-lg" style="background:{{ s.color }}"></i>{{ s.title }} <span class="badge">Life</span>{% if s.private %} <span class="badge badge-quiet" title="Kept out of everything sent to Gisa">private</span>{% endif %}</h1>
     <div class="head-actions">
       <form method="post" action="/s/{{ s.slug }}/pin"><input type="hidden" name="next" value="{{ request.full_path }}">
         <button class="btn" type="submit" aria-pressed="{{ 'true' if s.pinned else 'false' }}">{{ icon('pin') }} {{ 'Pinned' if s.pinned else 'Pin' }}</button></form>

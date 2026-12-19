@@ -10,8 +10,8 @@ from . import adobo_theme, docio
 
 
 # ---------------------------------------------------------------- look
-# The suite's look (adobo_theme: Sarsa's colours): a periwinkle band for the ribbon tabs, deep indigo for actions and
-# the current tab, quiet lavender lines for structure. The page itself stays white paper in both themes.
+# The suite's look (adobo_theme: Sarsa's colours): a quiet tab strip for the ribbon, the indigo accent only for the
+# current tab and the primary action, hairlines for structure. The page itself stays white paper in both themes.
 CHEVRON = os.path.join(os.path.dirname(os.path.abspath(__file__)), "chevron-down.svg").replace("\\", "/")
 CHEVRON_UP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "chevron-up.svg").replace("\\", "/")
 
@@ -21,23 +21,23 @@ QMainWindow, QWidget {{ font-family: {adobo_theme.FONT_CSS}; font-size: 10pt; co
     selection-background-color: #c9cbf4; selection-color: #111111; }}
 QToolTip {{ background: @ink; color: @bg; border: 0; padding: 5px 8px; border-radius: 6px; }}
 
-QTabWidget#ribbon {{ background: @peri; }}
-#ribbon::pane {{ border: 0; border-bottom: 1px solid @line; background: @surface; }}
-#ribbon QTabBar {{ background: @peri; qproperty-drawBase: 0; }}
-#ribbon QTabBar::tab {{ color: @peri_ink; padding: 6px 14px; margin: 4px 1px 0 1px; background: transparent; border: 0;
-    border-top-left-radius: 8px; border-top-right-radius: 8px; }}
-#ribbon QTabBar::tab:selected {{ background: @surface; color: @accent; font-weight: 600; }}
-#ribbon QTabBar::tab:hover:!selected {{ background: rgba(255, 255, 255, 0.18); }}
+QTabWidget#ribbon {{ background: @bg; }}
+#ribbon::pane {{ border: 0; border-top: 1px solid @line; border-bottom: 1px solid @line; background: @surface; }}
+#ribbon QTabBar {{ background: @bg; qproperty-drawBase: 0; }}
+#ribbon QTabBar::tab {{ color: @ink_2; padding: 7px 12px 6px 12px; margin: 2px 2px 0 2px; background: transparent;
+    border: 0; border-bottom: 2px solid transparent; }}
+#ribbon QTabBar::tab:selected {{ color: @ink; font-weight: 600; border-bottom-color: @accent; }}
+#ribbon QTabBar::tab:hover:!selected {{ color: @ink; background: @hover; border-radius: 6px; }}
 #ribbon QToolBar {{ background: @surface; border: 0; padding: 5px 8px; spacing: 1px; }}
 #ribbon QToolBar::separator {{ background: @line; width: 1px; margin: 5px 6px; }}
 #ribbon QToolButton {{ padding: 3px 4px; border: 1px solid transparent; border-radius: 6px; color: @ink; }}
 #ribbon QToolButton:hover {{ background: @hover; }}
 #ribbon QToolButton:pressed {{ background: @pressed; }}
-#ribbon QToolButton:checked {{ background: @soft; border-color: @soft_line; color: @on_soft; }}
+#ribbon QToolButton:checked {{ background: @soft; border-color: transparent; color: @on_soft; }}
 #ribbon QToolButton:disabled {{ color: @faint; }}
-#ribbon QToolButton#fileBtn {{ background: @indigo_band; color: white; padding: 6px 18px; margin: 4px 6px 0 6px;
-    border: 0; border-top-left-radius: 8px; border-top-right-radius: 8px; font-weight: 600; }}
-#ribbon QToolButton#fileBtn:hover {{ background: @indigo_band_hover; }}
+#ribbon QToolButton#fileBtn {{ background: transparent; color: @indigo; padding: 5px 14px; margin: 2px 4px 0 6px;
+    border: 0; border-radius: 6px; font-weight: 600; }}
+#ribbon QToolButton#fileBtn:hover {{ background: @hover; }}
 #ribbon QToolButton#fileBtn::menu-indicator {{ image: none; width: 0; }}
 
 QMenu {{ background: @surface; color: @ink; border: 1px solid @line_2; border-radius: 8px; padding: 5px 0; }}
@@ -74,8 +74,8 @@ QCheckBox {{ spacing: 7px; }}
 QSplitter::handle {{ background: @line; }}
 QSplitter::handle:horizontal {{ width: 1px; }}
 QSplitter::handle:vertical {{ height: 1px; }}
-#side::pane {{ border: 0; background: @card; }}
-#side QTabBar {{ background: @card; }}
+#side::pane {{ border: 0; border-top: 1px solid @line; background: @card; }}
+#side QTabBar {{ background: @bg; }}
 #side QTabBar::tab {{ padding: 8px 14px; border: 0; border-bottom: 2px solid transparent; background: transparent;
     color: @muted; }}
 #side QTabBar::tab:hover:!selected {{ color: @ink; }}
@@ -88,6 +88,7 @@ QHeaderView::section {{ background: @card; color: @muted; border: 0; border-bott
     padding: 4px 6px; font-weight: 600; }}
 #issues {{ border: 0; background: transparent; }}
 #issues::item {{ padding: 7px 4px; border-bottom: 1px solid @line; color: @ink; }}
+#emptyState {{ color: @muted; }}
 #issues::item:selected {{ background: @soft; color: @ink; }}
 
 #banner {{ background: @warn_bg; color: @warn_ink; padding: 8px 14px; border-bottom: 1px solid @line; }}
@@ -114,9 +115,9 @@ QScrollBar::handle:horizontal {{ background: @scroll; border-radius: 4px; min-wi
 #ribbon QToolButton::menu-button {{ border: 0; width: 12px; }}
 #ribbon QToolButton::menu-arrow {{ image: url("{CHEVRON}"); width: 7px; height: 5px; }}
 #ribbon QComboBox {{ min-height: 20px; }}
-#qat {{ background: @peri; }}
+#qat {{ background: @bg; }}
 #qatBtn {{ border: 0; padding: 5px 6px; background: transparent; border-radius: 6px; }}
-#qatBtn:hover {{ background: rgba(255, 255, 255, 0.2); }}
+#qatBtn:hover {{ background: @hover; }}
 #qatBtn:disabled {{ background: transparent; }}
 #zoomBox QToolButton {{ border: 0; padding: 0 5px; color: @muted; background: transparent; }}
 #zoomBox QToolButton:hover {{ color: @ink; }}
@@ -149,7 +150,7 @@ QProgressBar::chunk {{ background: @accent; border-radius: 3px; }}
 
 
 def look_tokens(theme: str = "light") -> dict:
-    """adobo_theme's tokens plus Hain's own: the File button stays deep indigo with white text in both themes."""
+    """adobo_theme's tokens plus Hain's own (indigo_band: kept for older stylesheets; the ribbon no longer uses it)."""
     t = adobo_theme.tokens(theme)
     t["indigo_band"], t["indigo_band_hover"] = ("#2b2db8", "#2224a0") if theme != "dark" else ("#3b3fb0", "#4a4fc4")
     return t
@@ -179,6 +180,7 @@ def apply_look(app: QApplication, theme: str = "light"):
     name = adobo_theme.resolve(app, theme)
     THEME["name"] = name
     t = look_tokens(name)
+    adobo_theme.load_fonts()
     app.setStyle("Fusion")
     app.setPalette(adobo_theme.palette(t))
     _theme_canvas(t)

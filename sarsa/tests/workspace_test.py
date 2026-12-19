@@ -131,7 +131,7 @@ rows = {f["name"]: f for f in server.workspace(server.load(), store.load_skill("
 assert rows["essay.md"]["formats"] == [".md", ".docx"] and "essay.docx" not in rows
 assert rows["report.docx"]["formats"] == [".md", ".docx"] and rows["report.docx"]["md"].endswith("report.md"), rows.keys()
 html = c.get("/s/statistics?tab=workspace").get_data(as_text=True)
-assert html.count('class="fmt"') >= 4 and "a folder inside this skill" in html
+assert html.count('class="fmt"') >= 4 and "a folder inside this notebook" in html
 
 # a skill with no folders of its own keeps everything in the Sarsa home
 plain = store.create_skill("Rust")
@@ -140,9 +140,9 @@ assert plain.home_dir == plain.folder and plain.notes_dir == os.path.join(plain.
 # the Skills tab tracker and the lesson squares
 store.save_curriculum(plain, "## Basics\n- [x] Install (~10m)\n- [ ] Ownership (~1h)\n- [ ] Borrowing (~1h)\n")
 act.record("sarsa", "log", amount=30, unit="min", skill="rust", home=HOME)
-assert "Skill tracker" not in c.get("/skills").get_data(as_text=True), "the tracker is a toggle, not the default"
+assert "Study tracker" not in c.get("/skills").get_data(as_text=True), "the tracker is a toggle, not the default"
 html = c.get("/skills?view=tracker").get_data(as_text=True)
-assert "Skill tracker" in html and html.count('class="wk ') == server.TRACK_WEEKS * 2 and "2 of 2 skills active" in html and "1 of 4 lessons done (25%)" in html
+assert "Study tracker" in html and html.count('class="wk ') == server.TRACK_WEEKS * 2 and "2 of 2 study notebooks active" in html and "1 of 4 lessons done (25%)" in html
 html = c.get("/skills").get_data(as_text=True)
 assert 'lsq done' in html and 'lsq next' in html and "Next: Ownership" in html
 html = c.get("/s/rust").get_data(as_text=True)

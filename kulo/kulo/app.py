@@ -14,7 +14,7 @@ from .dialogs import CertSignDialog
 from .document import DocModel
 from .view import DocView
 # every name the old module defined stays importable from kulo.app
-from .app_common import FILTER, ZOOMS, TOOL_STYLE, SHAPES, open_settings, DocumentTab
+from .app_common import FILTER, ZOOMS, TOOL_STYLE, SHAPES, PURPOSE, open_settings, DocumentTab
 from .app_theme import ICON_DIR, themed_icon, THEME_TOKENS, STYLESHEET
 from .app_menus import MenusMixin
 from .app_toolbars import ToolbarsMixin
@@ -28,7 +28,7 @@ class MainWindow(MenusMixin, ToolbarsMixin, StyleBarMixin, FilesMixin, DocOpsMix
     def __init__(self, files=()):
         super().__init__()
         self.settings = open_settings()
-        self.setWindowTitle("Kulo")
+        self.setWindowTitle(f"Kulo — {PURPOSE}")
         self.setAcceptDrops(True)
         self.resize(self.settings.value("size", QSize(1280, 860)))
         self.tabs = QTabWidget()
@@ -65,8 +65,9 @@ class MainWindow(MenusMixin, ToolbarsMixin, StyleBarMixin, FilesMixin, DocOpsMix
         title.setObjectName("emptyTitle")
         hint = QLabel("Open a PDF with Ctrl+O, or drop files here.")
         hint.setObjectName("emptyHint")
-        button = QPushButton("Open…")
-        button.setMinimumWidth(110)
+        button = QPushButton("Open a PDF…")
+        button.setObjectName("emptyOpen")          # the screen's one primary action
+        button.setMinimumWidth(130)
         button.clicked.connect(lambda: self.a_open.trigger())
         for x in (title, hint):
             x.setAlignment(Qt.AlignCenter)

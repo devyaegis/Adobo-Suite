@@ -12,7 +12,7 @@ from .. import activity
 from ..project import Project
 from . import companion, docio, layout
 from .markdown import is_markdown
-from .word_common import APP, doc_words
+from .word_common import APP, PURPOSE, doc_words
 
 
 class WindowFilesMixin:
@@ -22,7 +22,11 @@ class WindowFilesMixin:
     def _title(self):
         name = os.path.basename(self.path) if self.path else "Untitled"
         mod = " •" if self.editor.document().isModified() else ""
-        self.setWindowTitle(f"{name}{mod} — {APP}")
+        self.setWindowTitle(f"{name}{mod} — {APP}" if self.path else f"{name}{mod} — {APP}, {PURPOSE}")
+
+    def about(self):
+        QMessageBox.about(self, f"About {APP}", f"<b>{APP}</b> — a {PURPOSE}.<br>Part of the Adobo Suite. "
+                          "Checks quotes, page numbers and the reference list against your source PDFs, offline.")
 
     def _confirm_discard(self) -> bool:
         if not self.editor.document().isModified():

@@ -209,6 +209,7 @@ class MainWindow(WindowFilesMixin, WindowFormatMixin, WindowChecksMixin, WordMix
         self.a_both.toggled.connect(lambda on: self.settings.setValue("save_both", "true" if on else "false"))
         self.a_pdf = self._act("Export (Word / PDF)…", self.export_dialog, ic="DocumentPrint")  # Ctrl+Shift+E: Track changes
         self.a_quit = self._act("Quit", self.close, QKeySequence.Quit)
+        self.a_about = self._act("About Hain", self.about)
         self.a_undo = self._act("Undo", e.undo, QKeySequence.Undo, ic="EditUndo")
         self.a_redo = self._act("Redo", e.redo, QKeySequence.Redo, ic="EditRedo")
         self.a_find = self._act("Find / Replace", self.find_dialog, QKeySequence.Find, ic="EditFind")

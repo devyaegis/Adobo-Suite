@@ -12,6 +12,8 @@ from .document import DocModel, OPENABLE
 from .sidebar import Sidebar
 from .view import DocView
 
+PURPOSE = "PDF reader & annotator"     # shown beside the name: window title, About
+
 FILTER = "Documents (" + " ".join(f"*.{e}" for e in sorted(OPENABLE)) + ");;PDF (*.pdf);;All files (*)"
 
 ZOOMS = [25, 50, 75, 100, 125, 150, 200, 300, 400]

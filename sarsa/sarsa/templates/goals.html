@@ -9,7 +9,7 @@
     <button class="btn btn-primary" type="button" data-open="#new-goal">New goal</button>
   </div>
 </div>
-<p class="muted lede">What you're working to become, and the key skills it takes. Skills you haven't started yet wait here until you do.</p>
+<p class="muted lede">What you're working to become, and the notebooks it takes. Ones you haven't started yet wait here, planned, until you do.</p>
 
 <ul class="repo-list">
   {% for v in views %}
@@ -20,13 +20,13 @@
         {% for i in v.entries %}{% if i.skill %}<a class="gchip" href="/s/{{ i.skill.slug }}"><i class="dot" style="background:{{ i.skill.color }}"></i>{{ i.title }}</a>{% else %}<span class="gchip gchip-planned">{{ i.title }}</span>{% endif %}{% endfor %}
       </p>
       <p class="repo-meta small muted">
-        <span class="num">{{ v.started }} of {{ v.entries|length }} key skills started</span>
+        <span class="num">{{ v.started }} of {{ v.entries|length }} notebooks started</span>
         {% if v.total %}<span class="prog">{{ progressbar(v.done, v.total) }} <span class="num">{{ v.done }}/{{ v.total }} lessons</span></span>{% endif %}
       </p>
     </div>
   </li>
   {% else %}
-  <li class="empty muted">No goals yet. Make one (“Data analyst”), or add a skill from a link and let Gisa suggest the rest.</li>
+  <li class="empty"><b>No goals yet.</b>Make one (“Data analyst”), or add a notebook from a link and let Gisa suggest the rest.</li>
   {% endfor %}
 </ul>
 
@@ -34,8 +34,8 @@
   <form method="post" action="/goals/new" class="stack">
     <h2 id="new-goal-title">New goal</h2>
     <label>What are you working to be? <input name="title" required autofocus placeholder="e.g. Data analyst"></label>
-    <label>Key skills <textarea name="skills" rows="4" placeholder="SQL&#10;Excel&#10;Statistics&#10;Tableau"></textarea>
-      <small class="muted">One per line. Skills you already have get linked; the rest stay planned until you start them.</small></label>
+    <label>Notebooks it takes <textarea name="skills" rows="4" placeholder="SQL&#10;Excel&#10;Statistics&#10;Tableau"></textarea>
+      <small class="muted">One per line. Notebooks you already have get linked; the rest stay planned until you start them.</small></label>
     <label>Notes <input name="notes" placeholder="Why, by when…"></label>
     <div class="row-end"><button class="btn" type="button" data-close>Cancel</button><button class="btn btn-primary">Create</button></div>
   </form>

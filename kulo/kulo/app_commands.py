@@ -7,7 +7,7 @@ from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QApplication, QInputDialog, QMessageBox
 
 from . import __version__
-from .app_common import SHAPES
+from .app_common import PURPOSE, SHAPES
 
 
 class CommandsMixin:
@@ -149,7 +149,7 @@ class CommandsMixin:
     # ================= misc =================
     def about(self):
         QMessageBox.about(self, "About Kulo",
-                          f"<b>Kulo {__version__}</b><br>A fast PDF reader & editor for Windows and Linux.<br><br>"
+                          f"<b>Kulo {__version__}</b> — {PURPOSE}<br>Part of the Adobo Suite. Fast and offline, for Windows and Linux.<br><br>"
                           f"{pymupdf.VersionBind} · {pymupdf.VersionFitz}")
 
     def shortcuts(self):

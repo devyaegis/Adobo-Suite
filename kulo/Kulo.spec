@@ -4,7 +4,7 @@
 from PyInstaller.utils.hooks import collect_submodules
 from PyInstaller.utils.hooks import collect_all
 
-datas = [('kulo/icon.svg', 'kulo'), ('kulo/icons/*.svg', 'kulo/icons')]
+datas = [('kulo/icon.svg', 'kulo'), ('kulo/icons/*.svg', 'kulo/icons'), ('kulo/typeface/*', 'kulo/typeface')]
 binaries = []
 hiddenimports = ['dahon']
 hiddenimports += collect_submodules('dahon')

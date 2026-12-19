@@ -257,7 +257,25 @@ def render_md(text: str) -> Markup:
     return Markup(md.markdown(text or "", extensions=["extra", "sane_lists"]))
 
 
-app.jinja_env.filters.update(minutes=fmt_minutes, num=fmt_num, md=render_md, base=base, fmtv=areas.fmt)
+def nice_path(path) -> str:
+    """A path as the person thinks of it: inside the vault that holds Sarsa's folder (vault-relative), else ~/…,
+    never the machine's full C:\\Users\\… form. The full path still goes in a title attribute where it helps."""
+    if not path:
+        return ""
+    p = os.path.abspath(os.path.expanduser(str(path)))
+    vault = os.path.dirname(os.path.abspath(store.home()))
+    for root, prefix in ((vault, ""), (os.path.expanduser("~"), "~/")):
+        try:
+            rel = os.path.relpath(p, root)
+        except ValueError:                       # another drive on Windows
+            continue
+        if not rel.startswith(".."):
+            rel = "" if rel == "." else rel.replace(os.sep, "/")
+            return (prefix + rel) if prefix else (os.path.basename(vault) + "/" + rel).rstrip("/")
+    return p
+
+
+app.jinja_env.filters.update(minutes=fmt_minutes, num=fmt_num, md=render_md, base=base, fmtv=areas.fmt, where=nice_path)
 APP_NAMES = {"sarsa": "Sarsa", "kulo": "Kulo", "hain": "Hain", "gisa": "Gisa", "git": "Git commits",
              "isip": "Sarsa", "pagbabasa": "Kulo", "sulat": "Hain"}          # events recorded before the rename
 app.jinja_env.globals.update(KIND_LABEL=KIND_LABEL, describe=describe, APP_NAMES=APP_NAMES)
@@ -965,6 +983,9 @@ def _short(path: str, s) -> str:
     d = os.path.dirname(os.path.abspath(path))
     if _key(d).startswith(_key(s.folder)):
         return os.path.relpath(d, s.folder).replace(os.sep, "/") + "/"
+    shown = nice_path(d)
+    if shown != d:                                       # inside the vault or your home folder
+        return shown + "/"
     home = os.path.expanduser("~")
     if _key(d).startswith(_key(home)):
         return "~/" + os.path.relpath(d, home).replace(os.sep, "/")

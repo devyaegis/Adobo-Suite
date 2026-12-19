@@ -65,7 +65,7 @@ assert proj.uses == ["python"] and proj.status == "active", proj         # itsel
 html = c.get("/s/sql?tab=projects").get_data(as_text=True)
 assert "Sales dashboard" in html and "Also used" in html and 'href="/s/python?tab=projects"' in html
 html = c.get("/s/python?tab=projects").get_data(as_text=True)
-assert "Used in other skills" in html and "Sales dashboard" in html
+assert "Used in other notebooks" in html and "Sales dashboard" in html
 assert "Sales dashboard" in c.get("/g/data-analyst").get_data(as_text=True), "goal page lists its skills' projects"
 c.post("/s/sql/projects", data={"action": "save", "project": proj.slug, "title": "Sales dashboard v2",
                                 "status": "done", "link": "", "description": "Done", "uses": []})

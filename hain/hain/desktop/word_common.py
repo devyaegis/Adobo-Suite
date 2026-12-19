@@ -10,6 +10,7 @@ from . import trackchanges as tc
 
 
 APP = "Hain"
+PURPOSE = "word processor that checks your citations"     # beside the name: window title, About
 SPACINGS = (1.0, 1.15, 1.5, 2.0, 2.5, 3.0)
 SIZES = (8, 9, 10, 10.5, 11, 12, 14, 16, 18, 20, 22, 24, 26, 28, 36, 48, 72)
 IMAGE_FILTER = "Pictures (*.png *.jpg *.jpeg *.gif *.bmp *.webp *.tif *.tiff);;All files (*)"

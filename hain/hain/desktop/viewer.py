@@ -66,13 +66,20 @@ class SourcePane(QWidget):
         actions.addStretch(1)
         h.addLayout(actions)
         lay.addWidget(head)
+        self.head = head
+        head.setVisible(False)          # until a source is open: one empty message below, no disabled buttons
 
         self.stack = QStackedWidget()
-        self.empty = QLabel("Reference PDFs open here.\n\nAdd PDFs from the Sources tab, or put them in a "
-                            "“references” folder next to your document." if HAVE_FOLIO else
-                            "Dahon isn't installed, so PDFs can't be shown.\npip install -e ../dahon",
-                            alignment=Qt.AlignCenter, objectName="muted")
+        self.empty = QLabel("<p style='font-size:12pt; font-weight:600'>No source open</p>"
+                            "<p>Click a citation in your document to open the page it points to.</p>"
+                            "<p>Add reference PDFs from the Sources tab, or put them in a “references” folder "
+                            "next to your document.</p>" if HAVE_FOLIO else
+                            "<p style='font-size:12pt; font-weight:600'>PDFs can't be shown</p>"
+                            "<p>Dahon isn't installed.<br>pip install -e ../dahon</p>",
+                            alignment=Qt.AlignCenter, objectName="emptyState")
+        self.empty.setTextFormat(Qt.RichText)
         self.empty.setWordWrap(True)
+        self.empty.setContentsMargins(28, 0, 28, 0)
         self.stack.addWidget(self.empty)
         lay.addWidget(self.stack, 1)
 
@@ -103,6 +110,7 @@ class SourcePane(QWidget):
             self.stack.addWidget(v)
         self.stack.setCurrentWidget(v)
         self.current = path
+        self.head.setVisible(True)
         self._set_enabled(True)
         self.b_quote.setEnabled(v.has_selection())
         return v

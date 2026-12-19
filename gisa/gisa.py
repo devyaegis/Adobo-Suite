@@ -22,6 +22,7 @@ pool: each bullet or short paragraph is a claim, marked as yours.
 from __future__ import annotations
 
 import argparse
+import difflib
 import os
 import re
 import sys
@@ -31,6 +32,8 @@ import activity
 import knowledge
 import research_note as rn
 import sourcenote as sn
+
+COMMANDS = ("find", "ask", "web", "brief", "add", "kb")
 
 ASK_PROMPT = """You are Gisa, a careful research assistant. Answer the user's question about ONE source, using only
 the page texts marked [p. N]. The reader's highlights are context only: never cite them.
@@ -386,15 +389,23 @@ def cmd_kb(a) -> int:
 def main(argv=None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     for stream in (sys.stdout, sys.stderr):
-        try:
-            stream.reconfigure(errors="replace")
+        try:                 # UTF-8 so "…" and "§" survive a pipe on Windows (the console's code page can't hold them)
+            stream.reconfigure(encoding="utf-8", errors="replace")
         except (AttributeError, ValueError):
             pass
     rn.SHOW_PROGRESS = True          # a token counter on stderr while the model writes
     if not argv or argv[0] in ("-h", "--help"):
         print(__doc__.strip())
         return 0
-    if argv[0] not in ("find", "ask", "web", "brief", "add", "kb"):
+    first = argv[0]
+    if (first not in COMMANDS and first != "note" and not first.startswith("-") and not os.path.exists(first)
+            and not first.lower().endswith(".pdf") and not any(ch in first for ch in "*?/\\")):
+        # a typo'd command, not a file: say so instead of "skip …: file not found"
+        close = difflib.get_close_matches(first.lower(), COMMANDS + ("note",), n=2, cutoff=0.5)
+        hint = f" Did you mean {' or '.join(repr(c) for c in close)}?" if close else ""
+        print(f"Unknown command '{first}'.{hint} See gisa --help.", file=sys.stderr)
+        return 2
+    if argv[0] not in COMMANDS:
         argv = argv[1:] if argv[0] == "note" else argv
         if not any(a == "--notes" or a.startswith("--notes=") for a in argv) and not (
                 os.environ.get("RESEARCH_NOTES_DIR") or rn.load_config().get("notes")):

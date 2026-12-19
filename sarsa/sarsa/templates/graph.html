@@ -15,11 +15,11 @@
   <a class="btn btn-sm" href="/s/{{ scope.slug }}?tab=workspace">Open {{ scope.title }}</a>
   {% else %}
   <nav class="tabs view-tabs" aria-label="View">
-    <a href="/graph" {% if mode == 'skills' %}aria-current="page"{% endif %}>Skills</a>
+    <a href="/graph" {% if mode == 'skills' %}aria-current="page"{% endif %}>Notebooks</a>
     <a href="/graph?mode=all" {% if mode == 'all' %}aria-current="page"{% endif %}>Whole vault</a>
   </nav>
   {% endif %}
-  <label class="graph-search"><span class="sr">Find a node</span><input type="search" placeholder="Find a note or skill…" data-graph-search></label>
+  <label class="graph-search"><span class="sr">Find a node</span><input type="search" placeholder="Find a note or notebook…" data-graph-search></label>
   <span class="graph-legend small">
     <span><i class="gl gl-skill"></i>Skill</span><span><i class="gl gl-page"></i>Page</span>
     <span><i class="gl gl-writing"></i>Writing</span><span><i class="gl gl-note"></i>Source note</span>
@@ -28,10 +28,10 @@
 
 <div class="graph-wrap">
   <canvas class="graph" data-graph tabindex="0" role="img"
-          aria-label="Graph of {{ data.nodes|length }} notes and skills and their links. The list below has the same information."></canvas>
+          aria-label="Graph of {{ data.nodes|length }} notes and notebooks and their links. The list below has the same information."></canvas>
   <div class="graph-tip" data-graph-tip hidden></div>
-  <p class="graph-help small muted">Drag to move · scroll to zoom · click a skill to open it, a page to open it in Obsidian</p>
-  {% if not data.nodes %}<p class="graph-empty muted">Nothing to show yet. Link pages in Obsidian, or add skills.</p>{% endif %}
+  <p class="graph-help small muted">Drag to move · scroll to zoom · click a notebook to open it, a page to open it in Obsidian</p>
+  {% if not data.nodes %}<p class="graph-empty muted">Nothing to show yet. Link pages in Obsidian, or add notebooks.</p>{% endif %}
 </div>
 <script id="graph-data" type="application/json">{{ data|tojson }}</script>
 

@@ -3,11 +3,11 @@ from __future__ import annotations
 
 import os
 
-from PySide6.QtCore import QSize, Qt, Signal
+from PySide6.QtCore import QRect, QSize, Qt, Signal
 from PySide6.QtGui import QBrush, QColor, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
-                               QProgressBar, QPushButton, QTextBrowser, QTreeWidget, QTreeWidgetItem, QVBoxLayout,
-                               QWidget)
+                               QProgressBar, QPushButton, QStyledItemDelegate, QStyleOptionViewItem, QTextBrowser,
+                               QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from ..review import ERROR, INFO, WARNING
 from . import adobo_theme
@@ -20,6 +20,19 @@ CATS = [("All", None), ("Citations", {"citation"}), ("Quotations", {"quote"}), (
 
 def sev_color(sev) -> str:
     return adobo_theme.current()[SEV[sev][0]]
+
+
+class WrapRows(QStyledItemDelegate):
+    """Row heights measured from the text at the list's real width, so wrapped issues sit at even gaps (Qt's own
+    estimate ignores the stylesheet padding and leaves blank lines under some rows)."""
+    PAD_X, PAD_Y = 8 + 12 + 8, 14 + 1          # ::item padding + icon + gap; padding top/bottom + the hairline
+
+    def sizeHint(self, option, index):
+        opt = QStyleOptionViewItem(option)
+        self.initStyleOption(opt, index)
+        width = max(60, self.parent().viewport().width() - self.PAD_X - 6)
+        r = opt.fontMetrics.boundingRect(QRect(0, 0, width, 100000), Qt.TextWordWrap, opt.text)
+        return QSize(width, r.height() + self.PAD_Y)
 
 
 def dot(color: str, size=12) -> QIcon:
@@ -67,6 +80,7 @@ class ReviewPanel(QWidget):
         self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.list.setResizeMode(QListWidget.Adjust)
         self.list.setTextElideMode(Qt.ElideNone)
+        self.list.setItemDelegate(WrapRows(self.list))
         for w in (self.summary, self.score, self.b_check, self.c_web, self.c_lib, self.progress, self.status):
             lay.addWidget(w)
         row = QHBoxLayout()

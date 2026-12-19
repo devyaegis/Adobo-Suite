@@ -126,7 +126,7 @@ for url in ("/s/health", "/s/health?tab=journal", "/s/health?tab=settings", "/s/
     r = c.get(url)
     assert r.status_code == 200, (url, r.status_code)
 page = c.get("/s/health").get_data(as_text=True)
-assert "Life area" in page and "Workout" in page and "not due today" in page and "Curriculum" not in page
+assert '<span class="badge">Life</span>' in page and "Workout" in page and "not due today" in page and "Curriculum" not in page
 assert 'href="/s/health"' not in c.get("/skills?view=tracker").get_data(as_text=True)   # the skill tracker is skills only
 
 c.post("/s/health/track", data={"tracker": "workout", "done": "1"})

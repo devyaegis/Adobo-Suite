@@ -11,23 +11,27 @@
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
+{% set nav_items = [
+  ('/', 'Home', 'home', path == '/'),
+  ('/skills', 'Notebooks', 'book', path.startswith('/skills') or path.startswith('/s/')),
+  ('/recall', 'Recall', 'recall', path.startswith('/recall')),
+  ('/goals', 'Goals', 'target', path.startswith('/goals') or path.startswith('/g/')),
+  ('/inbox', 'Inbox', 'inbox', path == '/inbox'),
+  ('/graph', 'Graph', 'graph', path.startswith('/graph')),
+  ('/reviews', 'Reviews', 'review', path.startswith('/reviews')),
+] %}
 <header class="top">
   <div class="wrap top-in">
     <a class="brand" href="/" aria-label="Sarsa home">
-      <svg width="20" height="20" viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="1" width="6" height="6" rx="1.5" class="b1"/><rect x="9" y="1" width="6" height="6" rx="1.5" class="b2"/><rect x="1" y="9" width="6" height="6" rx="1.5" class="b2"/><rect x="9" y="9" width="6" height="6" rx="1.5" class="b3"/></svg>
+      <svg width="18" height="18" viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="1" width="6" height="6" rx="1.5" class="b1"/><rect x="9" y="1" width="6" height="6" rx="1.5" class="b2"/><rect x="1" y="9" width="6" height="6" rx="1.5" class="b2"/><rect x="9" y="9" width="6" height="6" rx="1.5" class="b3"/></svg>
       <span>Sarsa</span>
     </a>
     <nav class="nav" aria-label="Main">
-      <a href="/" {% if path == '/' %}aria-current="page"{% endif %}>Profile</a>
-      <a href="/skills" {% if path.startswith('/skills') or path.startswith('/s/') %}aria-current="page"{% endif %}>Notebooks</a>
-      <a href="/recall" {% if path.startswith('/recall') %}aria-current="page"{% endif %}>Recall</a>
-      <a href="/goals" {% if path.startswith('/goals') or path.startswith('/g/') %}aria-current="page"{% endif %}>Goals</a>
-      <a href="/inbox" {% if path == '/inbox' %}aria-current="page"{% endif %}>Inbox{% if nav_inbox %} <span class="count">{{ nav_inbox }}</span>{% endif %}</a>
-      <a href="/graph" {% if path.startswith('/graph') %}aria-current="page"{% endif %}>Graph</a>
-      <a href="/reviews" {% if path.startswith('/reviews') %}aria-current="page"{% endif %}>Reviews</a>
+      {% for href, label, ic, on in nav_items %}<a href="{{ href }}" {% if on %}aria-current="page"{% endif %}>{{ label }}{% if href == '/inbox' and nav_inbox %} <span class="count">{{ nav_inbox }}</span>{% endif %}</a>
+      {% endfor %}
     </nav>
     <div class="top-actions">
-      {% if nav_skills %}<button class="btn btn-primary" type="button" data-open-log>+ Log <kbd>L</kbd></button>{% endif %}
+      {% if nav_skills %}<button class="btn btn-primary btn-sm" type="button" data-open-log title="Log time or today's habits (L)">{{ icon('plus', 14) }} Log <kbd>L</kbd></button>{% endif %}
       <form method="post" action="/sync" data-busy="Syncing…" class="sync-form"><input type="hidden" name="next" value="{{ request.path }}">
         <button class="iconbtn" aria-label="Sync with GitHub" title="Sync with GitHub (commit, pull, push)">{{ icon('sync') }}</button></form>
       <a class="iconbtn" href="/settings" aria-label="Settings" title="Settings">{{ icon('gear') }}</a>
@@ -35,6 +39,20 @@
     </div>
   </div>
 </header>
+<nav class="tabbar" aria-label="Main">
+  {% for href, label, ic, on in nav_items[:4] %}<a href="{{ href }}" {% if on %}aria-current="page"{% endif %}>{{ icon(ic, 20) }}{{ label }}</a>
+  {% endfor %}
+  {% set more_on = nav_items[4:]|selectattr(3)|list or path.startswith('/settings') %}
+  <details class="more" {% if more_on %}data-current{% endif %}>
+    <summary aria-label="More pages">{{ icon('more', 20) }}More{% if nav_inbox %}<span class="count">{{ nav_inbox }}</span>{% endif %}</summary>
+    <div class="more-menu">
+      {% for href, label, ic, on in nav_items[4:] %}<a href="{{ href }}" {% if on %}aria-current="page"{% endif %}>{{ icon(ic) }}{{ label }}{% if href == '/inbox' and nav_inbox %}<span class="count">{{ nav_inbox }}</span>{% endif %}</a>
+      {% endfor %}
+      <a href="/settings" {% if path.startswith('/settings') %}aria-current="page"{% endif %}>{{ icon('gear') }}Settings</a>
+      <button type="button" class="link" data-theme-toggle style="display:flex;align-items:center;gap:10px;padding:10px 12px;color:inherit;font-weight:500">{{ icon('sun') }}Light or dark</button>
+    </div>
+  </details>
+</nav>
 
 {% block hero %}{% endblock %}
 <main id="main" class="wrap">
@@ -85,7 +103,7 @@
   <form method="post" action="/log" class="log-form" data-log-panel="study">
     <input type="hidden" name="next" value="{{ here }}">
     <h2 id="log-title">Log study time</h2>
-    <label>Skill
+    <label>Notebook
       <select name="skill" data-skill-select required>
         {% for s in nav_skills|rejectattr('is_area') %}<option value="{{ s.slug }}" {% if s.slug == (request.view_args or {}).get('slug') %}selected{% endif %}>{{ s.title }}</option>{% endfor %}
       </select>
@@ -121,9 +139,9 @@
         <text class="of" x="115" y="150" data-s-of>of 25 min</text>
       </svg>
       <div class="session-actions">
-        <button class="btn btn-ghost" type="button" data-s-toggle>Pause</button>
+        <button class="btn" type="button" data-s-toggle>Pause</button>
         <button class="btn btn-light" type="button" data-s-finish>Finish</button>
-        <button class="btn btn-ghost" type="button" data-s-cancel>Cancel</button>
+        <button class="btn" type="button" data-s-cancel>Cancel</button>
       </div>
     </div>
     <form method="post" action="/log" class="session-done" data-s-form>
@@ -135,8 +153,8 @@
       <input type="hidden" name="next" value="{{ request.full_path if request.method == 'GET' else '/' }}">
       <div class="session-actions">
         <button class="btn btn-light" name="finished" value="on" data-s-done-btn>Log &amp; mark lesson done</button>
-        <button class="btn btn-ghost">Log time only</button>
-        <button class="btn btn-ghost" type="button" data-s-cancel>Discard</button>
+        <button class="btn">Log time only</button>
+        <button class="btn" type="button" data-s-cancel>Discard</button>
       </div>
     </form>
   </div>

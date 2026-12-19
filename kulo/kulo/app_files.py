@@ -9,7 +9,7 @@ from PySide6.QtWidgets import QFileDialog, QInputDialog, QLineEdit, QMessageBox,
 
 from . import activity, adobo_theme
 from .document import DocModel, PasswordError
-from .app_common import FILTER, DocumentTab
+from .app_common import FILTER, PURPOSE, DocumentTab
 from .app_theme import themed_icon, THEME_TOKENS
 
 
@@ -163,7 +163,7 @@ class FilesMixin:
             m = self.tabs.widget(i).model
             self.tabs.setTabText(i, ("● " if m.dirty else "") + m.title)
         m = self.model()
-        self.setWindowTitle(f"{('● ' if m.dirty else '')}{m.title} — Kulo" if m else "Kulo")
+        self.setWindowTitle(f"{('● ' if m.dirty else '')}{m.title} — Kulo" if m else f"Kulo — {PURPOSE}")
 
     def _update_actions(self):
         m = self.model()
@@ -181,6 +181,8 @@ class FilesMixin:
             self.page_total.setText(f" / {m.page_count} ")
         else:
             self.page_total.setText(" / 0 ")
+        if hasattr(self, "status_nav"):
+            self.status_nav.setVisible(has)
         self._update_titles()
 
     # ---------- recent ----------

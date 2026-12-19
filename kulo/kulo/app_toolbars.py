@@ -32,16 +32,25 @@ class ToolbarsMixin:
         tb.addSeparator()
         tb.addActions([self.a_undo, self.a_redo])
         tb.addSeparator()
+        # the tools carry a short label under the icon, in groups: navigate, mark up, text, draw, insert, cover
         groups = [["select", "hand"], ["highlight", "underline", "strike", "note"], ["textbox", "edittext"],
                   ["ink", "shapes"], ["image", "signature"], ["whiteout", "redact"]]
+        short = {"textbox": "Text", "edittext": "Edit", "signature": "Sign"}
         for gi, grp in enumerate(groups):
             if gi:
                 tb.addSeparator()
             for k in grp:
                 if k == "shapes":
-                    tb.addWidget(self._shapes_button())
+                    w = self._shapes_button()
+                    tb.addWidget(w)
                 else:
-                    tb.addAction(self.tool_actions[k])
+                    a = self.tool_actions[k]
+                    if k in short:
+                        a.setIconText(short[k])
+                    tb.addAction(a)
+                    w = tb.widgetForAction(a)
+                w.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
+                w.setProperty("labelled", True)
         spacer = QWidget()
         spacer.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
         tb.addWidget(spacer)
@@ -131,6 +140,7 @@ class ToolbarsMixin:
         for w in (button(self.a_zoom_out), self.zoom_box, button(self.a_zoom_in)):
             nl.addWidget(w)
         sb.addPermanentWidget(nav)
+        self.status_nav = nav          # hidden while no document is open (no "1 / 0")
         self._build_stylebar()
         self._apply_icons()
 
@@ -145,6 +155,7 @@ class ToolbarsMixin:
         b.setMenu(m)
         b.setDefaultAction(self.tool_actions["rect"])
         b.setAccessibleName("Shapes")
+        b.setText("Shapes")
         self.shapes_button = b
         return b
 
@@ -152,6 +163,7 @@ class ToolbarsMixin:
         b = self.shapes_button
         b.setDefaultAction(self.tool_actions[key])
         b.setAccessibleName(self.tool_actions[key].text())
+        b.setText("Shapes")
 
     def _apply_icons(self):
         """(Re)draw every icon in the current theme's colours; icon-only buttons get their accessible names."""

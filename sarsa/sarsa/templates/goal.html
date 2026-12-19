@@ -16,7 +16,7 @@
 </div>
 
 <section class="box">
-  <p class="label">Key skills</p>
+  <p class="label">Notebooks it takes</p>
   <p class="statement">{{ started }} of {{ entries|length }} started{% if total %}. {{ done }} of {{ total }} lessons done{% endif %}.</p>
   <ul class="key-skills">
     {% for i in entries %}
@@ -35,16 +35,16 @@
       {% endif %}
       <form method="post" action="/g/{{ g.slug }}"><input type="hidden" name="item" value="{{ i.item }}">
         <button class="link small" name="action" value="remove" aria-label="Remove {{ i.title }} from {{ g.title }}"
-                data-confirm="Take {{ i.title }} off this goal?{{ ' The skill itself stays.' if i.skill }}">Remove</button></form>
+                data-confirm="Take {{ i.title }} off this goal?{{ ' The notebook itself stays.' if i.skill }}">Remove</button></form>
     </li>
     {% else %}
-    <li class="empty muted">No key skills yet. Add some below, or add one from a link.</li>
+    <li class="empty"><b>Nothing here yet.</b>Add the notebooks this goal takes below, or add one from a link.</li>
     {% endfor %}
   </ul>
   <form method="post" action="/g/{{ g.slug }}" class="add-form ks-add">
     <span class="add-mark" aria-hidden="true">{{ icon('plus', 14) }}</span>
-    <label class="sr" for="ks-new">Add key skills</label>
-    <input id="ks-new" name="skills" placeholder="Add a key skill (commas for several)…" required>
+    <label class="sr" for="ks-new">Add notebooks</label>
+    <input id="ks-new" name="skills" placeholder="Add a notebook it takes (commas for several)…" required>
     <button class="btn btn-sm" name="action" value="add">Add</button>
   </form>
 </section>
@@ -65,7 +65,7 @@
     <label>Notes <textarea name="notes" rows="5">{{ g.notes }}</textarea></label>
     <p class="small muted">Stored in <code>{{ g.path }}</code>.</p>
     <div class="row-end">
-      <button class="btn btn-danger" name="action" value="delete" formnovalidate data-confirm="Delete the goal “{{ g.title }}”? Its skills stay.">Delete goal</button>
+      <button class="btn btn-danger" name="action" value="delete" formnovalidate data-confirm="Delete the goal “{{ g.title }}”? Its notebooks stay.">Delete goal</button>
       <span class="grow"></span>
       <button class="btn" type="button" data-close>Cancel</button><button class="btn btn-primary" name="action" value="save">Save</button>
     </div>

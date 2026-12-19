@@ -13,4 +13,4 @@ kulo = "kulo.app:main"
 packages = ["kulo"]
 
 [tool.setuptools.package-data]
-kulo = ["icon.svg", "icons/*.svg"]
+kulo = ["icon.svg", "icons/*.svg", "typeface/*.ttf", "typeface/OFL.txt"]

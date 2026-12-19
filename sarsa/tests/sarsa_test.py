@@ -233,7 +233,7 @@ os.environ["SARSA_TODAY"] = act.now()[:10]                              # the ch
 page = c.get("/").get_data(as_text=True)
 os.environ["SARSA_TODAY"] = TODAY.isoformat()
 assert "How do you feel today?" in page and 'aria-valuenow="4"' in page and "Checked in today." in page
-assert "data-session" in page and "Pick up where you left off" in page
+assert "data-session" in page and ">Next up<" in page
 cards = server.guided(st)
 assert cards and all(not g["lesson"].done and g["minutes"] > 0 for g in cards)
 assert cards[0]["skill"].pinned, "pinned skills come first"

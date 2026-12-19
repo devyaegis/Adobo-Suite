@@ -36,6 +36,11 @@ def env() -> dict:
 
 
 def main(argv: list[str]) -> int:
+    for stream in (sys.stdout, sys.stderr):          # test output can hold any character; a cp1252 console must not crash
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
     only = ""
     if "-k" in argv:
         i = argv.index("-k")

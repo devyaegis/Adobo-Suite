@@ -9,44 +9,45 @@ Canonical copy: kulo/kulo/adobo_theme.py; hain/hain/desktop/adobo_theme.py must 
 """
 from __future__ import annotations
 
+import os
 import re
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor, QFont, QGuiApplication, QPalette
+from PySide6.QtGui import QColor, QFont, QFontDatabase, QGuiApplication, QPalette
 
-# Sarsa's Manrope first (when installed), then each platform's own UI face.
+# Sarsa's Manrope first (bundled in typeface/ next to this file, loaded by load_fonts()), then each platform's own face.
 FONT_FAMILIES = ["Manrope", "Segoe UI Variable Text", "Segoe UI", "SF Pro Text", "Inter", "Noto Sans", "Cantarell",
                  "Ubuntu", "sans-serif"]
 FONT_CSS = ", ".join(f"'{f}'" if " " in f else f for f in FONT_FAMILIES)
 
 LIGHT = {
-    # --- Sarsa's tokens
-    "bg": "#eef0fb", "card": "#f6f6fe", "surface": "#ffffff", "sunken": "#e8e9f8",
-    "peri": "#8e93e3", "peri_2": "#a5a9ee", "peri_ink": "#ffffff",
-    "indigo": "#2b2db8", "ink": "#22244f", "ink_2": "#44477a", "muted": "#6e7199",
-    "line": "#e1e2f5", "line_2": "#cfd1ee", "focus": "#2b2db8",
-    "warn_bg": "#fdeede", "warn_ink": "#7a4a12", "ok_bg": "#e5ecff", "ok_ink": "#2b2db8",
+    # --- Sarsa's tokens (a quiet paper canvas, hairlines, one indigo accent)
+    "bg": "#fbfbfa", "card": "#ffffff", "surface": "#ffffff", "sunken": "#f4f4f2",
+    "peri": "#5e6ad2", "peri_2": "#c9cdf3", "peri_ink": "#ffffff",
+    "indigo": "#4b55c8", "ink": "#1d1d22", "ink_2": "#4b4b55", "muted": "#6b6b76",
+    "line": "#ebebe8", "line_2": "#dcdcd7", "focus": "#5e6ad2",
+    "warn_bg": "#fbf1e4", "warn_ink": "#8a4b0f", "ok_bg": "#eef0fc", "ok_ink": "#3d47b5",
     # --- desktop additions
-    "accent": "#2b2db8", "accent_hover": "#2224a0", "on_accent": "#ffffff",
-    "soft": "#e3e4fb", "soft_line": "#c6c9f4", "on_soft": "#2b2db8",
-    "hover": "rgba(43, 45, 184, 0.07)", "pressed": "rgba(43, 45, 184, 0.13)",
-    "faint": "#a3a6c8", "canvas": "#dfe1f3", "scroll": "#c9cbe8", "scroll_hover": "#a9acd8",
-    "error": "#c62f45", "warning": "#c27400", "success": "#1f8a5b",
-    "cite": "#7f83cf",
+    "accent": "#5e6ad2", "accent_hover": "#4f5bd5", "on_accent": "#ffffff",
+    "soft": "#eef0fc", "soft_line": "#cfd3f6", "on_soft": "#3d47b5",
+    "hover": "rgba(29, 29, 34, 0.05)", "pressed": "rgba(29, 29, 34, 0.09)",
+    "faint": "#a9a9b2", "canvas": "#f0f0ee", "scroll": "#d6d6d2", "scroll_hover": "#b9b9b3",
+    "error": "#c62f45", "warning": "#b86a00", "success": "#1f8a5b",
+    "cite": "#5e6ad2",
 }
 
 DARK = {
-    "bg": "#101128", "card": "#181a3a", "surface": "#1e2046", "sunken": "#23264f",
-    "peri": "#4b4fae", "peri_2": "#5d62c4", "peri_ink": "#ffffff",
-    "indigo": "#b9bbff", "ink": "#e9eaff", "ink_2": "#c5c7f0", "muted": "#9a9dcc",
-    "line": "#2a2d5a", "line_2": "#383c70", "focus": "#b9bbff",
-    "warn_bg": "#3a2a18", "warn_ink": "#f3cf98", "ok_bg": "#262a62", "ok_ink": "#c9cbff",
-    "accent": "#b9bbff", "accent_hover": "#cfd0ff", "on_accent": "#14153a",
-    "soft": "#2c2f6a", "soft_line": "#43478f", "on_soft": "#d4d5ff",
-    "hover": "rgba(185, 187, 255, 0.09)", "pressed": "rgba(185, 187, 255, 0.16)",
-    "faint": "#5f6296", "canvas": "#14152f", "scroll": "#3a3e74", "scroll_hover": "#50559a",
+    "bg": "#111113", "card": "#18181b", "surface": "#1d1d21", "sunken": "#232328",
+    "peri": "#5e6ad2", "peri_2": "#3c437f", "peri_ink": "#ffffff",
+    "indigo": "#9aa2f5", "ink": "#ededf0", "ink_2": "#c5c5cc", "muted": "#9a9aa5",
+    "line": "#2b2b31", "line_2": "#3a3a42", "focus": "#9aa2f5",
+    "warn_bg": "#33261a", "warn_ink": "#f0c993", "ok_bg": "#1f2240", "ok_ink": "#c3c8ff",
+    "accent": "#8c95f0", "accent_hover": "#a4abf6", "on_accent": "#111113",
+    "soft": "#262a4a", "soft_line": "#3c437f", "on_soft": "#d4d7ff",
+    "hover": "rgba(237, 237, 240, 0.06)", "pressed": "rgba(237, 237, 240, 0.11)",
+    "faint": "#5e5e68", "canvas": "#0c0c0e", "scroll": "#3a3a42", "scroll_hover": "#50505a",
     "error": "#ff7d8e", "warning": "#f0b35a", "success": "#6fd3a4",
-    "cite": "#9a9ef0",
+    "cite": "#9aa2f5",
 }
 
 THEMES = {"light": LIGHT, "dark": DARK}
@@ -111,6 +112,26 @@ def palette(t: dict) -> QPalette:
     return p
 
 
+_FONTS_LOADED = False
+
+
+def load_fonts() -> None:
+    """Register the bundled Manrope (typeface/*.ttf, SIL OFL) with Qt, once, so the apps use the suite's typeface
+    without it being installed. Static Regular/Medium/SemiBold/Bold cuts: Qt can't read Sarsa's woff2."""
+    global _FONTS_LOADED
+    if _FONTS_LOADED or QGuiApplication.instance() is None:
+        return
+    _FONTS_LOADED = True
+    folder = os.path.join(os.path.dirname(os.path.abspath(__file__)), "typeface")
+    try:
+        names = sorted(os.listdir(folder))
+    except OSError:
+        return
+    for n in names:
+        if n.lower().endswith((".ttf", ".otf")):
+            QFontDatabase.addApplicationFont(os.path.join(folder, n))
+
+
 def ui_font(point_size: float = 0) -> QFont:
     f = QFont()
     f.setFamilies(FONT_FAMILIES)
@@ -122,6 +143,7 @@ def ui_font(point_size: float = 0) -> QFont:
 def apply(app, name: str, template: str = "") -> dict:
     """Fusion + the theme's palette + the app's stylesheet (with @tokens filled in). Returns the tokens."""
     t = tokens(resolve(app, name))
+    load_fonts()
     app.setStyle("Fusion")
     app.setPalette(palette(t))
     app.setStyleSheet(qss(template, t) if template else "")

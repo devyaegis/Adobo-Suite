@@ -41,10 +41,10 @@ THEME_TOKENS: dict = {}     # the current theme's colours (adobo_theme), for ico
 # Uses the adobo_theme tokens (@name) and the palette it sets; nothing else picks colours.
 STYLESHEET = """
 QMainWindow { background: @bg; }
-QMenuBar { background: @peri; color: @peri_ink; padding: 2px 6px; border: none; }
-QMenuBar::item { background: transparent; padding: 5px 10px; border-radius: 6px; }
-QMenuBar::item:selected, QMenuBar::item:pressed { background: rgba(255, 255, 255, 0.22); }
-QMenu { background: @surface; color: @ink; border: 1px solid @line_2; border-radius: 8px; padding: 5px 0; }
+QMenuBar { background: @surface; color: @ink_2; padding: 2px 6px; border: none; border-bottom: 1px solid @line; }
+QMenuBar::item { background: transparent; padding: 4px 10px; border-radius: 6px; }
+QMenuBar::item:selected, QMenuBar::item:pressed { background: @hover; color: @ink; }
+QMenu { background: @surface; color: @ink; border: 1px solid @line_2; border-radius: 8px; padding: 4px 0; }
 QMenu::item { padding: 6px 26px 6px 12px; border-radius: 6px; margin: 0 5px; }
 QMenu::item:selected { background: @soft; color: @on_soft; }
 QMenu::item:disabled { color: @faint; }
@@ -52,16 +52,19 @@ QMenu::separator { height: 1px; background: @line; margin: 5px 10px; }
 QMenu::icon { padding-left: 6px; }
 QToolTip { background: @ink; color: @bg; border: none; padding: 5px 8px; border-radius: 6px; }
 
-QToolBar { background: @surface; spacing: 1px; padding: 5px 8px; border: none; }
+QToolBar { background: @surface; spacing: 2px; padding: 4px 8px; border: none; }
 QToolBar#main { border-bottom: 1px solid @line; }
 QToolBar#style { background: @card; border-bottom: 1px solid @line; padding: 4px 10px; spacing: 6px; }
-QToolBar::separator { width: 1px; background: @line; margin: 6px 5px; }
-QToolBar QToolButton { padding: 3px; border: 1px solid transparent; border-radius: 8px; color: @ink_2; }
+QToolBar::separator { width: 1px; background: @line; margin: 8px 6px; }
+QToolBar QToolButton { padding: 3px; border: 1px solid transparent; border-radius: 6px; color: @ink_2; }
+QToolBar QToolButton[labelled="true"] { padding: 3px 4px 2px 4px; min-width: 44px; font-size: 11px; color: @muted; }
+QToolBar QToolButton[labelled="true"]:hover { color: @ink; }
+QToolBar QToolButton[labelled="true"]:checked { color: @on_soft; font-weight: 600; }
 QToolBar QToolButton:hover { background: @hover; color: @ink; }
 QToolBar QToolButton:pressed { background: @pressed; }
-QToolBar QToolButton:checked { background: @soft; border-color: @soft_line; color: @on_soft; }
+QToolBar QToolButton:checked { background: @soft; border-color: transparent; color: @on_soft; }
 QToolBar QToolButton:focus { border-color: @focus; }
-QToolBar QToolButton#shapes { padding-right: 15px; }
+QToolBar QToolButton#shapes { padding-right: 14px; }
 QToolBar QToolButton#shapes::menu-button { border: none; width: 13px; border-top-right-radius: 8px;
     border-bottom-right-radius: 8px; }
 QToolBar QToolButton#shapes::menu-arrow { width: 7px; height: 7px; }
@@ -78,8 +81,8 @@ QLineEdit:hover, QComboBox:hover, QAbstractSpinBox:hover { border-color: @peri_2
 QLineEdit:focus, QComboBox:focus, QAbstractSpinBox:focus { border-color: @focus; }
 QLineEdit:disabled, QComboBox:disabled, QAbstractSpinBox:disabled { color: @faint; background: @card;
     border-color: @line; }
-QLineEdit#search { background: @card; border-radius: 15px; padding: 4px 8px 4px 2px; min-height: 20px; }
-QLineEdit#search:focus { background: @surface; }
+QLineEdit#search { background: @sunken; border-color: transparent; border-radius: 8px; padding: 4px 8px 4px 2px; min-height: 20px; }
+QLineEdit#search:focus { background: @surface; border-color: @focus; }
 QComboBox::drop-down { border: none; width: 20px; }
 QComboBox QAbstractItemView { background: @surface; color: @ink; border: 1px solid @line_2; outline: 0;
     selection-background-color: @soft; selection-color: @on_soft; }
@@ -101,7 +104,7 @@ QPushButton:default { background: @accent; color: @on_accent; border-color: @acc
 QPushButton:default:hover { background: @accent_hover; border-color: @accent_hover; }
 QPushButton:disabled { color: @faint; background: @card; border-color: @line; }
 QCheckBox, QRadioButton { color: @ink; spacing: 7px; }
-QGroupBox { border: 1px solid @line; border-radius: 10px; margin-top: 12px; padding-top: 8px; }
+QGroupBox { border: 1px solid @line; border-radius: 8px; margin-top: 12px; padding-top: 8px; }
 QGroupBox::title { subcontrol-origin: margin; left: 12px; padding: 0 4px; color: @muted; font-weight: 600; }
 
 QTabWidget::pane { border: none; }
@@ -151,8 +154,10 @@ QPushButton#hintPrimary:hover { background: @accent_hover; }
 QToolButton#hintDismiss { border: none; border-radius: 8px; padding: 5px 10px; color: @on_soft; background: transparent; }
 QToolButton#hintDismiss:hover { background: @hover; }
 
-QLabel#emptyTitle { font-size: 17px; font-weight: 700; color: @ink; }
+QLabel#emptyTitle { font-size: 20px; font-weight: 600; color: @ink; }
 QLabel#emptyHint { color: @muted; }
+QPushButton#emptyOpen { background: @accent; color: @on_accent; border-color: @accent; font-weight: 600; padding: 6px 16px; }
+QPushButton#emptyOpen:hover { background: @accent_hover; border-color: @accent_hover; }
 QStatusBar { background: @surface; color: @muted; border-top: 1px solid @line; min-height: 30px; }
 QStatusBar::item { border: none; }
 QStatusBar QToolButton { border: none; border-radius: 6px; padding: 2px; }

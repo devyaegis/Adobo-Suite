@@ -5,7 +5,7 @@
 <div class="ws-tools">
   {% set p, w, g = tools.kulo, tools.hain, tools.gisa %}
   <section class="tool-tile">
-    <div class="tool-mark art" style="--c: #6f74e0" aria-hidden="true">{{ icon('read', 18) }}</div>
+    <div class="tool-mark" style="--c: #5e6ad2" aria-hidden="true">{{ icon('read', 18) }}</div>
     <h2>{{ p.label }}</h2>
     <p class="muted small">{{ p.does }}. Pages you read count here.</p>
     {% if p.ready %}
@@ -13,16 +13,16 @@
     {% else %}<p class="small tool-missing">Not installed next to Sarsa</p>{% endif %}
   </section>
   <section class="tool-tile">
-    <div class="tool-mark art" style="--c: #e0849f" aria-hidden="true">{{ icon('write', 18) }}</div>
+    <div class="tool-mark" style="--c: #c0507a" aria-hidden="true">{{ icon('write', 18) }}</div>
     <h2>{{ w.label }}</h2>
     <p class="muted small">{{ w.does }}. Words you add count here.</p>
     {% if w.ready %}<form method="post" action="/s/{{ s.slug }}/open"><input type="hidden" name="tool" value="hain"><button class="btn btn-sm">Open Hain</button></form>
     {% else %}<p class="small tool-missing">Not installed next to Sarsa</p>{% endif %}
   </section>
   <section class="tool-tile">
-    <div class="tool-mark art" style="--c: #4fa3d9" aria-hidden="true">{{ icon('spark', 18) }}</div>
+    <div class="tool-mark" style="--c: #2f7fb8" aria-hidden="true">{{ icon('spark', 18) }}</div>
     <h2>{{ g.label }}</h2>
-    <p class="muted small">{{ g.does }}. Notes go to this skill's <code title="{{ notes_target }}">notes/</code>, tagged <code>{{ s.slug }}</code>.</p>
+    <p class="muted small">{{ g.does }}. Notes go to this notebook's <code title="{{ notes_target }}">notes/</code>, tagged <code>{{ s.slug }}</code>.</p>
     {% if not g.ready %}<p class="small tool-missing">Not installed next to Sarsa</p>{% else %}<p class="small muted">Pick a PDF below and press <b>Analyse</b>.</p>{% endif %}
   </section>
 </div>
@@ -44,7 +44,7 @@
 
 <form method="post" action="/s/{{ s.slug }}/upload" enctype="multipart/form-data" class="drop" data-drop>
   <input type="file" name="files" multiple accept=".pdf,.epub,.xps,.oxps,.cbz,.docx,.md,.markdown,.txt" id="ws-files" data-autoupload>
-  <label for="ws-files"><b>Add files</b> <span class="muted">drop PDFs and drafts here, or click to choose. PDFs go to this skill's <code>files/</code> folder, documents to <code>writing/</code>.</span></label>
+  <label for="ws-files"><b>Add files</b> <span class="muted">drop PDFs and drafts here, or click to choose. PDFs go to this notebook's <code>files/</code> folder, documents to <code>writing/</code>.</span></label>
 </form>
 
 {% set labels = {'read': ('To read', 'PDFs and books'), 'write': ('Writing', 'Drafts, and pages you link in Obsidian'), 'notes': ('Source notes', 'From Kulo, Gisa and Obsidian')} %}
@@ -78,16 +78,16 @@
   </ul>
   {% if files|length > 60 %}<p class="small muted">And {{ files|length - 60 }} more.</p>{% endif %}
   {% else %}
-  <p class="muted small">{% if key == 'read' %}Add PDFs above, or add a folder of papers in Settings.{% elif key == 'write' %}Press + to start a page, or link this skill from any note in Obsidian (<code>[[{{ s.title }}]]</code>) and it shows up here.{% else %}Analyse a PDF with Gisa, or export highlights from Kulo. Notes in your vault tagged <code>{{ s.slug }}</code> show up here too.{% endif %}</p>
+  <p class="muted small">{% if key == 'read' %}Add PDFs above, or add a folder of papers in Settings.{% elif key == 'write' %}Press + to start a page, or link this notebook from any note in Obsidian (<code>[[{{ s.title }}]]</code>) and it shows up here.{% else %}Analyse a PDF with Gisa, or export highlights from Kulo. Notes in your vault tagged <code>{{ s.slug }}</code> show up here too.{% endif %}</p>
   {% endif %}
 </section>
 {% endfor %}
-<p class="small muted">New files and notes go to <code title="{{ s.home_dir }}">{{ s.home_dir }}</code>{% if s.home_dir != s.folder %}, a folder inside this skill's own repo{% endif %}. Files also come from the folders in its <a href="/s/{{ s.slug }}?tab=settings">Settings</a>. Hain saves drafts as <code>.md</code>; switch on <b>File → Also save a .docx copy</b> for Word.</p>
+<p class="small muted">New files and notes go to <span class="path" title="{{ s.home_dir }}">{{ s.home_dir|where }}</span>{% if s.home_dir != s.folder %}, a folder inside this notebook's own repo{% endif %}. Files also come from the folders in its <a href="/s/{{ s.slug }}?tab=settings">Settings</a>. Hain saves drafts as <code>.md</code>; switch on <b>File → Also save a .docx copy</b> for Word.</p>
 
 <dialog id="new-page" aria-labelledby="new-page-title">
   <form method="post" action="/s/{{ s.slug }}/new-doc" class="stack">
     <h2 id="new-page-title">New page</h2>
-    <p class="small muted">Saved in <code title="{{ s.writing_dir }}">writing/</code> and linked to <code>[[{{ s.title }}]]</code>, so it's part of this skill in Obsidian too.</p>
+    <p class="small muted">Saved in <code title="{{ s.writing_dir }}">writing/</code> and linked to <code>[[{{ s.title }}]]</code>, so it's part of this notebook in Obsidian too.</p>
     <label>Title <input name="title" required maxlength="120" placeholder="e.g. Week 1 notes, Literature review"></label>
     <div class="row-end">
       <button class="btn" type="button" data-close>Cancel</button>

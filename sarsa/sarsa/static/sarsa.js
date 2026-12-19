@@ -80,13 +80,15 @@
   });
 
   // ---- theme: follows the system until you pick one
-  const btn = $("[data-theme-toggle]");
-  if (btn) btn.addEventListener("click", () => {
+  $$("[data-theme-toggle]").forEach(btn => btn.addEventListener("click", () => {
     const root = document.documentElement;
     const dark = root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
     root.dataset.theme = dark ? "light" : "dark";
     try { localStorage.setItem("sarsa-theme", root.dataset.theme); } catch (e) {}
-  });
+  }));
+  // phone "More" menu: close it on a tap elsewhere or Escape
+  document.addEventListener("click", e => $$("details.more[open]").forEach(d => { if (!d.contains(e.target)) d.open = false; }));
+  document.addEventListener("keydown", e => { if (e.key === "Escape") $$("details.more[open]").forEach(d => (d.open = false)); });
 
   // ---- focus check-in dial: drag the knob, click a mood, or use the arrow keys
   const dial = $("[data-dial]");

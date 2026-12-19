@@ -8,7 +8,7 @@
   <form method="post" class="box stack col-main">
     <label>Source-note folders
       <textarea name="notes_dirs" rows="3" class="mono" placeholder="Sources  (relative to your vault, or a full path)">{{ (cfg.notes_dirs or [])|join('\n') }}</textarea>
-      <small class="muted">Where Kulo and Gisa keep source notes (your Obsidian folder). Sarsa reads their tags to match reading to skills,
+      <small class="muted">Where Kulo and Gisa keep source notes (your Obsidian folder). Sarsa reads their tags to match reading to notebooks,
         and gives Gisa their titles and highlights for curricula and quizzes.</small></label>
     <label>GitHub username <input name="github_user" value="{{ cfg.github_user or '' }}" placeholder="your-github-name">
       <small class="muted">Used for <code>github:owner/name</code> repos. Set <code>GITHUB_TOKEN</code> to read private repos.</small></label>
@@ -37,7 +37,7 @@
     <ul class="small plain">{% for r in last_sync.results %}<li><b>{{ r.repo|base }}</b>: {{ r.summary }}{% if r.detail %}<pre class="sync-detail">{{ r.detail }}</pre>{% endif %}</li>{% endfor %}</ul>{% endif %}
     {% endif %}
     <h2 class="label">Your data</h2>
-    <p class="small"><code>{{ home }}</code></p>
+    <p class="small"><span class="path" title="{{ home }}">{{ home|where }}</span></p>
     <p class="small muted">Plain Markdown and one activity file per computer. Put this folder in your vault or a git repo to
       use it on several computers: start Sarsa with <code>--home &lt;folder&gt;</code> on each.</p>
     <h2 class="label">Adobo tools</h2>
@@ -53,7 +53,7 @@
       <li><b>Sarsa</b>: study sessions, lessons, quizzes</li>
       <li><b>Git</b>: commits in linked repos</li>
     </ul>
-    <p class="small muted">The apps find this folder through <code>{{ pointer }}</code>.</p>
+    <p class="small muted">The apps find this folder through <span class="path" title="{{ pointer }}">{{ pointer|where }}</span>.</p>
   </aside>
 </div>
 {% endblock %}

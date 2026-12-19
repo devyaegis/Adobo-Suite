@@ -6,17 +6,16 @@
 <div class="skill-head">
   <p class="crumbs small"><a href="/skills">Notebooks</a> /</p>
   <div class="page-head">
-    <h1><i class="dot dot-lg" style="background:{{ s.color }}"></i>{{ s.title }} <span class="badge">{{ 'Life area' if s.is_area else s.level }}</span>{% if s.private %} <span class="badge badge-quiet" title="Kept out of everything sent to Gisa">private</span>{% endif %}</h1>
+    <h1><i class="dot dot-lg" style="background:{{ s.color }}"></i>{{ s.title }} <span class="badge">{{ 'Life' if s.is_area else s.level }}</span>{% if s.private %} <span class="badge badge-quiet" title="Kept out of everything sent to Gisa">private</span>{% endif %}</h1>
     <div class="head-actions">
       <form method="post" action="/s/{{ s.slug }}/pin"><input type="hidden" name="next" value="{{ request.full_path }}">
         <button class="btn" type="submit" aria-pressed="{{ 'true' if s.pinned else 'false' }}">{{ icon('pin') }} {{ 'Pinned' if s.pinned else 'Pin' }}</button></form>
       <a class="btn" href="/graph?skill={{ s.slug }}">{{ icon('graph') }} Graph</a>
-      {% if not s.is_area %}<button class="btn btn-primary" type="button" data-open-log>+ Log</button>{% endif %}
     </div>
   </div>
   {% if s.goal %}<p class="goal">{{ s.goal }}</p>{% endif %}
   {% if skill_goals %}<p class="toward small"><span class="muted">Toward</span>{% for g in skill_goals %}<a class="gchip" href="/g/{{ g.slug }}">{{ g.title }}</a>{% endfor %}</p>{% endif %}
-  <nav class="tabs" aria-label="Skill sections">
+  <nav class="tabs" aria-label="Notebook sections">
     {% for t in tabs %}
     <a href="/s/{{ s.slug }}?tab={{ t }}" {% if t == tab %}aria-current="page"{% endif %}>{{ t|capitalize }}{% if t == 'curriculum' and total %} <span class="count">{{ done }}/{{ total }}</span>{% elif t == 'projects' and n_projects %} <span class="count">{{ n_projects }}</span>{% endif %}</a>
     {% endfor %}
@@ -31,7 +30,7 @@
       <div><p class="label">Next up · {{ nxt.module }}</p><p class="next-title">{{ nxt.title }}</p>{% if nxt.minutes %}<p class="small muted">about {{ nxt.minutes|minutes }}</p>{% endif %}</div>
       <div class="next-actions">
         <form method="post" action="/s/{{ s.slug }}/lesson/{{ nxt.id }}"><input type="hidden" name="done" value="1"><input type="hidden" name="next" value="{{ request.full_path }}"><button class="btn">Mark done</button></form>
-        <button class="btn btn-light" type="button" data-session data-skill="{{ s.slug }}" data-skill-title="{{ s.title }}" data-lesson="{{ nxt.id }}" data-title="{{ nxt.title }}" data-minutes="{{ nxt.minutes or 25 }}">{{ icon('log') }} Start session</button>
+        <button class="btn btn-primary" type="button" data-session data-skill="{{ s.slug }}" data-skill-title="{{ s.title }}" data-lesson="{{ nxt.id }}" data-title="{{ nxt.title }}" data-minutes="{{ nxt.minutes or 25 }}">{{ icon('log') }} Start session</button>
       </div>
     </div>
     {% elif total %}
@@ -88,7 +87,7 @@
   {% if draft.error %}<p class="notice">{{ draft.error }}</p>
   {% else %}
   <h2>Gisa's draft</h2>
-  <p class="muted small">Edit it here or later in Obsidian (<code>{{ s.curriculum_path }}</code>). Replacing keeps nothing you've ticked; appending adds these modules after yours.</p>
+  <p class="muted small">Edit it here or later in Obsidian (<span class="path" title="{{ s.curriculum_path }}">{{ s.curriculum_path|where }}</span>). Replacing keeps nothing you've ticked; appending adds these modules after yours.</p>
   <form method="post" action="/s/{{ s.slug }}/curriculum" class="stack">
     <textarea name="text" rows="18" class="mono">{{ draft.text }}</textarea>
     <div class="row-end">
@@ -153,7 +152,7 @@
   </ul>
 </section>
 {% else %}
-<p class="empty muted">No lessons yet. Draft a curriculum with Gisa, or add a module below.</p>
+<p class="empty"><b>No lessons yet.</b>Draft a curriculum with Gisa, or add a module below.</p>
 {% endfor %}
 
 <form method="post" action="/s/{{ s.slug }}/curriculum/edit" class="box add-module">
@@ -174,7 +173,7 @@
 
 {% elif tab == 'projects' %}
 <div class="cur-head">
-  <p class="muted small proj-lede">Things you build with {{ s.title }}. Tag the other skills a project used and it shows up on their pages too.</p>
+  <p class="muted small proj-lede">Things you build with {{ s.title }}. Tag the other notebooks a project used and it shows up on their pages too.</p>
   <button class="btn btn-primary" type="button" data-open="#new-project">{{ icon('plus') }} New project</button>
 </div>
 <ul class="proj-list box">
@@ -182,7 +181,7 @@
   {% else %}<li class="empty muted">No projects yet. A small one at the end of each module is the fastest way to make it stick.</li>{% endfor %}
 </ul>
 {% if used_in %}
-<h2 class="sec-title">Used in other skills' projects</h2>
+<h2 class="sec-title">Used in other notebooks' projects</h2>
 <ul class="proj-list box">
   {% for p in used_in %}{% include "_project_row.html" %}{% endfor %}
 </ul>
@@ -203,7 +202,7 @@
     <span class="muted small num">{{ e.ts[:10] }} · {{ e.score|num }} pts</span>
     {% if e.id and not e.id.startswith('c-') %}<form method="post" action="/undo/{{ e.id }}"><input type="hidden" name="next" value="{{ request.full_path }}"><button class="link small" aria-label="Remove this entry">Remove</button></form>{% endif %}
   </li>
-  {% else %}<li class="muted">Nothing yet. Log a session, tick a lesson, or read something tagged for this skill.</li>{% endfor %}
+  {% else %}<li class="muted">Nothing yet. Log a session, tick a lesson, or read something tagged for this notebook.</li>{% endfor %}
 </ul>
 
 {% elif tab == 'insights' %}
@@ -271,11 +270,11 @@
   <label>Repos <textarea name="repos" rows="3" class="mono" placeholder="C:\Users\me\code\rust-exercises&#10;github:owner/repo">{{ s.repos|join('\n') }}</textarea>
     <small class="muted">One per line: a local folder (your commits, via git) or <code>github:owner/name</code>.</small></label>
   {% for r, err in git_errors.items() %}<p class="notice">Couldn't read <code>{{ r }}</code>: {{ err }}</p>{% endfor %}
-  <p class="small muted">Stored in <code>{{ s.readme }}</code>.</p>
+  <p class="small muted">Stored in <span class="path" title="{{ s.readme }}">{{ s.readme|where }}</span>.</p>
   <div class="row-end"><button class="btn btn-primary">Save</button></div>
 </form>
 <form method="post" action="/s/{{ s.slug }}/archive" class="box stack settings-form">
-  <h2 class="label">Archive this {{ 'notebook' if s.is_area else 'skill' }}</h2>
+  <h2 class="label">Archive this notebook</h2>
   <p class="small muted">Takes it off your list. Nothing is deleted: its folder moves to <code>Sarsa/archive/</code>
     (move it back into <code>skills/</code> to restore it) and your logged time stays in your history.</p>
   <div class="row-end"><button class="btn btn-danger" data-confirm="Archive “{{ s.title }}”? Its folder moves to Sarsa/archive/.">Archive</button></div>

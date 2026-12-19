@@ -223,7 +223,7 @@ def build(win):
     m.addSeparator()
     m.addAction(w.a_props)
     m.addSeparator()
-    m.addAction(w.a_quit)
+    m.addActions([w.a_about, w.a_quit])
     file_btn.setMenu(m)
     rb.setCornerWidget(file_btn, Qt.TopLeftCorner)
     qat = QWidget(objectName="qat")
@@ -231,9 +231,9 @@ def build(win):
     ql.setContentsMargins(0, 0, 6, 0)
     ql.setSpacing(0)
     for i, (a, ic) in enumerate(((w.a_save, "save"), (w.a_undo, "undo"), (w.a_redo, "redo"))):
-        # not setDefaultAction: that would swap the white icon back to the action's dark one on every change
+        # not setDefaultAction: the quick-access buttons keep their own (theme-coloured) icon and size
         b = QToolButton(objectName="qatBtn")
-        b.setIcon(icons.tinted(ic))
+        b.setIcon(icons.get(ic))
         b.setIconSize(QSize(16, 16))
         b.setToolTip(a.toolTip())
         _name(b, a)

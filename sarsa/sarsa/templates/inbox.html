@@ -3,8 +3,8 @@
 {% block title %}Inbox · Sarsa{% endblock %}
 {% block body %}
 <div class="page-head"><h1>Inbox <span class="count">{{ items|length + more }}</span></h1></div>
-<p class="muted lede">Activity from Kulo, Hain and Gisa that Sarsa couldn't match to a skill. Assign it, and tick
-  “always” to count that folder for the skill from now on.</p>
+<p class="muted lede">Activity from Kulo, Hain and Gisa that Sarsa couldn't match to a notebook. Assign it, and tick
+  “always” to count that folder for the notebook from now on.</p>
 
 {% if items %}
 <form method="post" action="/inbox/assign" class="inbox">
@@ -24,6 +24,6 @@
   </div>
 </form>
 {% else %}
-<p class="empty muted box">All sorted. New reading, writing and notes land here when they don't match a skill's tags or folders.</p>
+<p class="empty"><b>All sorted.</b>New reading, writing and notes land here when they don't match a notebook's tags or folders.</p>
 {% endif %}
 {% endblock %}

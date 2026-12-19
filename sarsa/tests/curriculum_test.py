@@ -88,7 +88,7 @@ store.save_curriculum_text(s, store.strip_ids(store.read_curriculum(s)))
 assert [x[4] for x in lessons()] == ids
 
 # archiving a skill moves its folder aside; nothing is deleted and the pages still work
-assert "Archive this skill" in c.get(f"/s/{s.slug}?tab=settings").get_data(as_text=True)
+assert "Archive this notebook" in c.get(f"/s/{s.slug}?tab=settings").get_data(as_text=True)
 r = c.post(f"/s/{s.slug}/archive")
 assert r.status_code == 302 and "archived=" in r.headers["Location"]
 assert not os.path.exists(s.folder) and os.path.isfile(os.path.join(store.home(), "archive", s.slug, "CURRICULUM.md"))
